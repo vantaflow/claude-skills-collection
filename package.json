@@ -1,0 +1,30 @@
+{
+  "name": "claude-skills-collection",
+  "version": "1.0.0",
+  "description": "347 professional skills for Claude Code — dev, cloud, security, AI/ML, business, and more",
+  "author": "Vanta Flow",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vantaflow/claude-skills-collection.git"
+  },
+  "homepage": "https://vantaflow.github.io/claude-skills-collection/",
+  "keywords": [
+    "claude-code",
+    "plugin",
+    "skills",
+    "productivity",
+    "development",
+    "devops",
+    "cloud",
+    "security",
+    "ai-ml"
+  ],
+  "files": [
+    "skills",
+    ".claude-plugin",
+    "docs",
+    "README.md",
+    "LICENSE"
+  ]
+}
