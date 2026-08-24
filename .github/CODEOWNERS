@@ -1,0 +1,14 @@
+# Revue obligatoire du mainteneur sur toute modification.
+*                           @vantaflow
+
+# Zones sensibles : jamais mergées sans relecture attentive.
+/install.sh                 @vantaflow
+/install.ps1                @vantaflow
+/scripts/                   @vantaflow
+/.github/                   @vantaflow
+/dev-skills/pentest-assistant/          @vantaflow
+/dev-skills/secrets-scanner/            @vantaflow
+/dev-skills/vulnerability-analyzer/     @vantaflow
+/dev-skills/smart-contract-auditor/     @vantaflow
+/dev-skills/security-auditor/           @vantaflow
+/security-skills/                       @vantaflow
