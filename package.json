@@ -2,7 +2,7 @@
   "name": "claude-skills-collection",
   "version": "1.1.0",
   "description": "348 professional skills for Claude Code — dev, cloud, security, AI/ML, business, and more",
-  "author": "Khalil BENAZZOU",
+  "author": "Vanta Flow",
   "license": "MIT",
   "scripts": {
     "check": "node scripts/check-skills.mjs",

@@ -29,7 +29,7 @@ import { ROOT, REPO, PAGES, loadSkills, BUNDLES, skillsByBundle, estTokens } fro
 const OUT = join(ROOT, '.claude-plugin', 'marketplace.json');
 const PLUGIN_JSON = join(ROOT, '.claude-plugin', 'plugin.json');
 
-const AUTHOR = { name: 'Khalil BENAZZOU' };
+const AUTHOR = { name: 'Vanta Flow' };
 const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 
 function build() {

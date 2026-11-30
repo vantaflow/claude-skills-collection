@@ -3,7 +3,7 @@
   "name": "claude-skills-collection",
   "description": "348 professional skills for Claude Code, published as 7 thematic bundles plus one all-in-one plugin.",
   "owner": {
-    "name": "Khalil BENAZZOU",
+    "name": "Vanta Flow",
     "url": "https://github.com/vantaflow/claude-skills-collection"
   },
   "metadata": {
@@ -15,7 +15,7 @@
       "description": "The complete collection: 348 professional skills across 7 bundles — development, agents, cloud, data, security, business, and personal life. Install a single bundle instead if you only need one domain.",
       "version": "1.1.0",
       "author": {
-        "name": "Khalil BENAZZOU"
+        "name": "Vanta Flow"
       },
       "source": "./",
       "strict": false,
@@ -38,7 +38,7 @@
       "description": "Skills de développement : langages et frameworks, architecture, API, tests, performance, debug, documentation. (120 skills)",
       "version": "1.1.0",
       "author": {
-        "name": "Khalil BENAZZOU"
+        "name": "Vanta Flow"
       },
       "source": "./",
       "strict": false,
@@ -182,7 +182,7 @@
       "description": "Conception d’agents et de systèmes multi-agents, serveurs MCP, orchestration LLM, RAG, fine-tuning, ingénierie de prompts. (68 skills)",
       "version": "1.1.0",
       "author": {
-        "name": "Khalil BENAZZOU"
+        "name": "Vanta Flow"
       },
       "source": "./",
       "strict": false,
@@ -274,7 +274,7 @@
       "description": "AWS/Azure/GCP, Kubernetes, Terraform, CI/CD, administration Linux, réseaux, API gateways, automatisation et IoT. (40 skills)",
       "version": "1.1.0",
       "author": {
-        "name": "Khalil BENAZZOU"
+        "name": "Vanta Flow"
       },
       "source": "./",
       "strict": false,
@@ -338,7 +338,7 @@
       "description": "Modélisation et optimisation de bases (Postgres, SQL Server, MongoDB, Redis…), pipelines ETL, dbt, Kafka, BI et qualité de données. (19 skills)",
       "version": "1.1.0",
       "author": {
-        "name": "Khalil BENAZZOU"
+        "name": "Vanta Flow"
       },
       "source": "./",
       "strict": false,
@@ -381,7 +381,7 @@
       "description": "Threat modeling, durcissement d’API, audit de dépendances, réponse à incident, conformité et architecture zero-trust. (10 skills)",
       "version": "1.1.0",
       "author": {
-        "name": "Khalil BENAZZOU"
+        "name": "Vanta Flow"
       },
       "source": "./",
       "strict": false,
@@ -414,7 +414,7 @@
       "description": "Propositions commerciales, CV et entretiens, freelancing, marketing et SEO, management d’équipe, rédaction et productivité. (39 skills)",
       "version": "1.1.0",
       "author": {
-        "name": "Khalil BENAZZOU"
+        "name": "Vanta Flow"
       },
       "source": "./",
       "strict": false,
@@ -477,7 +477,7 @@
       "description": "Suivi de santé, bien-être psychologique, parentalité, relations, apprentissage, budget personnel, démarches juridiques et voyage. Accompagnement, jamais un avis professionnel. (64 skills)",
       "version": "1.1.0",
       "author": {
-        "name": "Khalil BENAZZOU"
+        "name": "Vanta Flow"
       },
       "source": "./",
       "strict": false,
