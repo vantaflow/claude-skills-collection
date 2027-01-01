@@ -8,8 +8,8 @@
  *     c'est le nom historique, les installations existantes ne cassent pas).
  *     Aucun champ `skills` : le scan par défaut de `skills/` s'applique.
  *
- *   - `skills-library`    : un seul skill (`library/`) qui cherche dans les
- *     autres et les lit à la demande, sans les charger dans le contexte.
+ *   - `skills-library`    : un seul skill qui cherche dans les autres et les
+ *     lit à la demande. Plugin autonome, racine `library/` (voir build-library.mjs).
  *
  *   - `claude-skills-<bundle>`   : un plugin par domaine, avec `source: "./"`
  *     et la liste explicite de ses dossiers. Documenté ainsi : « When several
@@ -61,14 +61,13 @@ function build() {
       description: `One small skill that searches the ${total} skills of the collection and reads the right one on demand. Nothing else is loaded into the context.`,
       version: VERSION,
       author: AUTHOR,
-      source: './',
+      source: './library',
       strict: false,
       category: 'productivity',
       homepage: REPO,
       repository: REPO,
       license: 'MIT',
       keywords: ['skills', 'search', 'library', 'on-demand'],
-      skills: ['./library'],
     },
     ...BUNDLES.map((b) => ({
       name: `claude-skills-${b.id}`,

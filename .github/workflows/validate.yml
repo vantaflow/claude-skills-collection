@@ -30,16 +30,17 @@ jobs:
       - name: Régénérer les artefacts (skills/, manuals/, catalogue, marketplace)
         run: |
           node scripts/build-skills.mjs
+          node scripts/build-library.mjs
           node scripts/build-manuals.mjs
           node scripts/build-catalog.mjs
           node scripts/build-marketplace.mjs
 
       - name: Vérifier que les artefacts committés sont à jour
         run: |
-          if ! git diff --quiet -- skills manuals docs/SKILL_CATALOG.md skills.json README.md index.html .claude-plugin/marketplace.json; then
+          if ! git diff --quiet -- skills library manuals docs/SKILL_CATALOG.md skills.json README.md index.html .claude-plugin/marketplace.json; then
             echo "::error::les artefacts générés ne sont pas synchronisés avec les sources."
             echo "Lancez 'npm run build' puis committez le résultat."
-            git diff --stat -- skills manuals docs/SKILL_CATALOG.md skills.json README.md index.html .claude-plugin/marketplace.json
+            git diff --stat -- skills library manuals docs/SKILL_CATALOG.md skills.json README.md index.html .claude-plugin/marketplace.json
             exit 1
           fi
           echo "✓ Artefacts à jour."

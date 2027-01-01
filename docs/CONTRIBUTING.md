@@ -11,6 +11,7 @@ Merci de vouloir contribuer ! Voici comment faire.
   | Artefact | Rôle | Script |
   |----------|------|--------|
   | `skills/` | payload du plugin (nom **préfixé** par la catégorie : `dev-skills/docker-composer` → `dev-docker-composer`, pour éviter les collisions de slash-commands) | `build-skills.mjs` |
+  | `library/guides/`, `library/index.json` | contenu du plugin `skills-library` | `build-library.mjs` |
   | `manuals/` | site de documentation + `skills.index` consommé par les installeurs | `build-manuals.mjs` |
   | `docs/SKILL_CATALOG.md`, `skills.json`, bloc `CATEGORIES` du `README` | catalogues lisible et machine-lisible | `build-catalog.mjs` |
   | `.claude-plugin/marketplace.json`, blocs `BUNDLES` du `README` et de `index.html` | la bibliothèque, les 7 bundles et le plugin complet | `build-marketplace.mjs` |

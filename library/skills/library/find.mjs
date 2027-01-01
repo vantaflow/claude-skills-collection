@@ -7,7 +7,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = join(import.meta.dirname, '..');
+const ROOT = join(import.meta.dirname, '..', '..');
 const MAX_RESULTS = 5;
 // Un résultat très en dessous du premier est du bruit, pas une alternative.
 const MIN_RATIO = 0.35;
@@ -72,10 +72,10 @@ function main() {
     console.error('Usage : node find.mjs <mots de la demande>');
     process.exit(1);
   }
-  const { skills } = JSON.parse(readFileSync(join(ROOT, 'skills.json'), 'utf8'));
+  const skills = JSON.parse(readFileSync(join(ROOT, 'index.json'), 'utf8'));
   const found = search(skills, query);
   if (!found.length) console.log(`Aucun skill pour « ${query} ».`);
-  for (const s of found) console.log(`${s.name}\n  ${s.summary}\n  ${join(ROOT, s.payload)}`);
+  for (const s of found) console.log(`${s.name}\n  ${s.summary}\n  ${join(ROOT, 'guides', `${s.name}.md`)}`);
 }
 
 // realpath : lancé par un lien symbolique, argv[1] ne vaut pas le chemin réel du module.

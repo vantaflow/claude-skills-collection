@@ -4,7 +4,7 @@
  * Couvre le parsing du frontmatter, l'extraction des déclencheurs, les règles de
  * nommage public, et la cohérence des artefacts générés avec la source.
  */
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ROOT, loadSkills, parseSkillFile, extractTriggers, summaryOf, prefixOf, countsByCategory, categoryMeta, categoryDirs,
@@ -134,8 +134,8 @@ t('docs/SKILL_CATALOG.md : annonce le bon total', () => {
 });
 
 // ---------- bibliothèque à la demande ----------
-const { search } = await import('../library/find.mjs').catch(() => ({}));
-const INDEX = JSON.parse(readFileSync(join(ROOT, 'skills.json'), 'utf8')).skills;
+const { search } = await import('../library/skills/library/find.mjs').catch(() => ({}));
+const INDEX = JSON.parse(readFileSync(join(ROOT, 'library', 'index.json'), 'utf8'));
 
 t('library : le bon skill est dans les 3 premiers, en français comme en anglais', () => {
   const cases = [
@@ -162,7 +162,13 @@ t('library : sans correspondance, aucun résultat (pas de skill au hasard)', () 
 t('library : hors des 348 skills comptés, publiée par la marketplace', () => {
   ok(!skills.some((s) => s.relPath.startsWith('library')), 'library ne doit pas compter comme un skill');
   const mk = JSON.parse(readFileSync(join(ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'));
-  eq(mk.plugins.find((p) => p.name === 'skills-library')?.skills, ['./library']);
+  eq(mk.plugins.find((p) => p.name === 'skills-library')?.source, './library');
+});
+
+t('library : plugin autonome, un seul skill et un guide par skill de la collection', () => {
+  eq(readdirSync(join(ROOT, 'library', 'skills')), ['library']);
+  eq(INDEX.length, skills.length, 'index :');
+  eq(readdirSync(join(ROOT, 'library', 'guides')).sort(), skills.map((s) => `${s.name}.md`).sort(), 'guides :');
 });
 
 // ---------- références et modèles ----------

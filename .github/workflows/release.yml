@@ -43,15 +43,16 @@ jobs:
           node scripts/check-routing.mjs
           node scripts/test.mjs
           node scripts/build-skills.mjs
+          node scripts/build-library.mjs
           node scripts/build-manuals.mjs
           node scripts/build-catalog.mjs
           node scripts/build-marketplace.mjs
 
       - name: Refuser un tag posé sur des artefacts périmés
         run: |
-          if ! git diff --quiet -- skills manuals docs/SKILL_CATALOG.md skills.json README.md index.html .claude-plugin/marketplace.json; then
+          if ! git diff --quiet -- skills library manuals docs/SKILL_CATALOG.md skills.json README.md index.html .claude-plugin/marketplace.json; then
             echo "::error::le tag pointe sur un commit dont les artefacts générés ne sont pas à jour."
-            git diff --stat -- skills manuals docs/SKILL_CATALOG.md skills.json README.md index.html .claude-plugin/marketplace.json
+            git diff --stat -- skills library manuals docs/SKILL_CATALOG.md skills.json README.md index.html .claude-plugin/marketplace.json
             exit 1
           fi
 
