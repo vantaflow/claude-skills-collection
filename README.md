@@ -94,6 +94,7 @@ iex "& { $(iwr -useb https://raw.githubusercontent.com/vantaflow/claude-skills-c
 ```bash
 npm run check          # frontmatter strict, collisions, longueurs, liens, compteurs, coût contexte
 npm run check:routing  # deux skills qui se disputent les mêmes déclencheurs
+npm run check:examples # syntaxe des exemples bash, json et python
 npm test               # tests des scripts de build (parsing, nommage, artefacts)
 npm run build          # check + routing + skills/ + manuals/ + catalogue + marketplace
 ```

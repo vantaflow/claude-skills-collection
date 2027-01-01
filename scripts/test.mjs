@@ -10,6 +10,7 @@ import {
   ROOT, loadSkills, parseSkillFile, extractTriggers, summaryOf, prefixOf, countsByCategory, categoryMeta, categoryDirs,
   routerRefs, staleModels,
 } from './lib/skills.mjs';
+import { codeBlocks, checkExamples } from './lib/examples.mjs';
 
 let passed = 0;
 const failures = [];
@@ -186,6 +187,56 @@ t('staleModels : repère les modèles Claude dépassés, pas les actuels', () =>
 
 t('source : aucun modèle Claude dépassé', () => {
   eq(skills.flatMap((s) => staleModels(s.body).map((m) => `${s.relPath} ${m}`)), []);
+});
+
+// ---------- version ----------
+t('CHANGELOG.md : la version de package.json y a sa section, terminée', () => {
+  const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  const section = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8').split(/^## /m).find((s) => s.startsWith(`[${version}]`));
+  ok(section?.includes('\n- '), `section [${version}] absente ou vide`);
+  ok(!section.includes('À COMPLÉTER'), `section [${version}] à compléter`);
+});
+
+// ---------- exemples de code ----------
+const fence = (lang, code) => '```' + lang + '\n' + code + '\n```\n';
+const problems = (lang, code) => checkExamples([{ path: 'x', raw: fence(lang, code) }]).map((p) => p.line);
+
+t('codeBlocks : langage, première ligne et code, même dans une liste', () => {
+  eq(codeBlocks('texte\n\n' + fence('bash', 'ls') + '1. Étape\n\n   ```json\n   {\n     "a": 1\n   }\n   ```\n'), [
+    { lang: 'bash', line: 4, code: 'ls' },
+    { lang: 'json', line: 9, code: '{\n  "a": 1\n}' },
+  ]);
+});
+
+t('codeBlocks : un bloc ```` peut contenir des ```', () => {
+  eq(codeBlocks('````markdown\n```bash\nif\n```\n````\n').map((b) => b.lang), ['markdown']);
+});
+
+t('checkExamples : bloc jamais refermé', () => {
+  eq(checkExamples([{ path: 'x', raw: '# T\n\n```bash\nls\n' }]).map((p) => p.line), [3]);
+});
+
+t('checkExamples : shell invalide, à la bonne ligne', () => {
+  eq(problems('bash', 'ls\nfor f in *; do\n  echo "$f"\n}'), [5]);
+  eq(problems('bash', 'SELECT count(*), state FROM t;'), [2]);
+});
+
+t('checkExamples : valeurs à remplacer et points de suspension acceptés', () => {
+  eq(problems('bash', 'git bisect good <commit-ok>\ndeploy --id <id de l’app>\nsort < in.txt > out.txt'), []);
+  eq(problems('json', '{ "a": { ... }, "b": [1, ...], "c": ..., "d": "fin..." }'), []);
+  eq(problems('python', 'agent = Agent(role="x", ...)\nitems = load(<chemin>)\nreturn items'), []);
+});
+
+t('checkExamples : JSON et Python invalides', () => {
+  eq(problems('json', '{\n  "a": 1,\n}').length, 1);
+  eq(problems('json', '{ "a": 1 } // note').length, 1);
+  eq(problems('python', 'x = 1\nif x\n  pass'), [3]);
+  eq(problems('jsonc', '{ "a": 1 } // note'), []);
+});
+
+t('checkExamples : grep --include avec accolades entre guillemets ne lit aucun fichier', () => {
+  eq(problems('bash', 'grep -r x . --include="*.{js,ts}"'), [2]);
+  eq(problems('bash', 'grep -r x . --include=*.{js,ts}'), []);
 });
 
 // ---------- rapport ----------

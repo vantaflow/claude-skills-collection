@@ -26,8 +26,9 @@ jobs:
           node-version: "24"
 
       - name: Vérifier que le tag correspond à package.json
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
           PKG="v$(node -p "require('./package.json').version")"
           if [ "$TAG" != "$PKG" ]; then
             echo "::error::le tag $TAG ne correspond pas à la version de package.json ($PKG)."
@@ -41,6 +42,7 @@ jobs:
         run: |
           node scripts/check-skills.mjs
           node scripts/check-routing.mjs
+          node scripts/check-examples.mjs
           node scripts/test.mjs
           node scripts/build-skills.mjs
           node scripts/build-library.mjs
@@ -56,25 +58,30 @@ jobs:
             exit 1
           fi
 
-      - name: Compter les skills
-        id: stats
-        run: |
-          echo "total=$(node -p "require('./skills.json').skills.length")" >> "$GITHUB_OUTPUT"
-          echo "bundles=$(node -p "require('./.claude-plugin/marketplace.json').plugins.length - 2")" >> "$GITHUB_OUTPUT"
-
       - name: Publier la release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          generate_release_notes: true
-          body: |
-            **${{ steps.stats.outputs.total }} skills** répartis en **${{ steps.stats.outputs.bundles }} bundles** thématiques.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          # La section du CHANGELOG pour cette version, puis comment installer.
+          awk -v v="${TAG#v}" 'index($0, "## [" v "]") == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md n'a pas de section pour ${TAG#v}."
+            exit 1
+          fi
+          cat >> notes.md <<'FIN'
 
-            ```
-            /plugin marketplace add https://github.com/vantaflow/claude-skills-collection
-            /plugin install skills-library    # tous les skills, lus à la demande
-            /plugin install claude-skills-dev        # ou -agents, -cloud-ops, -data, -security, -business, -life
-            /plugin install claude-skills-collection # tout, ~56 000 tokens de contexte permanent
-            ```
+          ## Installer
 
-            Coût de contexte par bundle et catalogue complet : [README](https://github.com/vantaflow/claude-skills-collection#-installation).
+          ```
+          /plugin marketplace add vantaflow/claude-skills-collection
+          /plugin install skills-library
+          ```
+
+          Déjà installé : `/plugin marketplace update claude-skills-collection`. Autres bundles : [README](https://github.com/vantaflow/claude-skills-collection#-installation).
+          FIN
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" --title "$TAG" --notes-file notes.md --verify-tag
+          fi
