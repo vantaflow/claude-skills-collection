@@ -115,26 +115,28 @@ cp -r claude-skills-collection/skills/dev-mobile-sdk-architect ~/.claude/skills/
 ├── payments/        # logique paiement, state machine
 └── sample-app/      # démo intégration</code></pre>
 <p>Déclaration multiplatform (<code>build.gradle.kts</code>) :</p>
-<pre><code class="lang-kotlin">kotlin {
-    androidTarget()
+<pre><code class="lang-kotlin">// AGP 9 : plugin com.android.kotlin.multiplatform.library (remplace com.android.library + androidTarget())
+// Versions au 01/01/2027, à revérifier
+kotlin {
+    android {
+        namespace = &quot;com.mycompany.sdk&quot;
+        compileSdk = 37
+        minSdk = 26
+    }
     iosX64(); iosArm64(); iosSimulatorArm64()
 
     sourceSets {
-        val commonMain by getting {
-            dependencies {
-                implementation(&quot;io.ktor:ktor-client-core:2.3.12&quot;)
-                implementation(&quot;app.cash.sqldelight:runtime:2.0.2&quot;)
-            }
+        commonMain.dependencies {
+            implementation(&quot;io.ktor:ktor-client-core:3.6.3&quot;)
+            implementation(&quot;app.cash.sqldelight:runtime:2.4.1&quot;)
         }
-        val androidMain by getting {
-            dependencies {
-                implementation(&quot;io.ktor:ktor-client-okhttp:2.3.12&quot;)
-            }
+        androidMain.dependencies {
+            implementation(&quot;io.ktor:ktor-client-okhttp:3.6.3&quot;)
+            implementation(&quot;app.cash.sqldelight:android-driver:2.4.1&quot;)
         }
-        val iosMain by getting {
-            dependencies {
-                implementation(&quot;io.ktor:ktor-client-darwin:2.3.12&quot;)
-            }
+        iosMain.dependencies {
+            implementation(&quot;io.ktor:ktor-client-darwin:3.6.3&quot;)
+            implementation(&quot;app.cash.sqldelight:native-driver:2.4.1&quot;)
         }
     }
 }</code></pre>
@@ -172,15 +174,17 @@ internal class PaymentsApiImpl(...) : PaymentsApi { ... }</code></pre>
 val client = OkHttpClient.Builder()
     .certificatePinner(
         CertificatePinner.Builder()
-            .add(&quot;api.myfintech.com&quot;, &quot;sha256/AAAA...==&quot;)
+            .add(&quot;api.myfintech.com&quot;, &quot;sha256/AAAA...=&quot;)   // certificat actuel
+            .add(&quot;api.myfintech.com&quot;, &quot;sha256/BBBB...=&quot;)   // clé de secours, déjà générée et gardée hors ligne
             .build()
     )
     .connectTimeout(10, TimeUnit.SECONDS)
     .readTimeout(30, TimeUnit.SECONDS)
     .build()</code></pre>
 <ul>
+<li><strong>Toujours au moins deux pins</strong> : avec un seul, un changement de certificat coupe toutes les apps déjà installées, sans correction possible à distance. Prévoir aussi un moyen de désactiver le pinning par configuration signée.</li>
 <li>Ne jamais logger de données sensibles (PAN, IBAN, token) — utiliser un <code>SensitiveDataFilter</code> sur le logger.</li>
-<li>Root/jailbreak detection (SafetyNet/Play Integrity API 2026 ; <code>DCAppAttestService</code> iOS).</li>
+<li>Root/jailbreak detection (Play Integrity API sur Android ; <code>DCAppAttestService</code> sur iOS), verdict vérifié côté serveur.</li>
 </ul>
 <hr>
 <h3>5. Error handling standardisé</h3>
@@ -223,18 +227,19 @@ WorkManager.getInstance(context).enqueueUniquePeriodicWork(
 <pre><code class="lang-kotlin">// MockK use case test
 @Test
 fun `transfer fails on insufficient balance`() = runTest {
-    coEvery { repository.getBalance(any()) } returns 10.0
-    val result = transferUseCase(TransferRequest(amount = 500.0, ...))
+    // Montants en entier, dans la plus petite unité de la devise (millimes, centimes) : jamais de Double
+    coEvery { repository.getBalance(any()) } returns 10_000L
+    val result = transferUseCase(TransferRequest(amountMinor = 500_000L, ...))
     assertIs&lt;SdkResult.Failure.Business&gt;(result)
     assertEquals(ErrorCodes.INSUFFICIENT_BALANCE, result.errorCode)
 }</code></pre>
 <hr>
 <h3>8. Documentation et publication</h3>
 <ul>
-<li><strong>KDoc</strong> sur tout symbole public ; générer la référence via <code>./gradlew dokkaHtml</code>.</li>
+<li><strong>KDoc</strong> sur tout symbole public ; générer la référence via <code>./gradlew dokkaGenerate</code> (Dokka 2).</li>
 <li>README avec quickstart en &lt; 10 lignes (copier-coller prêt).</li>
 <li>Sample app dans <code>sample-app/</code> couvrant les 3 flux principaux.</li>
-<li>Publier sur Maven Central ou dépôt privé (Nexus/GitHub Packages) :</li>
+<li>Publier sur Maven Central (par le Central Portal, l'ancien OSSRH est fermé depuis le 30/06/2025) ou dépôt privé (Nexus/GitHub Packages). L'exemple vaut pour un module Android simple ; un module KMP crée ses publications tout seul (ne régler que <code>groupId</code> et <code>version</code>) :</li>
 </ul>
 <pre><code class="lang-kotlin">// publishing block (build.gradle.kts)
 publishing {
@@ -249,11 +254,11 @@ publishing {
 }</code></pre>
 <hr>
 <h2>Garde-fous / Anti-patterns</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td>Exposer des classes internes dans l'API publique</td><td>Breaking changes incontrôlés</td><td><code>internal</code> + façade</td></tr><tr><td>Crasher au lieu de retourner une erreur métier</td><td>App cliente plante</td><td><code>SdkResult.Failure</code> systématique</td></tr><tr><td>Bloquer le main thread (réseau, DB)</td><td>ANR</td><td>Coroutines + <code>Dispatchers.IO</code></td></tr><tr><td>Stocker tokens en SharedPreferences non chiffrées</td><td>Vol de session</td><td><code>EncryptedSharedPreferences</code> / Keystore</td></tr><tr><td>Pagination offset sur &gt; 10 000 lignes</td><td>Timeouts, duplicats</td><td>Cursor-based (<code>after=&lt;id&gt;</code>)</td></tr><tr><td>Logger PAN/IBAN en clair</td><td>Non-conformité PCI-DSS</td><td><code>SensitiveDataFilter</code> obligatoire</td></tr><tr><td>Init SDK bloquant au démarrage</td><td>Temps de lancement &gt; 500 ms</td><td>Lazy init + coroutine scope</td></tr><tr><td>Semver ignoré (breaking en MINOR)</td><td>Intégrations cassées en prod</td><td>Revue API diff avant release</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td>Exposer des classes internes dans l'API publique</td><td>Breaking changes incontrôlés</td><td><code>internal</code> + façade</td></tr><tr><td>Crasher au lieu de retourner une erreur métier</td><td>App cliente plante</td><td><code>SdkResult.Failure</code> systématique</td></tr><tr><td>Bloquer le main thread (réseau, DB)</td><td>ANR</td><td>Coroutines + <code>Dispatchers.IO</code></td></tr><tr><td>Stocker tokens en SharedPreferences non chiffrées</td><td>Vol de session</td><td>Clé dans l'Android Keystore + DataStore chiffré (Tink) ; <code>EncryptedSharedPreferences</code> est déprécié</td></tr><tr><td>Pagination offset sur &gt; 10 000 lignes</td><td>Timeouts, duplicats</td><td>Cursor-based (<code>after=&lt;id&gt;</code>)</td></tr><tr><td>Logger PAN/IBAN en clair</td><td>Non-conformité PCI-DSS</td><td><code>SensitiveDataFilter</code> obligatoire</td></tr><tr><td>Init SDK bloquant au démarrage</td><td>Temps de lancement &gt; 500 ms</td><td>Lazy init + coroutine scope</td></tr><tr><td>Semver ignoré (breaking en MINOR)</td><td>Intégrations cassées en prod</td><td>Revue API diff avant release</td></tr></tbody></table>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>Play Integrity API</strong> remplace SafetyNet depuis 2024 — migrer si pas fait.</li>
+<li><strong>Play Integrity API</strong> : SafetyNet Attestation est arrêté depuis janvier 2025, tout appel renvoie une erreur.</li>
 <li><strong>Predictive Back Gesture</strong> Android 15+ : tester les transitions SDK dans le back stack.</li>
 <li><strong>KMP stable</strong> (Kotlin 2.x) : privilégier <code>commonMain</code> pour la logique métier, éviter les <code>expect/actual</code> inutiles.</li>
 <li><strong>Kotlin Coroutines Structured Concurrency</strong> : toujours lier les coroutines à un <code>CoroutineScope</code> géré par le cycle de vie ; jamais <code>GlobalScope</code>.</li>

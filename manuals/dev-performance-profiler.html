@@ -104,8 +104,8 @@ cp -r claude-skills-collection/skills/dev-performance-profiler ~/.claude/skills/
 <hr>
 <h3>2. Choisir l'outil adapté à la stack</h3>
 <pre><code>.NET      → dotTrace (sampling/tracing), PerfView (ETW), BenchmarkDotNet, dotMemory
-Node.js   → clinic.js (doctor/flame/bubbleprof), --inspect + Chrome DevTools, 0x
-Python    → py-spy (sampling, zero overhead), cProfile + snakeviz, memray
+Node.js   → --inspect + Chrome DevTools, --cpu-prof, 0x (clinic.js n'est plus maintenu)
+Python    → py-spy (sampling, faible overhead), cProfile + snakeviz, memray
 Java/JVM  → async-profiler, JFR + JMC, VisualVM
 Go        → pprof (net/http/pprof), trace, benchstat
 Rust      → cargo flamegraph, criterion
@@ -114,17 +114,19 @@ DB (SQL)  → EXPLAIN ANALYZE, sys.dm_exec_query_stats, slow query log</code></p
 <p>Critère de choix : préférer le <strong>sampling</strong> (&lt; 1 % overhead) en prod ; réserver <strong>tracing</strong> (instrumentation complète) à staging pour les bottlenecks fins.</p>
 <hr>
 <h3>3. Profiling CPU</h3>
-<pre><code class="lang-bash"># py-spy — snapshot sans redémarrer le process
-py-spy record -o profile.svg --pid &lt;PID&gt; --duration 30
+<pre><code class="lang-bash">PID=1234   # process à profiler
 
-# async-profiler (JVM)
-./profiler.sh -d 30 -f flamegraph.html &lt;PID&gt;
+# py-spy — snapshot sans redémarrer le process
+py-spy record -o profile.svg --pid &quot;$PID&quot; --duration 30
 
-# Go — endpoint HTTP exposé
-go tool pprof -http=:8080 http://localhost:6060/debug/pprof/profile?seconds=30
+# async-profiler (JVM) — asprof remplace profiler.sh depuis la 3.0
+asprof -d 30 -f flamegraph.html &quot;$PID&quot;
 
-# .NET — CLI
-dotnet-trace collect --process-id &lt;PID&gt; --duration 00:00:30
+# Go — endpoint pprof : sur localhost seulement, jamais exposé sur Internet
+go tool pprof -http=:8080 &quot;http://localhost:6060/debug/pprof/profile?seconds=30&quot;
+
+# .NET — CLI (durée au format jj:hh:mm:ss)
+dotnet-trace collect --process-id &quot;$PID&quot; --duration 00:00:00:30
 dotnet-trace convert trace.nettrace --format Speedscope</code></pre>
 <p>Lire un flame graph : la <strong>largeur</strong> d'un bloc = % CPU total ; chercher les plateaux larges inattendus. Ignorer les frames system en bas, se concentrer sur le code applicatif.</p>
 <p>Signaux d'alerte CPU :</p>
@@ -145,7 +147,8 @@ node --inspect app.js
 # puis Chrome DevTools &gt; Memory &gt; Take snapshot
 
 # .NET — dotMemory CLI
-dotmemory attach &lt;PID&gt; --save-to-dir snapshots/ --trigger-timer:interval=60s
+dotMemory.sh get-snapshot &quot;$PID&quot; --save-to-dir=snapshots/        # process déjà lancé (dotMemory.exe sous Windows)
+dotMemory.sh start --trigger-timer=60s ./MonApp                  # un snapshot par minute
 
 # Go
 curl http://localhost:6060/debug/pprof/heap &gt; heap.prof
@@ -165,12 +168,12 @@ go tool pprof -http=:8080 heap.prof</code></pre>
 <p><strong>Détection N+1 queries</strong> (ORM) :</p>
 <pre><code class="lang-csharp">// EF Core — activer logging des requêtes
 options.LogTo(Console.WriteLine, LogLevel.Information)
-       .EnableSensitiveDataLogging();
+       .EnableSensitiveDataLogging(); // en dev seulement : écrit les valeurs des paramètres
 // Chercher des SELECT répétés dans une boucle
 // Fix : .Include() ou projection explicite</code></pre>
 <pre><code class="lang-python"># Django — django-debug-toolbar ou:
 from django.db import connection
-print(len(connection.queries))  # doit être constant</code></pre>
+print(len(connection.queries))  # doit être constant ; vide si DEBUG=False</code></pre>
 <p>Commandes SQL diagnostics :</p>
 <pre><code class="lang-sql">-- SQL Server : top queries par CPU
 SELECT TOP 10 total_worker_time/execution_count AS avg_cpu,
@@ -225,7 +228,7 @@ pytest tests/bench_*.py --benchmark-compare
 <li>Index composites sur les colonnes filtrées ensemble fréquemment</li>
 <li><code>SELECT</code> uniquement les colonnes nécessaires, jamais <code>SELECT *</code> dans les hot paths</li>
 <li>Read replicas pour les lectures intensives</li>
-<li>Connection pool sizing : <code>max_connections</code> = (CPU cores × 2) + disks (formule HikariCP)</li>
+<li>Connection pool sizing : taille du pool = (cœurs du serveur de BDD × 2) + disques (formule HikariCP), à répartir entre toutes les instances de l'app ; <code>max_connections</code> de PostgreSQL doit rester au-dessus du total</li>
 </ul>
 <hr>
 <h2>Garde-fous &amp; anti-patterns</h2>

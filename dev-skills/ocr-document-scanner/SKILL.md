@@ -44,24 +44,26 @@ Classifier avant d'appliquer les regex/modèles spécialisés.
 **Heuristiques rapides (sans ML)** :
 | Signal | Document probable |
 |---|---|
-| 2 lignes OCR-A en bas | Passeport (TD3) ou CIN biométrique |
-| 3 lignes OCR-A 30 chars | Titre de voyage TD1 |
+| 2 lignes OCR-B de 44 chars en bas | Passeport (TD3) |
+| 3 lignes OCR-B de 30 chars | Carte TD1 : CIN biométrique, titre de séjour |
 | Champ IBAN / RIB | Relevé bancaire |
 | QR code + montant | Facture |
 
-**Avec ML Kit (on-device)** : utiliser un MobileNetV2 TFLite quantifié INT8 pour ≤ 15 ms d'inférence. Retourner `{ "document_type": "CIN_MA_RECTO", "confidence": 0.94 }`.
+**Avec un modèle embarqué (on-device)** : MobileNetV2 TFLite quantifié INT8, entraîné sur vos documents. Retourner `{ "document_type": "CIN_MA_RECTO", "confidence": 0.94 }`.
 
 ---
 
 ### 3. Extraction OCR — choix du moteur
 
+Les précisions sont des ordres de grandeur, à mesurer sur vos propres documents.
+
 | Moteur | Cas d'usage | Précision | Déploiement |
 |---|---|---|---|
-| **Google ML Kit v2** | Mobile Kotlin/Flutter, arabe+latin | ~96 % | On-device |
+| **Google ML Kit v2** | Mobile Kotlin/Flutter, texte latin — **pas d'arabe** (latin, chinois, devanagari, japonais, coréen) | ~96 % | On-device |
 | **Tesseract 5 LSTM** | Backend Python, arabe+français | ~92 % | Serveur / Edge |
 | **EasyOCR** | Python, texte incliné/diagonal | ~90 % | Backend |
 | **AWS Textract** | Documents complexes, tableaux | ~98 % | Cloud |
-| **Azure Form Recognizer** | Formulaires structurés avec labels | ~97 % | Cloud |
+| **Azure Document Intelligence** (ex-Form Recognizer) | Formulaires structurés avec labels | ~97 % | Cloud |
 
 **Tesseract — configuration minimale pour documents marocains** :
 ```bash
@@ -93,17 +95,18 @@ Formats ICAO 9303 à connaître :
 - Checksum : algorithme pondéré 7-3-1 sur chaque champ critique
 
 ```python
-# Lib recommandée : passporteye ou mrz-python
+# pip install mrz (contrôle des clés) ; passporteye pour repérer la zone MRZ dans l'image
 from mrz.checker.td3 import TD3CodeChecker
 
-checker = TD3CodeChecker("P<MARBENBRAHIM<<KHALIL<<<<<<<<<<<<<<<<<<<<<\nAB1234567MAR9001011M3012315<<<<<<<<<<<<<<02")
-if checker.valid():
+# 2 lignes de 44 caractères exactement
+checker = TD3CodeChecker("P<MARBENBRAHIM<<SAMIR<<<<<<<<<<<<<<<<<<<<<<<\nAB12345671MAR9001011M3012316<<<<<<<<<<<<<<06")
+if checker:  # bool : toutes les clés de contrôle sont justes
     fields = checker.fields()
-    print(fields.surname, fields.name, fields.date_of_birth)
+    print(fields.surname, fields.name, fields.birth_date)  # BENBRAHIM SAMIR 900101
 ```
 
 **Pièges MRZ** :
-- OCR-A mal reconnu : `0` vs `O`, `1` vs `I` → normaliser avant parse
+- OCR-B mal reconnu : `0` vs `O`, `1` vs `I` → normaliser avant parse
 - Ligne MRZ souvent en bas du document : crop la zone `y > 80%` avant OCR MRZ
 - Checksum invalide → ne jamais valider le document, demander retry
 
@@ -132,8 +135,8 @@ names = [ent.text for ent in doc.ents if ent.label_ == "PER"]
 ```
 
 Pour les champs structurés complexes (LayoutLM) :
-- **Donut** (Microsoft) : modèle end-to-end sans OCR séparé, efficace sur documents uniformes
-- **LayoutLMv3** : requiert paires texte + coordonnées bounding box en entrée
+- **Donut** (NAVER Clova) : modèle end-to-end sans OCR séparé, efficace sur documents uniformes
+- **LayoutLMv3** (Microsoft) : requiert paires texte + coordonnées bounding box en entrée ; licence CC BY-NC-SA 4.0, **usage commercial interdit**
 
 ---
 
@@ -167,8 +170,13 @@ Seuils de confiance recommandés :
 
 Implémenter un **live preview overlay** dans CameraX (Kotlin) :
 ```kotlin
+// setTargetResolution est déprécié : passer par ResolutionSelector
 val imageAnalysis = ImageAnalysis.Builder()
-    .setTargetResolution(Size(1280, 720))
+    .setResolutionSelector(
+        ResolutionSelector.Builder()
+            .setResolutionStrategy(ResolutionStrategy(
+                Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+            .build())
     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
     .build()
 
@@ -226,7 +234,7 @@ Format de sortie :
 
 **Pièges fréquents** :
 - CIN marocaines anciennes (format `I<chiffres>`) : regex `[A-Z]{2}[0-9]{6}` ne match pas → ajouter pattern legacy `[A-Z][0-9]{7}`
-- Arabe RTL avec Tesseract : ajouter `--psm 6` ET charger `ara.traineddata` depuis tessdata_best, pas tessdata_fast
+- Arabe RTL avec Tesseract : charger `ara.traineddata` depuis tessdata_best, pas tessdata_fast
 - Images HEIC (iPhone) : convertir en JPEG avant envoi, ML Kit ne supporte pas HEIC directement
 - ML Kit v2 sur Android < API 23 : non supporté → fallback Tesseract
 
@@ -242,7 +250,7 @@ Format de sortie :
 
 ## Bonnes pratiques 2026
 
-- **On-device first** : ML Kit v3 (2025) supporte 100+ scripts ; préférer au cloud pour KYC afin de respecter la confidentialité
+- **On-device first** : préférer le traitement local au cloud pour le KYC, pour la confidentialité. ML Kit convient aux champs latins et à la MRZ ; pour l'arabe, embarquer Tesseract ou traiter sur son propre serveur
 - **Donut vs Tesseract** : pour les formulaires avec layout fixe (CIN, passeport), Donut donne de meilleurs résultats sans étape OCR séparée
 - **Liveness check couplé** : coupler l'OCR document avec une vérification de vivacité (liveness) pour les flux KYC — ne pas traiter l'OCR seul comme preuve d'identité
 - **Versioning des modèles** : toujours versionner les modèles TFLite embarqués et prévoir un mécanisme de mise à jour OTA (Firebase Remote Config ou équivalent)

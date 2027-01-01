@@ -144,6 +144,8 @@ async def fan_out(tasks: list[TaskDefinition], pool: AgentPool) -> list[TaskResu
 
 def fan_in(results: list[TaskResult], strategy: str = "best_confidence") -> TaskResult:
     valid = [r for r in results if isinstance(r, TaskResult) and r.status == "success"]
+    if not valid:
+        raise RuntimeError("Aucun sous-agent n'a réussi — escalader au parent")
     if strategy == "best_confidence":
         return max(valid, key=lambda r: r.confidence)
     if strategy == "merge":
@@ -168,18 +170,26 @@ async def pipeline(initial_input: Any, stages: list[tuple]) -> TaskResult:
 
 ### LangGraph — fan-out déclaratif
 ```python
-from langgraph.graph import StateGraph, END
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class DelegationState(TypedDict):
+    objective: str
+    # Reducer obligatoire : research et write écrivent dans la même étape
+    # (sinon InvalidUpdateError). Chaque nœud renvoie {"results": [son_resultat]}
+    results: Annotated[list, operator.add]
 
 def build_delegation_graph():
-    graph = StateGraph(dict)
+    graph = StateGraph(DelegationState)
     graph.add_node("dispatch",  dispatch_node)
     graph.add_node("research",  research_node)
     graph.add_node("write",     write_node)
     graph.add_node("aggregate", aggregate_node)
+    graph.add_edge(START,       "dispatch")
     graph.add_edge("dispatch",  "research")
     graph.add_edge("dispatch",  "write")
-    graph.add_edge("research",  "aggregate")
-    graph.add_edge("write",     "aggregate")
+    graph.add_edge(["research", "write"], "aggregate")   # attend les deux branches
     graph.add_edge("aggregate", END)
     return graph.compile()
 ```
@@ -236,7 +246,7 @@ Décision d'escalade :
 ## 6. Monitoring et heartbeat
 
 ```python
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 class AgentMonitor:
     def __init__(self, timeout_s: int = 30):
@@ -244,11 +254,11 @@ class AgentMonitor:
         self._threshold = timedelta(seconds=timeout_s)
 
     def heartbeat(self, agent_id: str):
-        self._last_seen[agent_id] = datetime.utcnow()
+        self._last_seen[agent_id] = datetime.now(timezone.utc)
 
     def is_alive(self, agent_id: str) -> bool:
         last = self._last_seen.get(agent_id)
-        return bool(last and datetime.utcnow() - last < self._threshold)
+        return bool(last and datetime.now(timezone.utc) - last < self._threshold)
 
     def dead_agents(self) -> list[str]:
         return [aid for aid in self._last_seen if not self.is_alive(aid)]

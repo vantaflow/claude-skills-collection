@@ -118,7 +118,7 @@ cp -r claude-skills-collection/skills/agent-research-agent-designer ~/.claude/sk
     &quot;alert_budget_pct&quot;: 0.80,
 }</code></pre>
 <h3>2. Architecturer les quatre couches</h3>
-<p><strong>(a) Recherche</strong> — search tools (Tavily, Serper, SerpAPI) <strong>(b) Extraction</strong> — HTML cleaner (trafilatura), PDF (pdfplumber), JS (Playwright) <strong>(c) Analyse / synthèse</strong> — LLM fort (Claude Opus / GPT-4o) <strong>(d) Output</strong> — rapport structuré avec scores de confiance et citations</p>
+<p><strong>(a) Recherche</strong> — search tools (Tavily, Serper, SerpAPI) <strong>(b) Extraction</strong> — HTML cleaner (trafilatura), PDF (pdfplumber), JS (Playwright) <strong>(c) Analyse / synthèse</strong> — LLM fort (Claude Opus 5.6 / GPT-6.2 Sol) <strong>(d) Output</strong> — rapport structuré avec scores de confiance et citations</p>
 <p>Choisis dès le départ LangGraph ou un simple loop Python ; LangGraph est préférable dès que le flow est conditionnel ou multi-agents.</p>
 <h3>3. Configurer les tools de recherche</h3>
 <pre><code class="lang-python"># Tavily (recommandé — retourne directement le contenu extrait)
@@ -126,9 +126,9 @@ from tavily import TavilyClient
 client = TavilyClient(api_key=os.environ[&quot;TAVILY_API_KEY&quot;])
 results = client.search(
     query=query,
-    search_depth=&quot;advanced&quot;,   # &quot;basic&quot; pour économiser des tokens
+    search_depth=&quot;advanced&quot;,   # 2 crédits par appel ; &quot;basic&quot; : 1 crédit
     max_results=10,
-    include_raw_content=False, # True si tu veux le HTML brut
+    include_raw_content=False, # True ou &quot;markdown&quot; : contenu nettoyé complet ; &quot;text&quot; : texte brut
 )
 
 # Serper (alternative, moindre coût)
@@ -140,17 +140,21 @@ resp = httpx.post(
 )</code></pre>
 <p>Wrappe <strong>toujours</strong> chaque appel outil dans un bloc try/except avec retry exponentiel (max 3 tentatives).</p>
 <h3>4. Extraction de contenu propre</h3>
-<pre><code class="lang-python">import trafilatura
+<pre><code class="lang-python">from copy import deepcopy
+import trafilatura
+from trafilatura.settings import DEFAULT_CONFIG
+
+config = deepcopy(DEFAULT_CONFIG)
+config[&quot;DEFAULT&quot;][&quot;DOWNLOAD_TIMEOUT&quot;] = &quot;15&quot;   # fetch_url n'a pas de paramètre timeout
 
 def fetch_and_clean(url: str, max_tokens: int = 8000) -&gt; str | None:
-    downloaded = trafilatura.fetch_url(url, timeout=15)
+    downloaded = trafilatura.fetch_url(url, config=config)
     if not downloaded:
         return None
     text = trafilatura.extract(
         downloaded,
         include_tables=True,
         include_links=False,
-        no_fallback=False,
     )
     # Tronquer pour respecter le budget tokens (approx 4 chars/token)
     return text[: max_tokens * 4] if text else None</code></pre>
@@ -161,7 +165,9 @@ async def fetch_js_page(url: str) -&gt; str:
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
         page = await browser.new_page()
-        await page.goto(url, wait_until=&quot;networkidle&quot;, timeout=20000)
+        # &quot;networkidle&quot; est déconseillé par Playwright : attendre le contenu utile
+        await page.goto(url, wait_until=&quot;domcontentloaded&quot;, timeout=20000)
+        await page.wait_for_selector(&quot;main, article&quot;, timeout=10000)   # sélecteur à adapter au site
         content = await page.content()
         await browser.close()
     return content</code></pre>
@@ -184,14 +190,18 @@ Format : JSON list de strings.
 <p>Applique <strong>triangulation multi-sources</strong> : minimum 3 sources indépendantes pour tout claim important.</p>
 <h3>6. Scoring de fiabilité des sources</h3>
 <p>Attribue un score 0-1 à chaque source selon quatre critères :</p>
-<pre><code class="lang-python">def score_source(url: str, date: str | None, content: str) -&gt; float:
+<pre><code class="lang-python">from urllib.parse import urlparse
+
+def score_source(url: str, date: str | None, content: str) -&gt; float:
     score = 0.5  # base
 
-    # Crédibilité domaine
+    # Crédibilité domaine — sur l'hôte, pas sur l'URL entière (sinon evil.com/?q=bbc.com passe)
+    host = urlparse(url).hostname or &quot;&quot;
+    def is_from(domains): return any(host == d or host.endswith(&quot;.&quot; + d) for d in domains)
     trusted_domains = [&quot;reuters.com&quot;, &quot;bbc.com&quot;, &quot;nature.com&quot;, &quot;arxiv.org&quot;]
     low_quality = [&quot;blogspot.com&quot;, &quot;wordpress.com&quot;]
-    if any(d in url for d in trusted_domains): score += 0.2
-    if any(d in url for d in low_quality): score -= 0.2
+    if is_from(trusted_domains): score += 0.2
+    if is_from(low_quality): score -= 0.2
 
     # Fraîcheur (bonus si &lt; 12 mois)
     if date and is_recent(date, months=12): score += 0.15
@@ -266,12 +276,13 @@ Format : JSON avec clés &quot;unanswered&quot;, &quot;contradictions&quot;, &qu
 <ul>
 <li><strong>Contenu paywallé</strong> : Tavily et Serper retournent souvent des snippets plutôt que le contenu complet — vérifie que le contenu est suffisant avant de scorer la source.</li>
 <li><strong>Pages JS-only</strong> : <code>trafilatura</code> retourne <code>None</code> sur les SPA. Détecter et basculer sur Playwright.</li>
-<li><strong>Dates manquantes</strong> : beaucoup de pages n'exposent pas de date. Ne pas pénaliser excessivement ; utiliser la date de fetch comme fallback.</li>
+<li><strong>Dates manquantes</strong> : beaucoup de pages n'exposent pas de date. Ne pas pénaliser excessivement, mais noter « date inconnue » : la date de fetch n'est pas une date de publication et ferait passer une vieille page pour récente.</li>
+<li><strong>Injection de prompt indirecte</strong> : une page peut contenir des instructions adressées à l'agent. Isoler le contenu récupéré dans des balises, le traiter comme une donnée, et ne donner à l'agent lecteur aucun outil d'écriture ou d'envoi.</li>
 <li><strong>Résultats redondants</strong> : plusieurs URLs peuvent pointer vers le même contenu (syndication). Déduplique par hash du contenu extrait.</li>
 </ul>
 <hr>
 <h2>Stack recommandée (2026)</h2>
-<table><thead><tr><th>Composante</th><th>Outil privilégié</th><th>Alternative</th></tr></thead><tbody><tr><td>Search web</td><td>Tavily</td><td>Serper, SerpAPI, Perplexity API</td></tr><tr><td>Extraction HTML</td><td>trafilatura</td><td>Firecrawl, readability-lxml</td></tr><tr><td>Pages JS</td><td>Playwright</td><td>Puppeteer (Node)</td></tr><tr><td>PDF</td><td>pdfplumber</td><td>pypdf, LlamaParse</td></tr><tr><td>Orchestration</td><td>LangGraph</td><td>CrewAI, plain Python</td></tr><tr><td>Synthèse LLM</td><td>Claude Opus 5.6 / GPT-4o</td><td>Gemini 1.5 Pro</td></tr><tr><td>Cache résultats</td><td>Redis + TTL 24h</td><td>SQLite local</td></tr></tbody></table>
+<table><thead><tr><th>Composante</th><th>Outil privilégié</th><th>Alternative</th></tr></thead><tbody><tr><td>Search web</td><td>Tavily</td><td>Serper, SerpAPI, Perplexity API</td></tr><tr><td>Extraction HTML</td><td>trafilatura</td><td>Firecrawl, readability-lxml</td></tr><tr><td>Pages JS</td><td>Playwright</td><td>Puppeteer (Node)</td></tr><tr><td>PDF</td><td>pdfplumber</td><td>pypdf, LlamaParse</td></tr><tr><td>Orchestration</td><td>LangGraph</td><td>CrewAI, plain Python</td></tr><tr><td>Synthèse LLM (au 01/01/2027)</td><td>Claude Opus 5.6 / GPT-6.2 Sol</td><td>Gemini 4 Carbon</td></tr><tr><td>Cache résultats</td><td>Redis + TTL 24h</td><td>SQLite local</td></tr></tbody></table>
 </article>
 </main>
 <footer>Fait par <a href="https://github.com/vantaflow" target="_blank">@vantaflow</a> — MIT License</footer>

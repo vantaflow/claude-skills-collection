@@ -96,7 +96,7 @@ cp -r claude-skills-collection/skills/legal-small-claims-prep ~/.claude/skills/<
 <article class="manual">
 <h1 style="margin-top:2.5rem">📖 Manuel</h1>
 <h1>Small Claims Prep</h1>
-<blockquote>Ce guide est un outil de préparation. Pour tout litige, consultez un avocat, une association de consommateurs (UFC-Que Choisir, CLCV) ou un point d'accès au droit. Ce contenu n'est pas un conseil juridique.</blockquote>
+<blockquote>Ce guide est un outil de préparation. Pour tout litige, consultez un avocat, une association de consommateurs (Que Choisir Ensemble, ex-UFC-Que Choisir, ou CLCV) ou un point d'accès au droit. Ce contenu n'est pas un conseil juridique.</blockquote>
 <hr>
 <h2>Étape 1 — Qualifier le litige</h2>
 <p>Posez-vous ces quatre questions avant toute démarche :</p>
@@ -106,8 +106,8 @@ cp -r claude-skills-collection/skills/legal-small-claims-prep ~/.claude/skills/<
 <li><strong>Depuis quand</strong> le différend existe-t-il ? (date du fait générateur)</li>
 <li><strong>Avez-vous déjà tenté</strong> une démarche amiable ? (courrier, appel, signalement)</li>
 </ol>
-<p><strong>Seuils 2024–2026 (France) :</strong></p>
-<table><thead><tr><th>Voie</th><th>Plafond indicatif</th><th>Délai moyen</th></tr></thead><tbody><tr><td>Médiation consommation (obligatoire avant recours)</td><td>Aucun</td><td>3 mois</td></tr><tr><td>Tribunal de proximité</td><td>≤ 5 000 €</td><td>6–12 mois</td></tr><tr><td>Tribunal judiciaire (TJ) — petites créances</td><td>5 001 – 10 000 €</td><td>12–18 mois</td></tr><tr><td>Injonction de payer</td><td>Créance certaine, liquide, exigible</td><td>2–4 mois</td></tr></tbody></table>
+<p><strong>Seuils (France, au 01/01/2027 — à revérifier sur service-public.gouv.fr) :</strong></p>
+<table><thead><tr><th>Voie</th><th>Plafond indicatif</th><th>Délai moyen</th></tr></thead><tbody><tr><td>Médiation consommation (après réclamation au professionnel)</td><td>Aucun</td><td>3 mois</td></tr><tr><td>Tribunal de proximité ou judiciaire — par requête</td><td>≤ 5 000 €, tentative amiable obligatoire avant</td><td>6–12 mois</td></tr><tr><td>Tribunal de proximité ou judiciaire — par assignation</td><td>5 001 – 10 000 €</td><td>12–18 mois</td></tr><tr><td>Injonction de payer</td><td>Créance certaine, liquide, exigible</td><td>2–4 mois</td></tr></tbody></table>
 <blockquote>Pour un litige transfrontalier UE, consultez le portail <strong>e-Justice</strong> et la procédure européenne des petites créances (≤ 5 000 €).</blockquote>
 <hr>
 <h2>Étape 2 — Constituer le dossier de preuves</h2>
@@ -134,7 +134,7 @@ cp -r claude-skills-collection/skills/legal-small-claims-prep ~/.claude/skills/<
 <p>Envoyez une <strong>mise en demeure par LRAR</strong> avec :</p>
 <ul>
 <li>Rappel des faits (3–5 lignes)</li>
-<li>Fondement légal (ex. : art. L. 217-4 Code de la consommation pour défaut de conformité)</li>
+<li>Fondement légal (ex. : art. L. 217-3 et suivants du Code de la consommation pour défaut de conformité)</li>
 <li>Demande précise (remboursement, réparation, indemnité)</li>
 <li>Délai de réponse (15 jours usuels)</li>
 <li>Mention de la voie de recours en cas de refus</li>
@@ -151,19 +151,19 @@ Ci-joint : [liste des pièces P1, P2…]
 
 [Signature]</code></pre>
 <h3>4b. Médiation de la consommation</h3>
-<p>Obligatoire avant tout recours judiciaire contre un professionnel (directive 2013/11/UE). Trouvez le médiateur compétent sur <strong>mediation.bercynumerique.gouv.fr</strong> ou dans les CGV du professionnel.</p>
+<p>Gratuite pour le consommateur ; le professionnel doit proposer un médiateur. Avant de saisir le tribunal pour 5 000 € ou moins, une tentative de conciliation, de médiation ou de procédure participative est obligatoire, sinon la demande est irrecevable. Le conciliateur de justice est gratuit lui aussi. Trouvez le médiateur compétent sur <strong>economie.gouv.fr/mediation-conso</strong> ou dans les CGV du professionnel.</p>
 <h3>4c. Tribunal de proximité / Tribunal judiciaire</h3>
 <ul>
-<li>Saisine : formulaire <strong>Cerfa 11764</strong> (demande simplifiée en justice) ou requête libre pour les TJ</li>
+<li>Saisine jusqu'à 5 000 € : requête, sur formulaire <strong>Cerfa 16042</strong> ou papier libre ; au-delà : assignation délivrée par un commissaire de justice</li>
 <li>Dépôt au greffe du tribunal du lieu de résidence du défendeur (ou du lieu d'exécution du contrat)</li>
-<li>Frais de justice : gratuit si &lt; 4 000 €, timbre fiscal 35 € au-delà (montants susceptibles d'évoluer)</li>
+<li>Frais de justice : timbre fiscal de <strong>50 €</strong> depuis le 01/03/2026, acheté en ligne (non dû avec l'aide juridictionnelle ; à revérifier sur service-public.gouv.fr)</li>
 </ul>
 <h3>4d. Injonction de payer</h3>
 <p>Adaptée aux créances <strong>certaines et incontestées</strong> (facture non payée, loyer impayé) :</p>
 <ul>
-<li>Formulaire <strong>Cerfa 12947</strong> déposé au greffe</li>
+<li>Formulaire <strong>Cerfa 12948</strong> (tribunal judiciaire) ou <strong>12946</strong> (tribunal de commerce) déposé au greffe ; pas de timbre de 50 €</li>
 <li>Pas de convocation de l'adversaire en première étape</li>
-<li>Le juge rend une ordonnance ; si elle n'est pas contestée dans les 30 jours, elle devient un titre exécutoire</li>
+<li>Le juge rend une ordonnance, à faire signifier par un commissaire de justice dans les <strong>3 mois</strong> (6 mois si elle date d'avant le 01/09/2026), sinon elle est caduque ; sans opposition dans le mois qui suit la signification, elle permet l'exécution forcée</li>
 </ul>
 <hr>
 <h2>Étape 5 — Rédiger l'argumentaire</h2>
@@ -196,15 +196,15 @@ assortie des intérêts légaux à compter du [date de mise en demeure].</code><
 </ul>
 <hr>
 <h2>Garde-fous et pièges fréquents</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Bonne pratique</th></tr></thead><tbody><tr><td>Aller directement au tribunal sans tentative amiable</td><td>Irrecevabilité ou pénalité sur les frais</td><td>Médiation d'abord</td></tr><tr><td>Demande floue ou montant non justifié</td><td>Refus partiel ou total</td><td>Chiffrez chaque poste de préjudice</td></tr><tr><td>Preuves envoyées sans numérotation</td><td>Confusion dans les échanges</td><td>Numérotez P1, P2… dès le départ</td></tr><tr><td>Délai de prescription dépassé</td><td>Forclusion</td><td>Vérifiez : 2 ans (conso), 5 ans (civil général)</td></tr><tr><td>Tribunal incompétent</td><td>Renvoi, délais supplémentaires</td><td>Vérifiez la compétence territoriale et d'attribution</td></tr><tr><td>Ton agressif dans les courriers</td><td>Nuire à votre crédibilité</td><td>Ton factuel, jamais d'insultes</td></tr><tr><td>Accepter un accord partiel sans réserves</td><td>Solde de tout compte implicite</td><td>Mentionnez &quot;sous réserves de tous mes droits&quot;</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Bonne pratique</th></tr></thead><tbody><tr><td>Aller directement au tribunal sans tentative amiable</td><td>Irrecevabilité ou pénalité sur les frais</td><td>Médiation d'abord</td></tr><tr><td>Demande floue ou montant non justifié</td><td>Refus partiel ou total</td><td>Chiffrez chaque poste de préjudice</td></tr><tr><td>Preuves envoyées sans numérotation</td><td>Confusion dans les échanges</td><td>Numérotez P1, P2… dès le départ</td></tr><tr><td>Délai de prescription dépassé</td><td>Forclusion</td><td>Vérifiez : 5 ans en général, y compris consommateur contre professionnel ; 2 ans pour la garantie légale de conformité et pour l'action d'un professionnel contre un consommateur</td></tr><tr><td>Tribunal incompétent</td><td>Renvoi, délais supplémentaires</td><td>Vérifiez la compétence territoriale et d'attribution</td></tr><tr><td>Ton agressif dans les courriers</td><td>Nuire à votre crédibilité</td><td>Ton factuel, jamais d'insultes</td></tr><tr><td>Accepter un accord partiel sans réserves</td><td>Solde de tout compte implicite</td><td>Mentionnez &quot;sous réserves de tous mes droits&quot;</td></tr></tbody></table>
 <hr>
 <h2>Ressources utiles (2026)</h2>
 <ul>
-<li><strong>service-public.fr</strong> — fiches pratiques, formulaires Cerfa</li>
-<li><strong>mediation.bercynumerique.gouv.fr</strong> — annuaire des médiateurs agréés</li>
+<li><strong>service-public.gouv.fr</strong> — fiches pratiques, formulaires Cerfa</li>
+<li><strong>economie.gouv.fr/mediation-conso</strong> — liste des médiateurs référencés</li>
 <li><strong>justice.fr</strong> — saisine en ligne du tribunal</li>
-<li><strong>UFC-Que Choisir / CLCV</strong> — accompagnement gratuit consommateurs</li>
-<li><strong>Aide juridictionnelle</strong> — si revenus modestes (formulaire Cerfa 15626)</li>
+<li><strong>Que Choisir Ensemble (ex-UFC-Que Choisir) / CLCV</strong> — accompagnement gratuit consommateurs</li>
+<li><strong>Aide juridictionnelle</strong> — si revenus modestes (formulaire Cerfa 16146)</li>
 <li><strong>Barreau local</strong> — consultation gratuite lors des permanences juridiques</li>
 </ul>
 </article>

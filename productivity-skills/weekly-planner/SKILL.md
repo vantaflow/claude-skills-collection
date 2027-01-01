@@ -41,7 +41,7 @@ Exemples types :
 ### 4. Time blocking — Règles d'or
 - **Deep work** (quadrant ②) → matin, créneaux de ≥ 90 min sans interruption
 - **Tâches réactives** (email, Slack, révisions) → fin de matinée ou après-midi
-- **Maximum 6 h de travail focalisé** par jour productive ; 4 h les jours chargés en réunions
+- **Maximum 6 h de travail focalisé** par jour productif ; 4 h les jours chargés en réunions
 - **Buffer obligatoire** : 20 % du temps libre = non planifié (= marge pour imprévus)
 
 ### 5. Tableau hebdomadaire

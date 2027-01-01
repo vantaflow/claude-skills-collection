@@ -97,7 +97,7 @@ cp -r claude-skills-collection/skills/dev-ai-workflow-orchestrator ~/.claude/ski
 <h1 style="margin-top:2.5rem">📖 Manuel</h1>
 <h1>AI Workflow Orchestrator</h1>
 <h2>Critères de décision : quel framework choisir ?</h2>
-<table><thead><tr><th>Complexité</th><th>Pattern</th><th>Framework recommandé</th></tr></thead><tbody><tr><td>1–3 étapes linéaires</td><td>Séquentiel simple</td><td>Python natif ou LCEL</td></tr><tr><td>Fan-out / fan-in sans état</td><td>Parallèle sans mémoire</td><td>LCEL <code>RunnableParallel</code></td></tr><tr><td>Boucles, conditions, état persistant</td><td>Agent / cycle</td><td><strong>LangGraph</strong></td></tr><tr><td>RAG + retrieval hybride</td><td>Search pipeline</td><td>Haystack</td></tr><tr><td>Stack Azure / .NET</td><td>Intégration Microsoft</td><td>Semantic Kernel</td></tr><tr><td>Contrôle total, zéro dépendance</td><td>Custom</td><td>Script async pur</td></tr></tbody></table>
+<table><thead><tr><th>Complexité</th><th>Pattern</th><th>Framework recommandé</th></tr></thead><tbody><tr><td>1–3 étapes linéaires</td><td>Séquentiel simple</td><td>Python natif ou LCEL</td></tr><tr><td>Fan-out / fan-in sans état</td><td>Parallèle sans mémoire</td><td>LCEL <code>RunnableParallel</code></td></tr><tr><td>Boucles, conditions, état persistant</td><td>Agent / cycle</td><td><strong>LangGraph</strong></td></tr><tr><td>RAG + retrieval hybride</td><td>Search pipeline</td><td>Haystack</td></tr><tr><td>Stack Azure / .NET</td><td>Intégration Microsoft</td><td>Microsoft Agent Framework (successeur de Semantic Kernel)</td></tr><tr><td>Contrôle total, zéro dépendance</td><td>Custom</td><td>Script async pur</td></tr></tbody></table>
 <blockquote>Règle d'or : n'ajouter un framework que quand la complexité le justifie. 50 lignes de Python natif &gt; architecture LangGraph mal comprise.</blockquote>
 <hr>
 <h2>Workflow en étapes</h2>
@@ -114,7 +114,7 @@ cp -r claude-skills-collection/skills/dev-ai-workflow-orchestrator ~/.claude/ski
 <pre><code class="lang-python">from langchain_core.runnables import RunnableLambda
 from langchain_openai import ChatOpenAI
 
-llm = ChatOpenAI(model=&quot;gpt-4o-mini&quot;)
+llm = ChatOpenAI(model=&quot;gpt-6-luna&quot;)  # gpt-4o et gpt-4o-mini s'arrêtent le 14/01/2027
 pipeline = extract_prompt | llm | parse_output | report_prompt | llm
 result = pipeline.invoke({&quot;document&quot;: text})</code></pre>
 <p><strong>Parallèle (fan-out / fan-in)</strong></p>
@@ -175,30 +175,29 @@ app = graph.compile()</code></pre>
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=10))
 def call_llm_with_retry(prompt: str) -&gt; str:
-    return llm.invoke(prompt)</code></pre>
+    return llm.invoke(prompt).content</code></pre>
 <p><strong>Fallback chain (modèle de secours)</strong></p>
-<pre><code class="lang-python">primary   = ChatOpenAI(model=&quot;gpt-4o&quot;)
-fallback  = ChatOpenAI(model=&quot;gpt-4o-mini&quot;)
+<pre><code class="lang-python">primary   = ChatOpenAI(model=&quot;gpt-6.2-sol&quot;)
+fallback  = ChatOpenAI(model=&quot;gpt-6-luna&quot;)
 safe_llm  = primary.with_fallbacks([fallback])</code></pre>
 <p><strong>Checkpoints LangGraph (reprise après crash)</strong></p>
 <pre><code class="lang-python">from langgraph.checkpoint.sqlite import SqliteSaver
 
-checkpointer = SqliteSaver.from_conn_string(&quot;checkpoints.db&quot;)
-app = graph.compile(
-    checkpointer=checkpointer,
-    interrupt_before=[&quot;send_email&quot;],   # pause avant action irréversible
-)
-
 config = {&quot;configurable&quot;: {&quot;thread_id&quot;: &quot;run-001&quot;}}
-app.invoke(initial_state, config)     # déclenche, s'arrête avant send_email
-# ... approbation humaine ...
-app.invoke(None, config)              # reprend depuis le checkpoint</code></pre>
+with SqliteSaver.from_conn_string(&quot;checkpoints.db&quot;) as checkpointer:  # gestionnaire de contexte
+    app = graph.compile(
+        checkpointer=checkpointer,
+        interrupt_before=[&quot;send_email&quot;],   # pause avant action irréversible
+    )
+    app.invoke(initial_state, config)     # déclenche, s'arrête avant send_email
+    # ... approbation humaine ...
+    app.invoke(None, config)              # reprend depuis le checkpoint</code></pre>
 <hr>
 <h3>5. Observabilité : tracer chaque nœud</h3>
 <p><strong>LangSmith (natif, 0 code supplémentaire)</strong></p>
-<pre><code class="lang-bash">export LANGCHAIN_TRACING_V2=true
-export LANGCHAIN_API_KEY=&quot;ls_...&quot;
-export LANGCHAIN_PROJECT=&quot;my-workflow&quot;
+<pre><code class="lang-bash">export LANGSMITH_TRACING=true
+export LANGSMITH_API_KEY=&quot;lsv2_...&quot;
+export LANGSMITH_PROJECT=&quot;my-workflow&quot;
 # Toutes les exécutions sont automatiquement tracées</code></pre>
 <p><strong>Phoenix / Arize (open-source)</strong></p>
 <pre><code class="lang-python">import phoenix as px
@@ -261,7 +260,7 @@ async def trigger(req: WorkflowRequest, bg: BackgroundTasks):
 @app.get(&quot;/workflows/{run_id}&quot;)
 async def status(run_id: str):
     return await get_run_status(run_id)</code></pre>
-<p>Pour la scalabilité : Celery + Redis pour les workloads batch, Docker + Kubernetes pour le déploiement, LangGraph Platform pour un déploiement managé avec UI.</p>
+<p>Pour la scalabilité : Celery + Redis pour les workloads batch, Docker + Kubernetes pour le déploiement, LangSmith Agent Server (ex-LangGraph Platform) pour un déploiement managé avec UI.</p>
 <hr>
 <h2>Anti-patterns et garde-fous</h2>
 <table><thead><tr><th>Anti-pattern</th><th>Symptôme</th><th>Correction</th></tr></thead><tbody><tr><td>Sur-ingénierie dès le départ</td><td>LangGraph pour 2 appels LLM</td><td>Commencer avec LCEL ou Python natif</td></tr><tr><td>Nœuds non testables isolément</td><td>Impossible à déboguer</td><td>Interface input/output claire + test unitaire par nœud</td></tr><tr><td>Pas de checkpoints</td><td>Crash à l'étape 9 = tout recommencer</td><td><code>SqliteSaver</code> ou <code>PostgresSaver</code> dès la phase dev</td></tr><tr><td>État mutable partagé sans verrou</td><td>Race condition en async</td><td>TypedDict immutable, retourner un dict partiel</td></tr><tr><td>Pas de timeout par nœud</td><td>Un nœud bloqué immobilise tout le workflow</td><td><code>asyncio.wait_for(node(), timeout=30)</code></td></tr><tr><td>Loguer uniquement les erreurs</td><td>Debug impossible en prod</td><td>Logger l'état complet à chaque transition (JSON structuré)</td></tr><tr><td>Pas de limite de coût</td><td>Un bug boucle indéfiniment</td><td>Compteur de tokens cumulés + guard dans la condition de sortie</td></tr><tr><td>Human-in-the-loop absent sur actions irréversibles</td><td>Email envoyé, paiement débité par erreur</td><td><code>interrupt_before</code> sur tout nœud à effet de bord externe</td></tr></tbody></table>

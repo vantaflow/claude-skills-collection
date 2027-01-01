@@ -13,7 +13,7 @@ Critères de sélection rapide :
 |-----------------------------------|-----------------------------|
 | SaaS / service cloud B2B          | SOC 2 Type II               |
 | Données de santé (US)             | HIPAA                       |
-| Paiement par carte                | PCI DSS v4.0                |
+| Paiement par carte                | PCI DSS v4.0.1              |
 | Données personnelles EU           | RGPD + ISO 27001            |
 | Administration / défense US       | NIST CSF 2.0 / CMMC         |
 | Certification universelle         | ISO 27001:2022              |
@@ -37,11 +37,11 @@ A.8.24 | ISO27001:2022 | Chiffrement des données au repos et en transit | GAP |
 Outils pour générer une gap analysis automatisée :
 - AWS : `aws securityhub get-findings --filters '{"ComplianceStatus":[{"Value":"FAILED","Comparison":"EQUALS"}]}'`
 - Azure : `az security assessment list --query "[?status.code=='Unhealthy']"`
-- GCP : `gcloud scc findings list --filter="state=ACTIVE AND category=VULNERABILITY"`
+- GCP : `gcloud scc findings list <ID_ORGANISATION> --filter="state=\"ACTIVE\"" --field-mask="finding.category,finding.resource_name"`
 
 ## 3. Analyse de risques formelle
 
-Méthode ISO 27005 / NIST RMF en 4 calculs :
+Méthode ISO 27005 / NIST RMF en 2 calculs :
 
 ```
 Risque brut    = Probabilité × Impact
@@ -60,11 +60,14 @@ Grille de priorisation (agir immédiatement si Risque résiduel ≥ 12/25) :
 
 ### Contrôles techniques essentiels (copiables)
 
-**MFA obligatoire (AWS IAM) :**
+**Politique de mots de passe (AWS IAM) :**
+
+Elle n'impose pas la MFA. Celle-ci s'exige à part : politique IAM ou SCP qui refuse les actions quand `aws:MultiFactorAuthPresent` est faux, ou réglage d'IAM Identity Center.
 ```hcl
 resource "aws_iam_account_password_policy" "strict" {
   require_uppercase_characters   = true
   require_lowercase_characters   = true
+  require_numbers                = true
   minimum_password_length        = 14
   require_symbols                = true
   max_password_age               = 90
@@ -86,18 +89,22 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "example" {
 
 **OPA — policy no-public-S3 (compliance-as-code) :**
 ```rego
-deny[msg] {
-  input.resource.type == "aws_s3_bucket"
-  input.resource.config.acl == "public-read"
+package conformite
+
+# Syntaxe OPA 1.x (`contains` et `if` obligatoires)
+deny contains msg if {
+  input.resource.type == "aws_s3_bucket_acl"
+  input.resource.config.acl in {"public-read", "public-read-write"}
   msg := sprintf("Bucket %v est public : non conforme SOC 2 CC6.1", [input.resource.name])
 }
 ```
 
-**Azure Policy — TLS minimum 1.2 :**
+**Azure Policy — TLS minimum sur les comptes de stockage (une politique par type de service) :**
 ```bash
+# « Storage accounts should have the specified minimum TLS version » (effet Audit par défaut ; Deny pour bloquer)
 az policy assignment create \
-  --name "enforce-tls12" \
-  --policy "/providers/Microsoft.Authorization/policyDefinitions/fa298e57-..." \
+  --name "storage-min-tls" \
+  --policy "fe83a0eb-a853-422d-aac2-1bffd182c5d0" \
   --scope "/subscriptions/<sub-id>"
 ```
 
@@ -107,10 +114,10 @@ Durées de rétention réglementaires :
 
 | Framework  | Rétention minimale |
 |------------|--------------------|
-| ISO 27001  | 12 mois (recommandé 3 ans) |
-| HIPAA      | 6 ans              |
-| PCI DSS    | 12 mois online + 12 mois archivé |
-| SOC 2      | Selon période d'audit (12 mois) |
+| ISO 27001  | Aucune durée imposée : à définir et justifier (A.5.33, A.8.15) ; 12 mois est courant |
+| HIPAA      | 6 ans pour la documentation exigée (45 CFR 164.316) |
+| PCI DSS    | 12 mois, dont les 3 derniers immédiatement consultables (req. 10.5.1) |
+| SOC 2      | Aucune durée imposée : couvrir au moins la période d'audit |
 | RGPD       | Durée de traitement + délai légal |
 
 Activer les logs critiques (AWS CloudTrail) :
@@ -121,6 +128,9 @@ aws cloudtrail create-trail \
   --include-global-service-events \
   --is-multi-region-trail \
   --enable-log-file-validation   # chaînage SHA-256 des fichiers log
+
+# Sans cette commande, le trail créé en CLI n'enregistre rien
+aws cloudtrail start-logging --name org-compliance-trail
 ```
 
 Stockage WORM sur Azure Blob :
@@ -128,7 +138,9 @@ Stockage WORM sur Azure Blob :
 az storage container immutability-policy create \
   --account-name auditstore \
   --container-name compliance-logs \
-  --period 365   # jours — non modifiable après lock
+  --period 365   # jours
+# Tant qu'elle n'est pas verrouillée, la politique peut être supprimée : `immutability-policy lock`
+# (irréversible : la durée peut ensuite être allongée, jamais réduite)
 ```
 
 ## 6. Automatiser les vérifications continues
@@ -137,7 +149,7 @@ Outils de scan par cloud :
 
 ```bash
 # Prowler (multi-cloud, CIS/ISO/SOC2/HIPAA)
-prowler aws --compliance iso27001_2013_aws -M json -o ./reports/
+prowler aws --compliance iso27001_2022_aws -M csv json-ocsf -o ./reports/
 
 # Checkov (IaC — Terraform, CloudFormation, Kubernetes)
 checkov -d ./infra --framework terraform --check CKV_AWS_19,CKV_AWS_21
@@ -150,7 +162,7 @@ Pipeline CI/CD — bloquer sur non-conformité critique :
 ```yaml
 # .github/workflows/compliance.yml
 - name: Checkov scan
-  uses: bridgecrewio/checkov-action@v12
+  uses: bridgecrewio/checkov-action@fdf85bc60e61da6ec67adebb33609976e3ad7c31 # v12.3156.0
   with:
     directory: infra/
     framework: terraform
@@ -167,7 +179,7 @@ evidence/
     screenshot_kms_enabled.png
     terraform_plan_output.txt
     policy_encryption.pdf
-  A.9.4-mfa/
+  A.8.5-mfa/
     iam_policy_export.json
     mfa_enforcement_report.csv
 ```
@@ -202,8 +214,8 @@ Conduire un mock audit interne 4 semaines avant l'audit externe.
 **Pièges courants :**
 - SOC 2 Type I ≠ Type II : Type I = photo instantanée, Type II = audit sur 6-12 mois. Les clients enterprise exigent Type II.
 - RGPD : la conformité ISO 27001 ne couvre pas automatiquement le RGPD (droits des personnes, DPO, registre des traitements sont spécifiques).
-- PCI DSS v4.0 (depuis mars 2024) : nouvelles exigences sur les scripts de page de paiement (req. 6.4.3) et l'authentification (req. 8.4.2).
-- Les logs CloudTrail de management events sont gratuits ; les data events (S3, Lambda) sont payants — bien scopper.
+- PCI DSS v4.0.1 : les exigences différées sont obligatoires depuis le 31 mars 2025, dont les scripts de page de paiement (req. 6.4.3) et la MFA pour tout accès à l'environnement des données de carte (req. 8.4.2).
+- Les logs CloudTrail de management events sont gratuits (première copie ; le stockage S3 reste facturé) ; les data events (S3, Lambda) sont payants — bien scopper.
 - Un SIEM sans alertes actives ne remplace pas un vrai audit trail surveillé.
 
 

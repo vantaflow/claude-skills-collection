@@ -105,14 +105,16 @@ cp -r claude-skills-collection/skills/marketing-email-marketing-designer ~/.clau
 <li><strong>Brevo (Sendinblue)</strong> — RGPD natif, API REST, bon rapport qualité/prix EU</li>
 <li><strong>SendGrid</strong> — API robuste, volume élevé, webhooks granulaires</li>
 <li><strong>Mailchimp</strong> — Interfaces marketing, idéal PME non-technique</li>
-<li><strong>ConvertKit</strong> — Créateurs de contenu, séquences visuelles simples</li>
+<li><strong>Kit</strong> (ex-ConvertKit) — Créateurs de contenu, séquences visuelles simples</li>
 </ul>
 <h3>2. Collecte et segmentation de la liste</h3>
-<p>Double opt-in obligatoire (RGPD). Exemple de formulaire HTML minimal conforme :</p>
+<p>Consentement préalable obligatoire pour prospecter un particulier par email ; le double opt-in n'est pas imposé par le RGPD, mais c'est le moyen le plus simple de prouver ce consentement (art. 7) et d'écarter les fausses adresses. Exemple de formulaire HTML minimal :</p>
 <pre><code class="lang-html">&lt;form action=&quot;/api/subscribe&quot; method=&quot;POST&quot;&gt;
   &lt;input type=&quot;email&quot; name=&quot;email&quot; required placeholder=&quot;votre@email.com&quot;&gt;
   &lt;input type=&quot;hidden&quot; name=&quot;source&quot; value=&quot;footer-newsletter&quot;&gt;
-  &lt;!-- Confirmation envoyée par email, activation requise --&gt;
+  &lt;p&gt;Nous utilisons votre email pour vous envoyer notre newsletter. Désinscription à tout moment.
+     &lt;a href=&quot;/confidentialite&quot;&gt;Politique de confidentialité&lt;/a&gt;&lt;/p&gt;
+  &lt;!-- Confirmation envoyée par email, activation requise ; conserver date, source et texte affiché --&gt;
   &lt;button type=&quot;submit&quot;&gt;S'inscrire&lt;/button&gt;
 &lt;/form&gt;</code></pre>
 <p>Segmentation prioritaire à mettre en place dès le départ :</p>
@@ -123,7 +125,7 @@ cp -r claude-skills-collection/skills/marketing-email-marketing-designer ~/.clau
 <li><strong>Valeur client</strong> : RFM (Recency, Frequency, Monetary)</li>
 </ul>
 <h3>3. Séquences automatisées clés</h3>
-<p><strong>Welcome series (5 emails, jours 0-7-14-21-30) :</strong></p>
+<p><strong>Welcome series (5 emails, jours 0-2-5-10-14) :</strong></p>
 <ul>
 <li>J0 : Confirmation + promesse de valeur (livraison instantanée)</li>
 <li>J2 : Contenu éducatif sans vente</li>
@@ -193,18 +195,22 @@ cp -r claude-skills-collection/skills/marketing-email-marketing-designer ~/.clau
 <p>Ratio texte/image : minimum 60/40. Images avec <code>alt</code> rempli, poids &lt; 200 Ko. Outils de test rendu : <strong>Litmus</strong>, <strong>Email on Acid</strong>, ou preview native Brevo/Mailchimp.</p>
 <h3>6. Délivrabilité — configuration DNS</h3>
 <p>Indispensable avant tout envoi en volume :</p>
-<pre><code class="lang-dns">; SPF — autoriser le serveur d'envoi
-v=spf1 include:sendgrid.net include:_spf.brevo.com ~all
+<pre><code class="lang-dns">; SPF — un seul enregistrement par domaine, avec les seules plateformes utilisées
+votredomaine.com  TXT  &quot;v=spf1 include:sendgrid.net include:spf.brevo.com ~all&quot;
 
 ; DKIM — clé fournie par la plateforme, à placer en TXT
 ; Exemple SendGrid :
 s1._domainkey.votredomaine.com  TXT  &quot;v=DKIM1; k=rsa; p=MIGf...&quot;
 
-; DMARC — politique de base
-_dmarc.votredomaine.com  TXT  &quot;v=DMARC1; p=quarantine; rua=mailto:dmarc@votredomaine.com; pct=100&quot;</code></pre>
+; DMARC — commencer en observation, lire les rapports, puis passer à p=quarantine et p=reject
+; (directement en quarantine, vos propres emails mal configurés partent en spam)
+_dmarc.votredomaine.com  TXT  &quot;v=DMARC1; p=none; rua=mailto:dmarc@votredomaine.com&quot;</code></pre>
+<p>En-têtes de désinscription en un clic, exigés par Gmail au-delà de 5 000 messages par jour (les plateformes les ajoutent ; à vérifier) :</p>
+<pre><code class="lang-text">List-Unsubscribe: &lt;https://votredomaine.com/unsubscribe/ID&gt;
+List-Unsubscribe-Post: List-Unsubscribe=One-Click</code></pre>
 <p>Seuils à surveiller en continu :</p>
 <ul>
-<li>Taux de plainte (spam) : &lt; <strong>0,1%</strong> (seuil Gmail/Yahoo 2024+)</li>
+<li>Taux de plainte (spam) : viser &lt; <strong>0,1%</strong>, ne jamais atteindre <strong>0,3%</strong> (limite Gmail)</li>
 <li>Hard bounce : &lt; <strong>2%</strong> — supprimer immédiatement</li>
 <li>Soft bounce : 3 échecs consécutifs → archiver le contact</li>
 </ul>
@@ -222,11 +228,11 @@ _dmarc.votredomaine.com  TXT  &quot;v=DMARC1; p=quarantine; rua=mailto:dmarc@vot
 <p>Durée de test : 4h minimum avant de déclarer un gagnant, puis envoi du winner au reste.</p>
 <h3>8. KPIs et benchmarks 2026</h3>
 <table><thead><tr><th>Métrique</th><th>Bon</th><th>Excellent</th></tr></thead><tbody><tr><td>Taux d'ouverture</td><td>&gt; 25%</td><td>&gt; 40%</td></tr><tr><td>Taux de clic (CTOR)</td><td>&gt; 3%</td><td>&gt; 8%</td></tr><tr><td>Taux de conversion</td><td>&gt; 1%</td><td>&gt; 3%</td></tr><tr><td>Taux de désabo</td><td>&lt; 0,5%</td><td>&lt; 0,2%</td></tr><tr><td>Revenue per email</td><td>&gt; 0,10€</td><td>&gt; 0,50€</td></tr></tbody></table>
-<p>Attention : l'open rate est biaisé depuis iOS 15 (Apple Mail Privacy Protection). Prioriser <strong>CTOR</strong> (Click-to-Open Rate) et <strong>revenue par email</strong> comme métriques fiables.</p>
+<p>Attention : l'open rate est biaisé depuis iOS 15 (Apple Mail Privacy Protection). Le <strong>CTOR</strong> (clics ÷ ouvertures) l'est donc aussi. Prioriser le <strong>taux de clic sur emails délivrés</strong> et le <strong>revenue par email</strong>.</p>
 <h2>Garde-fous / Anti-patterns</h2>
 <ul>
 <li><strong>Envoyer à toute la base sans segmentation</strong> → taux de plainte élevé, réputation IP dégradée durablement</li>
-<li><strong>Un seul envoi sans séquence</strong> → 80% des conversions se font après le 4e contact</li>
+<li><strong>Un seul envoi sans séquence</strong> → la plupart des destinataires n'agissent pas au premier message ; prévoir des relances utiles et mesurer le gain de chacune</li>
 <li><strong>Image seule sans texte</strong> → bloqué par filtres anti-spam, rendu cassé si images désactivées</li>
 <li><strong>CTA vague (&quot;Cliquez ici&quot;, &quot;En savoir plus&quot;)</strong> → remplacer par le bénéfice (&quot;Obtenir mon guide gratuit&quot;)</li>
 <li><strong>Objet clickbait trompeur</strong> → taux de plainte explose, réputation détruite</li>

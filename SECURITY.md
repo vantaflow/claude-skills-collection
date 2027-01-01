@@ -2,13 +2,15 @@
 
 ## Ce que ce dépôt contient
 
-Des fichiers Markdown. Aucun code exécutable n'est installé sur votre machine par le plugin :
-un skill est une consigne lue par Claude, pas un programme.
+Des fichiers Markdown : un skill est une consigne lue par Claude, pas un programme.
 
-Deux exceptions à connaître :
+Trois exceptions à connaître :
 
 - **`install.sh` / `install.ps1`** sont des scripts que vous exécutez vous-même. Lisez-les avant
   de les passer à `sh` ou `iex` — c'est vrai ici comme pour n'importe quel `curl | sh`.
+- **`library/skills/library/find.mjs`**, installé avec `skills-library`, est un petit script que Claude
+  lance pour chercher un guide. Il lit l'index du plugin et affiche au plus 5 résultats : aucun
+  accès réseau, aucune écriture.
 - **Les blocs de commandes contenus dans les skills** sont proposés à Claude, qui peut vous
   demander de les exécuter. Ils s'exécutent sous votre contrôle et vos permissions Claude Code.
   Relisez-les comme vous reliriez une commande copiée d'un blog.

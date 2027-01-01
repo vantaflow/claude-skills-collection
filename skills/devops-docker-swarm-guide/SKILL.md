@@ -117,12 +117,10 @@ docker service create \
 ### 4. Stacks avec docker-compose (méthode recommandée)
 
 ```yaml
-# docker-compose.prod.yml
-version: "3.9"
-
+# docker-compose.prod.yml — la clé `version:` est facultative (sans elle : dernier schéma 3.x)
 services:
   api:
-    image: myrepo/api:${API_VERSION:-latest}
+    image: myrepo/api:${API_VERSION:?tag requis}   # échoue si la version n'est pas donnée
     networks:
       - frontend-net
       - backend-net
@@ -197,7 +195,7 @@ secrets:
 
 ```bash
 # Déployer / mettre à jour la stack
-docker stack deploy -c docker-compose.prod.yml myapp
+API_VERSION=1.3.0 docker stack deploy -c docker-compose.prod.yml myapp
 
 # Lister les services de la stack
 docker stack services myapp
@@ -211,8 +209,8 @@ docker stack rm myapp
 ### 5. Gérer secrets et configs
 
 ```bash
-# Créer un secret depuis stdin (jamais depuis un fichier en clair en prod)
-echo "S3cr3tP@ss" | docker secret create db_password -
+# Créer un secret depuis stdin, sans l'écrire dans l'historique du shell ni ajouter de saut de ligne
+openssl rand -base64 32 | tr -d '\n' | docker secret create db_password -
 
 # Depuis un fichier
 docker secret create tls_cert ./cert.pem
@@ -267,7 +265,8 @@ docker service create \
   --network monitoring-net \
   --mount type=bind,src=/proc,dst=/host/proc,ro=true \
   --mount type=bind,src=/sys,dst=/host/sys,ro=true \
-  prom/node-exporter:latest
+  prom/node-exporter:v1.13.1 \
+  --path.procfs=/host/proc --path.sysfs=/host/sys
 ```
 
 ---

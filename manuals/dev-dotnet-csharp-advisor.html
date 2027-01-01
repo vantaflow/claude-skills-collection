@@ -99,7 +99,7 @@ cp -r claude-skills-collection/skills/dev-dotnet-csharp-advisor ~/.claude/skills
 <h2>Workflow</h2>
 <h3>1. Créer et structurer le projet</h3>
 <pre><code class="lang-bash">dotnet new sln -n MonProjet
-dotnet new webapi -n MonProjet.Api --use-minimal-apis
+dotnet new webapi -n MonProjet.Api   # Minimal APIs par défaut ; --use-controllers sinon
 dotnet new classlib -n MonProjet.Domain
 dotnet new classlib -n MonProjet.Infrastructure
 dotnet new xunit -n MonProjet.Tests
@@ -107,7 +107,7 @@ dotnet sln add **/*.csproj</code></pre>
 <p><code>Directory.Build.props</code> à la racine (partagé par tous les projets) :</p>
 <pre><code class="lang-xml">&lt;Project&gt;
   &lt;PropertyGroup&gt;
-    &lt;TargetFramework&gt;net9.0&lt;/TargetFramework&gt;
+    &lt;TargetFramework&gt;net10.0&lt;/TargetFramework&gt;
     &lt;Nullable&gt;enable&lt;/Nullable&gt;
     &lt;ImplicitUsings&gt;enable&lt;/ImplicitUsings&gt;
     &lt;TreatWarningsAsErrors&gt;true&lt;/TreatWarningsAsErrors&gt;
@@ -118,12 +118,12 @@ dotnet sln add **/*.csproj</code></pre>
 <pre><code class="lang-xml">&lt;Project&gt;
   &lt;PropertyGroup&gt;&lt;ManagePackageVersionsCentrally&gt;true&lt;/ManagePackageVersionsCentrally&gt;&lt;/PropertyGroup&gt;
   &lt;ItemGroup&gt;
-    &lt;PackageVersion Include=&quot;Microsoft.EntityFrameworkCore.SqlServer&quot; Version=&quot;9.0.0&quot; /&gt;
-    &lt;PackageVersion Include=&quot;xunit&quot; Version=&quot;2.9.0&quot; /&gt;
+    &lt;PackageVersion Include=&quot;Microsoft.EntityFrameworkCore.SqlServer&quot; Version=&quot;10.0.16&quot; /&gt;
+    &lt;PackageVersion Include=&quot;xunit&quot; Version=&quot;2.9.3&quot; /&gt;
   &lt;/ItemGroup&gt;
 &lt;/Project&gt;</code></pre>
 <hr>
-<h3>2. Utiliser C# moderne (C# 12/13)</h3>
+<h3>2. Utiliser C# moderne (C# 12 à 14)</h3>
 <p><strong>Records</strong> pour DTOs et Value Objects immuables :</p>
 <pre><code class="lang-csharp">public record CreateUserCommand(string Name, string Email);
 public record UserId(Guid Value);</code></pre>
@@ -146,7 +146,7 @@ public record UserId(Guid Value);</code></pre>
       &quot;key&quot;: &quot;value&quot;
     }
     &quot;&quot;&quot;;</code></pre>
-<p><strong>Critère de décision C# 12 vs 13</strong> : cibler .NET 9 + C# 13 pour les nouveaux projets ; .NET 8 LTS si contrainte de stabilité long terme.</p>
+<p><strong>Critère de décision (au 01/01/2027)</strong> : .NET 10 LTS + C# 14 pour les nouveaux projets ; .NET 11 (STS) + C# 15 si vous suivez chaque version. Les deux sont maintenus jusqu'en novembre 2028. .NET 8 et .NET 9 ne le sont plus depuis le 10/11/2026 : migrer. Calendrier : https://dotnet.microsoft.com/platform/support/policy/dotnet-core.</p>
 <hr>
 <h3>3. ASP.NET Core — Minimal APIs vs Controllers</h3>
 <table><thead><tr><th>Critère</th><th>Minimal APIs</th><th>Controllers</th></tr></thead><tbody><tr><td>Microservice / API simple</td><td>✅</td><td>➖</td></tr><tr><td>CQRS, projet complexe</td><td>➖</td><td>✅</td></tr><tr><td>Filters globaux, conventions</td><td>Limité</td><td>✅</td></tr><tr><td>Performance (cold start)</td><td>Meilleure</td><td>Standard</td></tr></tbody></table>
@@ -193,7 +193,7 @@ app.MapControllers(); // ou app.MapGroup(...)</code></pre>
 }</code></pre>
 <p><strong>Migrations</strong> :</p>
 <pre><code class="lang-bash">dotnet ef migrations add InitialCreate --project MonProjet.Infrastructure --startup-project MonProjet.Api
-dotnet ef database update --startup-project MonProjet.Api</code></pre>
+dotnet ef database update --project MonProjet.Infrastructure --startup-project MonProjet.Api</code></pre>
 <p><strong>Optimisations clés</strong> :</p>
 <pre><code class="lang-csharp">// Lecture seule — désactive le change tracking
 var users = await db.Users.AsNoTracking().ToListAsync();
@@ -269,12 +269,13 @@ group.MapDelete(&quot;/{id}&quot;, handler).RequireAuthorization(&quot;AdminOnly
     public async Task GetUser_Returns200()
     {
         var client = factory.CreateClient();
-        var response = await client.GetAsync(&quot;/users/some-id&quot;);
+        // La route impose {id:guid} : un id non GUID rendrait 404. Insérer cet utilisateur dans la base de test
+        var response = await client.GetAsync($&quot;/users/{TestData.ExistingUserId}&quot;);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 }</code></pre>
 <p><strong>Testcontainers</strong> pour SQL Server réel :</p>
-<pre><code class="lang-csharp">var container = new MsSqlBuilder().Build();
+<pre><code class="lang-csharp">var container = new MsSqlBuilder(&quot;mcr.microsoft.com/mssql/server:2022-CU14-ubuntu-22.04&quot;).Build();
 await container.StartAsync();
 // utiliser container.GetConnectionString() dans les options EF</code></pre>
 <hr>
@@ -289,7 +290,7 @@ private static partial Regex CinRegex();
 
 // Span&lt;T&gt; — pas d'allocation heap
 public static bool StartsWithCode(ReadOnlySpan&lt;char&gt; input)
-    =&gt; input.StartsWith(&quot;B3G&quot;, StringComparison.OrdinalIgnoreCase);</code></pre>
+    =&gt; input.StartsWith(&quot;ACME&quot;, StringComparison.OrdinalIgnoreCase);</code></pre>
 <p><strong>Benchmarker avant d'optimiser</strong> :</p>
 <pre><code class="lang-bash">dotnet add package BenchmarkDotNet
 dotnet run -c Release -- --filter *MyBenchmark*</code></pre>
@@ -299,7 +300,7 @@ dotnet run -c Release -- --filter *MyBenchmark*</code></pre>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>.NET 9</strong> : cibler net9.0 pour les nouveaux projets ; .NET 8 LTS si stabilité requise 3 ans.</li>
+<li><strong>.NET 10 LTS</strong> : cibler net10.0 pour les nouveaux projets (maintenu jusqu'en novembre 2028).</li>
 <li><strong>Native AOT</strong> : activer pour les microservices sans reflection (<code>&lt;PublishAot&gt;true&lt;/PublishAot&gt;</code>), vérifier la compatibilité EF Core (limité).</li>
 <li><strong>OpenTelemetry</strong> : intégrer <code>AddOpenTelemetry()</code> dès le départ (traces, métriques, logs) — rétrofit coûteux.</li>
 <li><strong>Keyed DI</strong> (ASP.NET Core 8+) : <code>AddKeyedSingleton&lt;IPayment, StripePayment&gt;(&quot;stripe&quot;)</code> pour injecter plusieurs implémentations.</li>

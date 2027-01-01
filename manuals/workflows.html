@@ -113,7 +113,7 @@ cp -r claude-skills-collection/skills/workflows ~/.claude/skills/</div><button c
 <ol>
 <li><strong>Préférer <code>pipeline()</code> par défaut</strong> — <code>pipeline(items, stage1, stage2, ...)</code> fait passer chaque item par toutes les étapes <strong>sans barrière</strong> : l'item A peut être en stage 3 pendant que B est en stage 1. Wall-clock = chaîne la plus lente, pas somme-des-plus-lents-par-étape. Chaque callback reçoit <code>(prevResult, originalItem, index)</code>.</li>
 </ol>
-<p>   ```js    const results = await pipeline(      DIMENSIONS,      d =&gt; agent(d.prompt, {label: <code>review:${d.key}</code>, phase: 'Review', schema: FINDINGS}),      review =&gt; parallel(review.findings.map(f =&gt; () =&gt;        agent(<code>Vérifie de façon adversariale: ${f.title}</code>, {phase: 'Verify', schema: VERDICT})          .then(v =&gt; ({...f, verdict: v}))))    )    const confirmed = results.flat().filter(Boolean).filter(f =&gt; f.verdict?.isReal)    ```</p>
+<p>   ```js    const results = await pipeline(      DIMENSIONS,      d =&gt; agent(d.prompt, {label: <code>review:${d.key}</code>, phase: 'Review', schema: FINDINGS}),      // Un vérificateur par dimension, pas par finding : plus de findings ≠ plus d'agents.      ({findings}, d) =&gt; findings.length &amp;&amp;        agent(<code>Cherche à réfuter chacun de ces findings : ${JSON.stringify(findings)}</code>,          {label: <code>verify:${d.key}</code>, phase: 'Verify', schema: VERDICTS})          .then(verdicts =&gt; ({findings, verdicts}))    )    return results.filter(Boolean)    ```</p>
 <ol>
 <li><strong>N'utiliser <code>parallel()</code> (barrière) que si nécessaire</strong> — <code>parallel(thunks)</code> attend TOUS les résultats. Justifié uniquement quand l'étape N a besoin du set complet de l'étape N-1 : dedup/merge global, early-exit sur count zéro, ou prompt qui référence &quot;les autres findings&quot;. PAS justifié par &quot;je dois flatten/filter d'abord&quot; (fais-le dans une étape de pipeline) ni &quot;c'est plus propre&quot;. Un thunk qui throw → <code>null</code> dans le résultat ; <code>.filter(Boolean)</code> avant usage.</li>
 </ol>
@@ -123,7 +123,7 @@ cp -r claude-skills-collection/skills/workflows ~/.claude/skills/</div><button c
 <ol>
 <li><strong>Patterns qualité</strong> — Compose selon la tâche :</li>
 <ul>
-<li><strong>Adversarial verify</strong> : N sceptiques indépendants par finding, chacun promptés pour <em>réfuter</em> ; on tue si majorité réfute.</li>
+<li><strong>Adversarial verify</strong> : un sceptique par lot de findings, prompté pour <em>réfuter</em> chacun ; un verdict manquant = non vérifié, pas réfuté. Plusieurs sceptiques par finding (majorité) seulement si l'utilisateur demande cette profondeur.</li>
 <li><strong>Perspective-diverse verify</strong> : si un finding peut échouer de plusieurs façons, donne à chaque vérificateur une lentille distincte (correctness, security, perf, repro) plutôt que N réfuteurs identiques.</li>
 <li><strong>Judge panel</strong> : N tentatives sous angles différents (MVP-first, risk-first, user-first), scorées par juges parallèles, synthèse du gagnant + greffe des meilleures idées des autres.</li>
 <li><strong>Loop-until-dry</strong> : pour de la découverte de taille inconnue (bugs, edge cases), relance des finders jusqu'à K rounds consécutifs sans rien de neuf. Dedup contre <code>seen</code> (tout ce qui a été vu), PAS contre <code>confirmed</code> — sinon les findings rejetés réapparaissent et ça ne converge jamais.</li>
@@ -131,7 +131,7 @@ cp -r claude-skills-collection/skills/workflows ~/.claude/skills/</div><button c
 </ul>
 </ol>
 <ol>
-<li><strong>Scaler au budget</strong> — <code>budget.total</code> (cible de tokens, <code>null</code> si non fixée), <code>budget.spent()</code>, <code>budget.remaining()</code>. Boucle dynamique avec garde sur <code>budget.total</code> (sinon <code>remaining()</code> vaut <code>Infinity</code> et tu cours jusqu'au cap de 1000 agents) :</li>
+<li><strong>Scaler au budget</strong> — <code>budget.total</code> (cible de tokens, <code>null</code> si non fixée), <code>budget.spent()</code>, <code>budget.remaining()</code>. La cible est un plafond dur : une fois atteinte, <code>agent()</code> lève une erreur. Boucle dynamique avec garde sur <code>budget.total</code> (sinon <code>remaining()</code> vaut <code>Infinity</code> et tu cours jusqu'au cap de 1000 agents) :</li>
 </ol>
 <p>   ```js    while (budget.total &amp;&amp; budget.remaining() &gt; 50_000) {      const r = await agent(&quot;Trouve des bugs.&quot;, {schema: BUGS})      bugs.push(...r.bugs)      log(<code>${bugs.length} trouvés, ${Math.round(budget.remaining()/1000)}k restants</code>)    }    ```</p>
 <ol>
@@ -146,7 +146,7 @@ cp -r claude-skills-collection/skills/workflows ~/.claude/skills/</div><button c
 <li><strong><code>meta</code> est un littéral pur</strong> — pas de variables, d'appels de fonction, de spreads, ni d'interpolation de template, sinon parse error. Mêmes titres dans <code>meta.phases</code> que dans les <code>phase()</code>.</li>
 <li><strong>JavaScript, pas TypeScript</strong> — annotations de type (<code>: string[]</code>), interfaces et generics échouent au parse. Corps en contexte async : <code>await</code> direct.</li>
 <li><strong><code>Date.now()</code> / <code>Math.random()</code> / <code>new Date()</code> argless throw</strong> — ils casseraient le resume. Passe les timestamps via <code>args</code>, stampe après le retour, varie l'aléatoire par index.</li>
-<li><strong>Concurrence cappée</strong> à <code>min(16, cœurs-2)</code> simultanés par workflow ; le reste fait la queue. Cap de vie : 1000 agents (backstop anti-runaway).</li>
+<li><strong>Concurrence plafonnée</strong> selon la machine (parfois 2 agents à la fois) ; le reste fait la queue. Cap de vie : 1000 agents (backstop anti-runaway).</li>
 <li><strong>Pas de cap silencieux</strong> — si le workflow borne la couverture (top-N, no-retry, sampling), <code>log()</code> ce qui est laissé de côté ; une troncature silencieuse se lit comme &quot;tout couvert&quot; alors que non.</li>
 <li><strong><code>opts.isolation: 'worktree'</code></strong> uniquement quand des agents mutent des fichiers en parallèle et entreraient en conflit (coûteux : ~200-500ms + disque par agent ; worktree auto-supprimé si inchangé).</li>
 <li><strong><code>opts.model</code> à omettre par défaut</strong> — l'agent hérite du modèle de la boucle principale, ce qui est presque toujours correct ; ne le force que si tu es très confiant qu'un autre tier convient.</li>

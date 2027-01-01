@@ -126,6 +126,7 @@ CREATE TABLE OutboxMessages (
     CreatedAt       DATETIMEOFFSET      NOT NULL DEFAULT SYSDATETIMEOFFSET(),
     ProcessedAt     DATETIMEOFFSET      NULL,
     RetryCount      INT                 NOT NULL DEFAULT 0,
+    NextAttemptAt   DATETIMEOFFSET      NULL,       -- backoff : pas de nouvel essai avant
     Error           NVARCHAR(1000)      NULL,
 
     INDEX IX_Outbox_Pending (ProcessedAt, CreatedAt)
@@ -152,7 +153,7 @@ public async Task Handle(CreateOrderCommand cmd, CancellationToken ct)
     await _ctx.SaveChangesAsync(ct); // atomique : les deux rows ou aucune
 }</code></pre>
 <h3>Étape B — Worker de publication (polling simple)</h3>
-<pre><code class="lang-csharp">public class OutboxWorker : BackgroundService
+<pre><code class="lang-csharp">public class OutboxWorker(IServiceScopeFactory scopes, IEventPublisher bus) : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
 
@@ -167,11 +168,19 @@ public async Task Handle(CreateOrderCommand cmd, CancellationToken ct)
 
     private async Task ProcessBatchAsync(CancellationToken ct)
     {
-        // Verrouillage pessimiste pour multi-instances
-        var pending = await _ctx.OutboxMessages
+        // Un DbContext est scoped, le worker est singleton : ouvrir un scope par lot
+        await using var scope = scopes.CreateAsyncScope();
+        var ctx = scope.ServiceProvider.GetRequiredService&lt;AppDbContext&gt;();
+
+        // Verrouillage pessimiste pour multi-instances : sans transaction ouverte,
+        // les verrous tombent dès la fin du SELECT
+        await using var tx = await ctx.Database.BeginTransactionAsync(ct);
+
+        var pending = await ctx.OutboxMessages
             .FromSqlRaw(&quot;&quot;&quot;
-                SELECT TOP 50 * FROM OutboxMessages WITH (UPDLOCK, READPAST)
+                SELECT TOP 50 * FROM OutboxMessages WITH (UPDLOCK, READPAST, ROWLOCK)
                 WHERE ProcessedAt IS NULL
+                  AND (RetryCount = 0 OR NextAttemptAt &lt;= SYSDATETIMEOFFSET())
                 ORDER BY CreatedAt
             &quot;&quot;&quot;)
             .ToListAsync(ct);
@@ -180,22 +189,25 @@ public async Task Handle(CreateOrderCommand cmd, CancellationToken ct)
         {
             try
             {
-                await _bus.Publish(msg.EventType, msg.Payload, ct);
+                await bus.Publish(msg.EventType, msg.Payload, ct);
                 msg.ProcessedAt = DateTimeOffset.UtcNow;
                 msg.Error       = null;
             }
             catch (Exception ex)
             {
                 msg.RetryCount++;
-                msg.Error = ex.Message;
-                // Backoff exponentiel : ne republier qu'après 2^retryCount minutes
+                msg.Error = ex.Message[..Math.Min(ex.Message.Length, 1000)]; // colonne NVARCHAR(1000)
+                // Backoff exponentiel : ne republier qu'après 2^retryCount minutes (1 h au plus)
+                msg.NextAttemptAt = DateTimeOffset.UtcNow
+                    .AddMinutes(Math.Min(60, Math.Pow(2, msg.RetryCount)));
             }
         }
 
-        await _ctx.SaveChangesAsync(ct);
+        await ctx.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
     }
 }</code></pre>
-<blockquote><strong>Tip multi-instances</strong> : <code>WITH (UPDLOCK, READPAST)</code> sur SQL Server évite que deux workers prennent le même message. Sous PostgreSQL, utiliser <code>FOR UPDATE SKIP LOCKED</code>.</blockquote>
+<blockquote><strong>Tip multi-instances</strong> : <code>WITH (UPDLOCK, READPAST)</code> sur SQL Server évite que deux workers prennent le même message, à condition de garder la transaction ouverte jusqu'au <code>COMMIT</code>. Sous PostgreSQL, utiliser <code>FOR UPDATE SKIP LOCKED</code>, dans une transaction aussi. Un crash entre la publication et le <code>COMMIT</code> republie le message : l'étape C est obligatoire.</blockquote>
 <h3>Étape C — Idempotence côté consommateur</h3>
 <p>Chaque consommateur doit ignorer un message déjà traité :</p>
 <pre><code class="lang-csharp">public async Task Consume(ConsumeContext&lt;OrderCreated&gt; ctx)
@@ -204,9 +216,12 @@ public async Task Handle(CreateOrderCommand cmd, CancellationToken ct)
 
     // traitement métier...
 
+    // À enregistrer dans la MÊME transaction que le traitement métier, avec une clé unique sur
+    // MessageId : sinon un crash entre les deux, ou deux livraisons simultanées, le rejouent
     await _store.MarkProcessed(ctx.Message.MessageId);
 }</code></pre>
 <h3>Variante — MassTransit Outbox (zéro code infrastructure)</h3>
+<blockquote>MassTransit 9 est sous licence commerciale (<a href="https://massient.com/license" target="_blank" rel="noopener">massient.com/license</a>) ; la v8 reste sous licence Apache 2.0. Figer la version majeure du paquet.</blockquote>
 <pre><code class="lang-csharp">builder.Services.AddMassTransit(x =&gt;
 {
     x.AddEntityFrameworkOutbox&lt;AppDbContext&gt;(o =&gt;
@@ -220,19 +235,22 @@ public async Task Handle(CreateOrderCommand cmd, CancellationToken ct)
     x.UsingRabbitMq((ctx, cfg) =&gt; cfg.ConfigureEndpoints(ctx));
 });</code></pre>
 <h3>Variante — CDC (Change Data Capture) avec Debezium</h3>
-<p>Aucun worker applicatif ; Debezium lit le WAL/binlog et pousse vers Kafka :</p>
-<pre><code class="lang-yaml"># connector config (REST POST /connectors)
-{
+<p>Aucun worker applicatif ; Debezium lit le journal de la base (WAL, binlog, tables CDC de SQL Server) et pousse vers Kafka. Configuration à envoyer en <code>POST /connectors</code>, à compléter avec la connexion (<code>database.*</code>, <code>topic.prefix</code>, <code>schema.history.internal.*</code>) :</p>
+<pre><code class="lang-json">{
   &quot;name&quot;: &quot;outbox-connector&quot;,
   &quot;config&quot;: {
     &quot;connector.class&quot;: &quot;io.debezium.connector.sqlserver.SqlServerConnector&quot;,
     &quot;table.include.list&quot;: &quot;dbo.OutboxMessages&quot;,
     &quot;transforms&quot;: &quot;outbox&quot;,
     &quot;transforms.outbox.type&quot;: &quot;io.debezium.transforms.outbox.EventRouter&quot;,
+    &quot;transforms.outbox.table.field.event.id&quot;: &quot;Id&quot;,
+    &quot;transforms.outbox.table.field.event.key&quot;: &quot;Id&quot;,
     &quot;transforms.outbox.table.field.event.type&quot;: &quot;EventType&quot;,
+    &quot;transforms.outbox.table.field.event.payload&quot;: &quot;Payload&quot;,
     &quot;transforms.outbox.route.by.field&quot;: &quot;EventType&quot;
   }
 }</code></pre>
+<p>Sans ces quatre noms, l'EventRouter cherche ses colonnes par défaut (<code>id</code>, <code>aggregateid</code>, <code>type</code>, <code>payload</code>). Pour garder l'ordre des événements d'un même agrégat, ajouter une colonne <code>AggregateId</code> et la désigner dans <code>table.field.event.key</code>.</p>
 <p><strong>Quand choisir CDC ?</strong> Volume &gt; 1 000 événements/s, latence &lt; 1 s requise, infrastructure Kafka déjà en place.</p>
 <hr>
 <h2>3. Pattern Saga</h2>
@@ -251,6 +269,7 @@ public async Task Handle(CreateOrderCommand cmd, CancellationToken ct)
     public Event&lt;PaymentProcessed&gt;  PaymentProcessed  { get; private set; } = null!;
     public Event&lt;PaymentFailed&gt;     PaymentFailed     { get; private set; } = null!;
     public Event&lt;InventoryReserved&gt; InventoryReserved { get; private set; } = null!;
+    public Event&lt;InventoryReservationFailed&gt; InventoryReservationFailed { get; private set; } = null!;
 
     public OrderSaga()
     {
@@ -260,6 +279,7 @@ public async Task Handle(CreateOrderCommand cmd, CancellationToken ct)
         Event(() =&gt; PaymentProcessed, x =&gt; x.CorrelateById(m =&gt; m.Message.OrderId));
         Event(() =&gt; PaymentFailed,    x =&gt; x.CorrelateById(m =&gt; m.Message.OrderId));
         Event(() =&gt; InventoryReserved,x =&gt; x.CorrelateById(m =&gt; m.Message.OrderId));
+        Event(() =&gt; InventoryReservationFailed, x =&gt; x.CorrelateById(m =&gt; m.Message.OrderId));
 
         Initially(
             When(OrderSubmitted)
@@ -280,7 +300,11 @@ public async Task Handle(CreateOrderCommand cmd, CancellationToken ct)
         During(AwaitingInventory,
             When(InventoryReserved)
                 .Publish(ctx =&gt; new ConfirmOrder { OrderId = ctx.Saga.OrderId })
-                .TransitionTo(Completed).Finalize()
+                .TransitionTo(Completed).Finalize(),
+            When(InventoryReservationFailed) // compensation : le paiement est déjà passé
+                .Publish(ctx =&gt; new RefundPayment { OrderId = ctx.Saga.OrderId, Amount = ctx.Saga.Amount })
+                .Publish(ctx =&gt; new CancelOrder { OrderId = ctx.Saga.OrderId, Reason = &quot;Out of stock&quot; })
+                .TransitionTo(Cancelled).Finalize()
         );
 
         SetCompletedWhenFinalized();
@@ -300,20 +324,21 @@ public async Task Handle(CreateOrderCommand cmd, CancellationToken ct)
 <li><strong>Saga chorégraphiée pour des flux complexes</strong> — les events se croisent, le debugging devient un cauchemar. Passer à l'orchestration.</li>
 <li><strong>Ne pas implémenter l'idempotence consommateur</strong> — les retries (at-least-once delivery) peuvent dupliquer les effets métier.</li>
 <li><strong>Outbox sans index filtrant sur <code>ProcessedAt IS NULL</code></strong> — la table grossit, le worker ralentit. Purger régulièrement les messages traités.</li>
-<li><strong>Saga sans timeout</strong> — un service qui ne répond jamais bloque la saga indéfiniment. Toujours définir un <code>TimeoutIn</code>.</li>
+<li><strong>Saga sans timeout</strong> — un service qui ne répond jamais bloque la saga indéfiniment. Toujours définir un délai : <code>Schedule(...)</code> ou <code>Request(...)</code> avec <code>Timeout</code> (MassTransit).</li>
 </ul>
 <h3>Pièges opérationnels</h3>
 <pre><code class="lang-csharp">// PIÈGE : lock contention si un seul worker lit sans SKIP LOCKED
 // → plusieurs workers lisent le même batch → double publication
-// SOLUTION : UPDLOCK/READPAST (SQL Server) ou FOR UPDATE SKIP LOCKED (PG)
+// SOLUTION : UPDLOCK/READPAST (SQL Server) ou FOR UPDATE SKIP LOCKED (PG), dans une transaction
 
 // PIÈGE : sérialiser des types polymorphes sans discriminant
 // → lors de la désérialisation, le type est perdu
-// SOLUTION : stocker EventType + un champ TypeName dans le payload
+// SOLUTION : stocker EventType et le résoudre côté consommateur par une liste fermée
+// (jamais Type.GetType sur un nom reçu : l'émetteur choisirait le type instancié)
 var payload = JsonSerializer.Serialize(evt, evt.GetType());
 // Et côté consommateur :
-var type = Type.GetType(msg.TypeName)!;
-var evt  = (IEvent)JsonSerializer.Deserialize(msg.Payload, type)!;</code></pre>
+var types = new Dictionary&lt;string, Type&gt; { [&quot;OrderCreated&quot;] = typeof(OrderCreated) };
+var received = (IEvent)JsonSerializer.Deserialize(msg.Payload, types[msg.EventType])!;</code></pre>
 <h3>Monitoring indispensable</h3>
 <pre><code class="lang-sql">-- Alerter si des messages sont bloqués depuis &gt; 10 min
 SELECT COUNT(*) AS Stuck
@@ -335,7 +360,7 @@ ORDER BY RetryCount DESC;</code></pre>
 <hr>
 <h2>6. Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>Utiliser MassTransit Outbox</strong> si déjà sur MassTransit — zéro code infrastructure, testable via <code>InMemoryTestHarness</code>.</li>
+<li><strong>Utiliser MassTransit Outbox</strong> si déjà sur MassTransit — zéro code infrastructure, testable via <code>AddMassTransitTestHarness</code>.</li>
 <li><strong>CDC (Debezium)</strong> pour les volumes élevés ou la faible latence ; sinon le polling est suffisant et plus simple.</li>
 <li><strong>Purge automatique</strong> : supprimer les messages <code>ProcessedAt &lt; NOW() - 7 days</code> via un job nocturne.</li>
 <li><strong>Saga state in DB, pas en mémoire</strong> — la saga doit survivre aux redémarrages.</li>

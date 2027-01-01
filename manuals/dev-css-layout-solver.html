@@ -184,7 +184,7 @@ body { background: var(--bg); color: var(--fg); }</code></pre>
 </ol>
 <h3>z-index qui ne fonctionne pas</h3>
 <ul>
-<li>Un <code>z-index</code> n'a d'effet que si <code>position</code> ≠ <code>static</code>.</li>
+<li>Un <code>z-index</code> n'a d'effet que si <code>position</code> ≠ <code>static</code>, ou sur un enfant direct d'un conteneur flex ou grid.</li>
 <li>Tout élément avec <code>transform</code>, <code>opacity &lt; 1</code>, <code>filter</code>, <code>will-change</code> ou <code>isolation:isolate</code> <strong>crée un stacking context</strong> : les z-index enfants sont confinés à ce contexte.</li>
 <li>Diagnostic : inspecter l'arbre dans DevTools → onglet &quot;Layers&quot;.</li>
 </ul>
@@ -199,8 +199,8 @@ body { background: var(--bg); color: var(--fg); }</code></pre>
   /* ou : flex: 0 0 auto; */
 }</code></pre>
 <h3>height:100% sans effet</h3>
-<pre><code class="lang-css">/* Le parent doit avoir une hauteur explicite ou être en grid/flex avec align-stretch */
-.parent { height: 400px; /* ou min-height */ }
+<pre><code class="lang-css">/* Le parent doit avoir une hauteur explicite (min-height ne suffit pas) ou être en grid/flex avec align-stretch */
+.parent { height: 400px; }
 .enfant { height: 100%; }</code></pre>
 <hr>
 <h2>Étape 5 — Responsive : media queries bien ciblées</h2>

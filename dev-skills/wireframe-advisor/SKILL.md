@@ -11,7 +11,7 @@ Collecter impérativement :
 - **Type de produit** : SaaS dashboard, e-commerce, landing page, app mobile native, PWA, back-office admin
 - **Audience** : grand public / utilisateurs métier / développeurs — change radicalement la densité et la complexité acceptable
 - **Plateforme principale** : mobile-first (< 768 px) ou desktop-first (≥ 1280 px) — décision irréversible en lo-fi
-- **Contraintes** : design system existant ? (MUI, Ant Design, Tailwind UI, shadcn/ui), composants réutilisables imposés ?
+- **Contraintes** : design system existant ? (MUI, Ant Design, Tailwind Plus, shadcn/ui), composants réutilisables imposés ?
 - **Objectif business du wireframe** : valider un flow avec le PO ? test utilisateur ? handoff dev ?
 
 ## Étape 2 — Information Architecture
@@ -34,7 +34,7 @@ Avant la mise en page, définir :
     └── /account/settings
 ```
 
-Valider avec le PO ou par card sorting (outil gratuit : OptimalSort, Maze).
+Valider avec le PO ou par card sorting (outils : Optimal Workshop, Maze).
 
 ## Étape 3 — Choisir le layout pattern
 
@@ -119,7 +119,7 @@ Annotations à fournir (Figma Dev Mode ou commentaires inline) :
 
 Exporter les specs :
 ```
-Figma > Dev Mode > Inspect (Ctrl+Alt+I)
+Figma > Dev Mode (Maj+D ; siège Dev ou Full, payant) > Inspect
 → CSS / iOS / Android selon la cible
 → Assets > Export SVG (icons) ou PNG @2x (images)
 ```
@@ -141,7 +141,7 @@ Figma > Dev Mode > Inspect (Ctrl+Alt+I)
 | Figma (gratuit team limité) | Lo-fi, hi-fi, prototype, handoff |
 | Excalidraw | Sketching rapide collaboratif, lo-fi uniquement |
 | Mobbin.com | Références patterns iOS/Android/Web réels |
-| Landbook.com | Références landing pages |
+| Land-book.com | Références landing pages |
 | shadcn/ui | Composants copiables React, tailwind, accessible |
 | Storybook | Documentation et test des composants isolés |
 | Maze / Hotjar | Test utilisateur à distance sur prototype Figma |

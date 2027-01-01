@@ -121,9 +121,10 @@ description: [Ce que le skill fait]. À utiliser quand [contexte]. Se déclenche
 2. Validez et régénérez les artefacts :
 
 ```bash
-npm run check      # frontmatter, longueurs, collisions, compteurs
-npm test           # tests des scripts de build
-npm run build      # skills/, manuals/, catalogues
+npm run check          # frontmatter, longueurs, collisions, compteurs
+npm run check:examples # syntaxe des exemples de code
+npm test               # tests des scripts de build
+npm run build          # skills/, manuals/, catalogues
 ```
 
 Le skill devient la slash command `/<categorie>-mon-skill` (préfixe ajouté à la génération).

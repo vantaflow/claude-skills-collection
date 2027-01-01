@@ -19,10 +19,11 @@ description: Suivi de la vélocité d'équipe et des métriques agile pour pilot
 SELECT [System.Id], [System.Title], [Story Points], [System.IterationPath], [Microsoft.VSTS.Common.ClosedDate]
 FROM WorkItems
 WHERE [System.WorkItemType] = 'User Story'
-  AND [System.State] = 'Done'
+  AND [System.State] = 'Closed'
   AND [System.IterationPath] UNDER 'MonProjet\Sprint 1'
 ORDER BY [Microsoft.VSTS.Common.ClosedDate] DESC
 ```
+États du process Agile. En process Scrum : type `Product Backlog Item`, état `Done`, champ `[Effort]`.
 
 **Jira — JQL équivalent :**
 ```jql
@@ -30,9 +31,12 @@ project = MONPROJET AND issuetype = Story AND status = Done
 AND sprint in closedSprints() ORDER BY sprint ASC
 ```
 
-**Export CSV via Azure DevOps CLI :**
+**Export TSV via Azure DevOps CLI** (le CSV n'est pas un format de sortie de `az`) :
 ```bash
-az boards query --wiql "SELECT [System.Id],[Story Points],[System.IterationPath] FROM WorkItems WHERE ..." --output table
+az boards query \
+  --wiql "SELECT [System.Id],[Microsoft.VSTS.Scheduling.StoryPoints],[System.IterationPath] FROM WorkItems WHERE ..." \
+  --query '[].fields.["System.Id", "Microsoft.VSTS.Scheduling.StoryPoints", "System.IterationPath"]' \
+  --output tsv > velocite.tsv
 ```
 
 ### 3. Calculer les métriques fondamentales

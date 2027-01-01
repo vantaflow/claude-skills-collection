@@ -11,7 +11,7 @@ description: Développement .NET/C# avec ASP.NET Core, EF Core et patterns moder
 
 ```bash
 dotnet new sln -n MonProjet
-dotnet new webapi -n MonProjet.Api --use-minimal-apis
+dotnet new webapi -n MonProjet.Api   # Minimal APIs par défaut ; --use-controllers sinon
 dotnet new classlib -n MonProjet.Domain
 dotnet new classlib -n MonProjet.Infrastructure
 dotnet new xunit -n MonProjet.Tests
@@ -23,7 +23,7 @@ dotnet sln add **/*.csproj
 ```xml
 <Project>
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
@@ -38,15 +38,15 @@ dotnet sln add **/*.csproj
 <Project>
   <PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="9.0.0" />
-    <PackageVersion Include="xunit" Version="2.9.0" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
   </ItemGroup>
 </Project>
 ```
 
 ---
 
-### 2. Utiliser C# moderne (C# 12/13)
+### 2. Utiliser C# moderne (C# 12 à 14)
 
 **Records** pour DTOs et Value Objects immuables :
 
@@ -86,7 +86,7 @@ var json = """
     """;
 ```
 
-**Critère de décision C# 12 vs 13** : cibler .NET 9 + C# 13 pour les nouveaux projets ; .NET 8 LTS si contrainte de stabilité long terme.
+**Critère de décision (au 01/01/2027)** : .NET 10 LTS + C# 14 pour les nouveaux projets ; .NET 11 (STS) + C# 15 si vous suivez chaque version. Les deux sont maintenus jusqu'en novembre 2028. .NET 8 et .NET 9 ne le sont plus depuis le 10/11/2026 : migrer. Calendrier : https://dotnet.microsoft.com/platform/support/policy/dotnet-core.
 
 ---
 
@@ -162,7 +162,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
 
 ```bash
 dotnet ef migrations add InitialCreate --project MonProjet.Infrastructure --startup-project MonProjet.Api
-dotnet ef database update --startup-project MonProjet.Api
+dotnet ef database update --project MonProjet.Infrastructure --startup-project MonProjet.Api
 ```
 
 **Optimisations clés** :
@@ -269,7 +269,8 @@ public class UsersApiTests(WebApplicationFactory<Program> factory) : IClassFixtu
     public async Task GetUser_Returns200()
     {
         var client = factory.CreateClient();
-        var response = await client.GetAsync("/users/some-id");
+        // La route impose {id:guid} : un id non GUID rendrait 404. Insérer cet utilisateur dans la base de test
+        var response = await client.GetAsync($"/users/{TestData.ExistingUserId}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 }
@@ -278,7 +279,7 @@ public class UsersApiTests(WebApplicationFactory<Program> factory) : IClassFixtu
 **Testcontainers** pour SQL Server réel :
 
 ```csharp
-var container = new MsSqlBuilder().Build();
+var container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-CU14-ubuntu-22.04").Build();
 await container.StartAsync();
 // utiliser container.GetConnectionString() dans les options EF
 ```
@@ -298,7 +299,7 @@ private static partial Regex CinRegex();
 
 // Span<T> — pas d'allocation heap
 public static bool StartsWithCode(ReadOnlySpan<char> input)
-    => input.StartsWith("B3G", StringComparison.OrdinalIgnoreCase);
+    => input.StartsWith("ACME", StringComparison.OrdinalIgnoreCase);
 ```
 
 **Benchmarker avant d'optimiser** :
@@ -326,7 +327,7 @@ dotnet run -c Release -- --filter *MyBenchmark*
 
 ## Bonnes pratiques 2026
 
-- **.NET 9** : cibler net9.0 pour les nouveaux projets ; .NET 8 LTS si stabilité requise 3 ans.
+- **.NET 10 LTS** : cibler net10.0 pour les nouveaux projets (maintenu jusqu'en novembre 2028).
 - **Native AOT** : activer pour les microservices sans reflection (`<PublishAot>true</PublishAot>`), vérifier la compatibilité EF Core (limité).
 - **OpenTelemetry** : intégrer `AddOpenTelemetry()` dès le départ (traces, métriques, logs) — rétrofit coûteux.
 - **Keyed DI** (ASP.NET Core 8+) : `AddKeyedSingleton<IPayment, StripePayment>("stripe")` pour injecter plusieurs implémentations.

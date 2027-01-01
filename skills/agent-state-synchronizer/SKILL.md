@@ -18,9 +18,9 @@ Utilise ce skill quand plusieurs agents accèdent et modifient un état commun e
 Ne partager que ce qui est nécessaire à la **coordination** — pas l'état interne de chaque agent.
 
 ```python
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Any
-from datetime import datetime
+from datetime import datetime, timezone
 
 class SharedState(BaseModel):
     version: int = 0
@@ -29,7 +29,8 @@ class SharedState(BaseModel):
     task_results: dict[str, Any] = {}        # task_id → result
     agent_status: dict[str, str] = {}        # agent_id → "idle"|"working"|"done"|"error"
     global_context: dict[str, Any] = {}      # lecture seule pour tous
-    last_updated: datetime = datetime.utcnow()
+    # default_factory : sans lui, la date serait figée à l'import du module
+    last_updated: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     last_updated_by: str = ""
 ```
 
@@ -89,6 +90,7 @@ class RedisStateStore:
 
 ```python
 import asyncio
+from redis.exceptions import WatchError
 
 class OptimisticStateManager:
     def __init__(self, store: RedisStateStore, max_retries: int = 3):
@@ -96,17 +98,23 @@ class OptimisticStateManager:
         self.max_retries = max_retries
 
     async def update(self, key: str, agent_id: str, update_fn, retry_delay: float = 0.1) -> dict:
-        for attempt in range(self.max_retries):
-            state = await self.store.get(key) or {}
-            version = state.get("version", 0)
-            new_state = update_fn(state)
+        def apply(current: dict) -> dict:
+            version = current.get("version", 0)
+            new_state = update_fn(current)
             new_state.update({"version": version + 1, "last_updated_by": agent_id})
+            return new_state
+
+        for attempt in range(self.max_retries):
             try:
-                return await self.store.atomic_update(key, lambda _: new_state)
-            except Exception:
+                # update_fn doit s'appliquer à l'état lu SOUS WATCH : calculer l'état avant
+                # atomic_update écraserait en silence l'écriture d'un autre agent
+                return await self.store.atomic_update(key, apply)
+            except WatchError:   # un autre agent a écrit entre-temps → on relit et on recommence
                 await asyncio.sleep(retry_delay * (2 ** attempt))  # backoff exponentiel
         raise RuntimeError(f"Échec mise à jour état après {self.max_retries} tentatives")
 ```
+
+`update_fn` peut être appelée plusieurs fois : pas d'effet de bord dedans (ni appel LLM, ni envoi).
 
 ---
 
@@ -118,7 +126,7 @@ Chaque champ doit avoir une politique explicite. Sans politique : résolution ar
 from typing import Callable
 
 MERGE_POLICIES: dict[str, Callable] = {
-    "counter":      max,
+    "counter":      max,   # valeur monotone seulement ; compteur incrémenté par plusieurs agents → Redis INCRBY
     "set_field":    lambda a, b: list(set(a) | set(b)),
     "list_append":  lambda a, b: a + [x for x in b if x not in a],
     "overwrite":    lambda a, b: b,   # last-write-wins
@@ -174,18 +182,24 @@ class StateCheckpointer:
         self.max_snapshots = max_snapshots
 
     async def checkpoint(self, key: str, state: dict) -> str:
-        snap_id = f"{key}:snap:{state['version']}"
+        # Même préfixe que RedisStateStore.get, sinon rollback ne retrouve jamais le snapshot
+        prefix = self.store.prefix
+        snap_id = f"{prefix}:{key}:snap:{state['version']}"
+        snap_list = f"{prefix}:{key}:snapshots"
         await self.store.r.set(snap_id, json.dumps(state, default=str), ex=86400 * 7)
-        snap_list_key = f"{key}:snapshots"
-        snaps = await self.store.get(snap_list_key) or []
-        snaps.append(snap_id)
-        if len(snaps) > self.max_snapshots:
-            snaps.pop(0)  # purger les plus anciens
-        await self.store.r.set(snap_list_key, json.dumps(snaps))
+        await self.store.r.rpush(snap_list, snap_id)
+        while await self.store.r.llen(snap_list) > self.max_snapshots:
+            await self.store.r.delete(await self.store.r.lpop(snap_list))  # purger les plus anciens
         return snap_id
 
     async def rollback(self, key: str, version: int) -> dict | None:
-        return await self.store.get(f"{key}:snap:{version}")
+        snapshot = await self.store.get(f"{key}:snap:{version}")
+        if snapshot is None:
+            return None
+        # Restaurer le contenu en gardant une version croissante (les écritures concurrentes se comparent dessus)
+        return await self.store.atomic_update(
+            key, lambda current: {**snapshot, "version": current.get("version", version) + 1}
+        )
 ```
 
 Déclencher un checkpoint : à chaque milestone workflow, après N opérations, ou en cas d'erreur agent.
@@ -195,7 +209,7 @@ Déclencher un checkpoint : à chaque milestone workflow, après N opérations, 
 ### 7. Circuit breaker (protection panne state store)
 
 ```python
-from datetime import datetime
+from datetime import datetime, timezone
 
 class CircuitBreaker:
     def __init__(self, failure_threshold: int = 3, recovery_timeout: float = 30.0):
@@ -207,7 +221,7 @@ class CircuitBreaker:
 
     def record_failure(self):
         self.failures += 1
-        self.last_failure = datetime.utcnow()
+        self.last_failure = datetime.now(timezone.utc)
         if self.failures >= self.threshold:
             self.state = "open"
 
@@ -219,7 +233,7 @@ class CircuitBreaker:
         if self.state == "closed":
             return True
         if self.state == "open" and self.last_failure:
-            elapsed = (datetime.utcnow() - self.last_failure).total_seconds()
+            elapsed = (datetime.now(timezone.utc) - self.last_failure).total_seconds()
             if elapsed > self.timeout:
                 self.state = "half-open"
                 return True
@@ -257,8 +271,8 @@ conflict_count = Counter("agent_state_conflicts_total", "Conflits d'écriture", 
 | Framework | Mécanisme natif |
 |---|---|
 | **LangGraph** | `State` object + reducers par champ (`operator.add`, custom) |
-| **CrewAI** | `shared_memory` ou outil de lecture/écriture partagé |
-| **AutoGen** | `ConversableAgent` avec `shared_context` dict |
+| **CrewAI** | État d'un `Flow` (`self.state`, persisté par `@persist`) ou `memory=True` sur le `Crew` |
+| **Microsoft Agent Framework** | État partagé du workflow (AutoGen, son prédécesseur, est archivé par Microsoft) |
 | **Custom async** | `asyncio.Lock` (mono-process) ou Redis (multi-process) |
 
 ---

@@ -100,8 +100,8 @@ cp -r claude-skills-collection/skills/automation-zapier-workflow-builder ~/.clau
 <h3>1. Cadrer le besoin avant d'ouvrir Zapier</h3>
 <ul>
 <li>Lister : <strong>trigger app + événement</strong>, <strong>action app(s) + opération</strong>, champs à mapper.</li>
-<li>Vérifier le plan Zapier : Paths et multi-step nécessitent au minimum le plan <strong>Starter</strong> ; Looping et Code by Zapier nécessitent <strong>Professional</strong>.</li>
-<li>Estimer la consommation mensuelle de tâches (= nombre d'exécutions × nombre d'actions par exécution) pour choisir le bon plan.</li>
+<li>Vérifier le plan Zapier : le plan <strong>Free</strong> (100 tâches/mois) se limite à des Zaps de 2 étapes, sans Paths ni Webhooks ; multi-step, Paths, Filter, Formatter et Webhooks demandent au minimum <strong>Professional</strong> (au 01/01/2027 — à revérifier sur <a href="https://zapier.com/pricing" target="_blank" rel="noopener">zapier.com/pricing</a>).</li>
+<li>Estimer la consommation mensuelle de tâches (= nombre d'exécutions × nombre d'actions d'apps par exécution) pour choisir le bon plan. Le trigger, Filter, Formatter et Paths ne comptent pas.</li>
 </ul>
 <p><strong>Critère de décision : Zap ou autre outil ?</strong></p>
 <table><thead><tr><th>Besoin</th><th>Recommandation</th></tr></thead><tbody><tr><td>Connecter 2 apps SaaS sans dev</td><td>Zapier</td></tr><tr><td>Logique complexe / boucles imbriquées</td><td>Make (Integromat) ou n8n</td></tr><tr><td>Volume &gt; 50 000 tâches/mois</td><td>Make ou pipeline dédié</td></tr><tr><td>Accès base de données directe</td><td>n8n + SQL step</td></tr></tbody></table>
@@ -125,7 +125,7 @@ https://hooks.zapier.com/hooks/catch/123456/abcxyz/</code></pre>
 </ul>
 <p><strong>Filter by Zapier</strong> — stopper l'exécution si la condition n'est pas remplie :</p>
 <pre><code>Champ : &quot;Statut&quot;   Condition : &quot;exactly matches&quot;   Valeur : &quot;Payé&quot;</code></pre>
-<p>Placer les filtres <strong>le plus tôt possible</strong> dans le Zap pour éviter de consommer des tâches.</p>
+<p>Placer les filtres <strong>le plus tôt possible</strong> dans le Zap : les actions placées avant un filtre consomment des tâches pour rien.</p>
 <p><strong>Delay by Zapier</strong> :</p>
 <ul>
 <li><code>Delay For</code> : attendre N minutes/heures.</li>
@@ -149,13 +149,14 @@ https://hooks.zapier.com/hooks/catch/123456/abcxyz/</code></pre>
 └── Path C : budget &lt; 1 000 € → Ajouter à liste Mailchimp seulement</code></pre>
 <ul>
 <li>Chaque Path a sa propre condition et ses propres actions.</li>
-<li>Les Paths s'exécutent en <strong>parallèle</strong> — un seul Path peut aussi être vide (no-op intentionnel).</li>
-<li>Maximum <strong>5 Paths</strong> par Zap sur plan Professional.</li>
+<li>Les branches s'exécutent <strong>l'une après l'autre, de gauche à droite</strong>, et toutes celles dont la condition est vraie s'exécutent : pour des cas exclusifs, écrire des conditions qui s'excluent. Un Delay dans une branche retarde les suivantes.</li>
+<li>Une branche <strong>Fallback</strong> par groupe, exécutée si aucune autre ne correspond.</li>
+<li>Maximum <strong>10 branches</strong> par groupe et 3 niveaux d'imbrication.</li>
 </ul>
 <hr>
 <h3>6. Webhooks — appels API sortants</h3>
 <p><strong>Envoyer une requête HTTP POST</strong> :</p>
-<pre><code class="lang-json">// Action : Webhooks by Zapier → POST
+<pre><code class="lang-text">Action : Webhooks by Zapier → POST
 URL    : https://api.monservice.com/v1/contacts
 Method : POST
 Headers:
@@ -167,7 +168,8 @@ Data (JSON):
   &quot;name&quot;:  &quot;{{1. Full Name}}&quot;,
   &quot;source&quot;: &quot;zapier&quot;
 }</code></pre>
-<p><strong>Parser la réponse</strong> : Zapier expose automatiquement les champs JSON de la réponse dans les étapes suivantes sous <code>webhooks_by_zapier__catch_hook</code>.</p>
+<p>Une clé écrite ici se lit dans le Zap et dans son historique : préférer l'intégration officielle de l'app (connexion OAuth) quand elle existe, et sinon une clé à droits minimaux.</p>
+<p><strong>Parser la réponse</strong> : Zapier expose automatiquement les champs JSON de la réponse, à choisir dans les étapes suivantes comme ceux de n'importe quelle étape.</p>
 <p>Pour les API paginées ou les réponses complexes : utiliser <strong>Code by Zapier (Python/JavaScript)</strong>.</p>
 <hr>
 <h3>7. Code by Zapier — pour les cas non couverts nativement</h3>
@@ -185,8 +187,10 @@ import requests
 resp = requests.get(
     'https://api.exemple.com/orders',
     headers={'X-Api-Key': input_data['api_key']},
-    params={'status': 'pending'}
+    params={'status': 'pending'},
+    timeout=10,
 )
+resp.raise_for_status()  # sinon une erreur 401 ou 500 passe pour une réponse valide
 orders = resp.json()
 output = [{'order_count': len(orders['data'])}]</code></pre>
 <hr>
@@ -195,13 +199,13 @@ output = [{'order_count': len(orders['data'])}]</code></pre>
 <li>Tester chaque étape individuellement avec les données récupérées au step 2.</li>
 <li>Lancer un <strong>test complet</strong> (bouton &quot;Test Zap&quot;) — vérifier l'enregistrement créé dans l'app cible.</li>
 <li>Tester les cas limites : champ vide, valeur nulle, format de date inattendu.</li>
-<li>Activer le Zap → surveiller le <strong>Task History</strong> pendant les 24 premières heures.</li>
+<li>Activer le Zap → surveiller le <strong>Zap history</strong> pendant les 24 premières heures.</li>
 </ol>
 <hr>
 <h2>Surveillance et maintenance</h2>
 <ul>
 <li><strong>Alertes d'erreur</strong> : Zapier &gt; Settings &gt; Notifications → activer les emails sur erreur d'étape.</li>
-<li><strong>Task History</strong> : inspecter les exécutions en erreur — Zapier affiche l'étape exacte et le message d'erreur.</li>
+<li><strong>Zap history</strong> : inspecter les exécutions en erreur — Zapier affiche l'étape exacte et le message d'erreur.</li>
 <li><strong>Naming convention</strong> : <code>[APP_SOURCE] → [APP_CIBLE] — [Description courte]</code></li>
 <ul>
 <li>Exemple : <code>HubSpot → Slack — Nouveau deal &gt; 10k€</code></li>
@@ -210,15 +214,15 @@ output = [{'order_count': len(orders['data'])}]</code></pre>
 </ul>
 <hr>
 <h2>Garde-fous et anti-patterns</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Remède</th></tr></thead><tbody><tr><td>Pas de filtre en début de Zap</td><td>Consomme des tâches inutilement</td><td>Ajouter un Filter juste après le trigger</td></tr><tr><td>Zaps en doublon pour chaque condition</td><td>Maintenance éclatée</td><td>Centraliser avec Paths</td></tr><tr><td>Mapper un champ texte libre comme ID</td><td>Données corrompues si l'utilisateur change le texte</td><td>Toujours mapper l'ID unique (uuid, record_id)</td></tr><tr><td>Aucune gestion des champs vides</td><td>Erreurs silencieuses dans l'app cible</td><td>Utiliser Formatter → &quot;Default Value&quot; ou un filtre préventif</td></tr><tr><td>Activer sans test end-to-end</td><td>Création de doublons ou données erronées en prod</td><td>Test obligatoire avant activation</td></tr><tr><td>Stocker des secrets dans les champs libres</td><td>Credential exposé dans les logs Zapier</td><td>Utiliser les connexions OAuth ou les champs &quot;Password&quot; dans Zapier</td></tr><tr><td>Zap sans nom descriptif ni notes</td><td>Ingérable après 3 mois</td><td>Nommer + documenter la logique métier dans le champ &quot;Notes&quot;</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Remède</th></tr></thead><tbody><tr><td>Pas de filtre en début de Zap</td><td>Les actions consomment des tâches inutilement</td><td>Ajouter un Filter juste après le trigger</td></tr><tr><td>Zaps en doublon pour chaque condition</td><td>Maintenance éclatée</td><td>Centraliser avec Paths</td></tr><tr><td>Mapper un champ texte libre comme ID</td><td>Données corrompues si l'utilisateur change le texte</td><td>Toujours mapper l'ID unique (uuid, record_id)</td></tr><tr><td>Aucune gestion des champs vides</td><td>Erreurs silencieuses dans l'app cible</td><td>Utiliser Formatter → &quot;Default Value&quot; ou un filtre préventif</td></tr><tr><td>Activer sans test end-to-end</td><td>Création de doublons ou données erronées en prod</td><td>Test obligatoire avant activation</td></tr><tr><td>Stocker des secrets dans les champs libres</td><td>Credential exposé dans les logs Zapier</td><td>Utiliser les connexions OAuth ou les champs &quot;Password&quot; dans Zapier</td></tr><tr><td>Zap sans nom descriptif ni notes</td><td>Ingérable après 3 mois</td><td>Nommer + documenter la logique métier dans le champ &quot;Notes&quot;</td></tr></tbody></table>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>Utilisez Zapier Tables</strong> pour stocker un état entre exécutions (ex. dédoublonnage, compteurs) sans passer par un outil externe.</li>
-<li><strong>Interfaces by Zapier</strong> : créer des formulaires internes déclenchant directement un Zap, sans app tierce.</li>
-<li><strong>Zapier AI Actions</strong> : exposer des Zaps comme outils appelables par un LLM (GPT, Claude) via l'intégration OpenAI/Zapier — utile pour les agents IA.</li>
-<li>Préférer les <strong>webhooks instantanés</strong> aux triggers par polling quand l'app source le supporte — latence &lt; 1 s vs jusqu'à 15 min sur les plans bas.</li>
-<li>Audit trimestriel : désactiver les Zaps sans exécution depuis 30 jours — libère du quota et réduit la surface d'erreur.</li>
+<li><strong>Zapier Forms (ex-Interfaces) s'arrête le 15/03/2027</strong>, et ses données sont supprimées le 15/04/2027 : ne rien construire dessus, <a href="https://help.zapier.com/hc/en-us/articles/50639824478733" target="_blank" rel="noopener">exporter les projets existants</a> et passer à Typeform, Jotform ou Google Forms.</li>
+<li><strong>Zapier MCP</strong> (<a href="https://mcp.zapier.com" target="_blank" rel="noopener">mcp.zapier.com</a>) : exposer des actions comme outils appelables par un LLM (Claude, ChatGPT). Il remplace Zapier AI Actions, arrêté. N'autoriser que les actions utiles : le LLM agit avec vos comptes connectés.</li>
+<li>Préférer les <strong>webhooks instantanés</strong> aux triggers par polling quand l'app source le supporte — quasi immédiat, contre un polling toutes les 15 min (Free), 2 min (Professional) ou 1 min (Team).</li>
+<li>Audit trimestriel : désactiver les Zaps sans exécution depuis 30 jours — réduit la surface d'erreur et les accès inutiles.</li>
 </ul>
 </article>
 </main>

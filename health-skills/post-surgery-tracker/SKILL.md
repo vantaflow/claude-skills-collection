@@ -67,19 +67,22 @@ Donne une lecture factuelle de l'évolution, sans conclure à "normal" ou "anorm
 
 Rappelle ces signes à chaque session. S'ils sont présents, recommande de contacter le chirurgien ou les urgences **sans délai** :
 
+**Appeler le 15 ou le 112 tout de suite (pas le secrétariat du chirurgien)**
+- Douleur thoracique, essoufflement soudain (embolie pulmonaire possible), malaise ou perte de connaissance
+- Saignement abondant qui ne s'arrête pas à la compression
+- Confusion, frissons intenses avec fièvre, pâleur ou marbrures
+
 **Infection potentielle**
-- Fièvre > 38,5 °C persistante plus de 24 h
+- Fièvre ≥ 38 °C, ou le seuil écrit sur la fiche de sortie s'il est différent : appeler le jour même, sans attendre 24 h
 - Rougeur, chaleur ou gonflement **croissant** autour de la cicatrice
 - Écoulement purulent ou malodorant
 - Cicatrice qui s'ouvre (déhiscence)
 
 **Douleur anormale**
 - Douleur qui augmente nettement après avoir diminué
-- Douleur thoracique ou difficulté à respirer
 
 **Complications vasculaires (surtout chirurgie des membres)**
 - Mollet gonflé, chaud ou douloureux (signe de phlébite)
-- Essoufflement soudain (embolie pulmonaire possible)
 
 **Saignement**
 - Saignement actif qui ne s'arrête pas après 10 min de compression

@@ -132,7 +132,7 @@ struct ProfileView: View {
 <p><strong>Critères de décision :</strong></p>
 <ul>
 <li><code>iOS 16+</code> cible minimale → SwiftUI first.</li>
-<li>Composant sans équivalent SwiftUI (ex. <code>WKWebView</code>, <code>MKMapView</code> avancé) → <code>UIViewRepresentable</code>.</li>
+<li>Composant sans équivalent SwiftUI (ex. <code>MKMapView</code> avancé, <code>WKWebView</code> avant iOS 26 qui apporte <code>WebView</code>) → <code>UIViewRepresentable</code>.</li>
 <li>Migration progressive : wrapper les écrans SwiftUI dans <code>UIHostingController</code>.</li>
 </ul>
 <pre><code class="lang-swift">// Interop UIKit → SwiftUI
@@ -209,10 +209,10 @@ func testFetchProfile() async throws {
 
 // Protocol pour le mock
 protocol ProfileRepository {
-    func fetch(_ id: String) async -&gt; Profile
+    func fetch(id: String) async -&gt; Profile
 }
 struct MockRepository: ProfileRepository {
-    func fetch(_ id: String) async -&gt; Profile { Profile(name: &quot;Alice&quot;) }
+    func fetch(id: String) async -&gt; Profile { Profile(name: &quot;Alice&quot;) }
 }</code></pre>
 <ul>
 <li><strong>Couverture</strong> : activer dans Scheme → Test → Code Coverage.</li>
@@ -248,18 +248,18 @@ context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
 <li>Activer Automatic Signing dans Xcode (ou configurer les profiles manuels).</li>
 <li>Renseigner <strong>Privacy Nutrition Labels</strong> dans App Store Connect (données collectées, utilisation).</li>
 <li>Justifier chaque <code>NSUsageDescription</code> dans <code>Info.plist</code> (caméra, micro, localisation…).</li>
-<li>Build via <strong>Product → Archive</strong> → Distribute App → App Store Connect.</li>
+<li>Build via <strong>Product → Archive</strong> → Distribute App → App Store Connect. Depuis le 28/04/2026, Xcode 26+ et le SDK iOS 26+ sont obligatoires (à revérifier sur &lt;https://developer.apple.com/news/upcoming-requirements/&gt;).</li>
 <li>TestFlight : group interne (jusqu'à 100 personnes, immédiat), groupe externe (review Beta ~24 h).</li>
-<li>Délai de review App Review : ~24–48 h en 2026 (accéléré possible via API).</li>
+<li>Délai de review App Review : 50 % des soumissions en moins de 24 h, 90 % en moins de 48 h selon Apple ; examen accéléré possible sur demande motivée (bug critique, événement).</li>
 </ol>
 <hr>
 <h2>Anti-patterns et pièges</h2>
-<table><thead><tr><th>Piège</th><th>Conséquence</th><th>Remède</th></tr></thead><tbody><tr><td><code>URLSession</code> sur le main thread</td><td>UI gelée</td><td><code>async/await</code> ou <code>.background</code> queue</td></tr><tr><td>Capture <code>self</code> forte dans closure <code>@escaping</code></td><td>Fuite mémoire</td><td><code>[weak self]</code> systématique</td></tr><tr><td><code>@ObservedObject</code> sur un objet créé dans la View</td><td>Re-init à chaque rebuild</td><td>Passer via <code>@StateObject</code> ou <code>@Observable @State</code></td></tr><tr><td><code>Core Data</code> sans <code>NSManagedObjectContext</code> per-thread</td><td>Crash aléatoire</td><td><code>performAndWait</code> ou <code>@ModelActor</code> (SwiftData)</td></tr><tr><td><code>UserDefaults</code> pour tokens/mdp</td><td>Faille sécurité (lisible)</td><td>Keychain uniquement</td></tr><tr><td>Lancer <code>Task { }</code> sans annulation</td><td>Tasks zombies</td><td>Stocker dans <code>@State var task: Task&lt;…&gt;?</code> et <code>.cancel()</code> dans <code>onDisappear</code></td></tr><tr><td><code>GeometryReader</code> enveloppant tout</td><td>Layout cassé, rebuild excessif</td><td>Limiter au besoin précis, préférer <code>containerRelativeFrame</code> (iOS 17)</td></tr></tbody></table>
+<table><thead><tr><th>Piège</th><th>Conséquence</th><th>Remède</th></tr></thead><tbody><tr><td>Appel synchrone sur le main thread (<code>Data(contentsOf:)</code>, décodage lourd)</td><td>UI gelée</td><td><code>URLSession</code> avec <code>async/await</code>, décodage hors du main actor</td></tr><tr><td>Capture <code>self</code> forte dans closure <code>@escaping</code></td><td>Fuite mémoire</td><td><code>[weak self]</code> systématique</td></tr><tr><td><code>@ObservedObject</code> sur un objet créé dans la View</td><td>Re-init à chaque rebuild</td><td>Passer via <code>@StateObject</code> ou <code>@Observable @State</code></td></tr><tr><td><code>Core Data</code> sans <code>NSManagedObjectContext</code> per-thread</td><td>Crash aléatoire</td><td><code>performAndWait</code> ou <code>@ModelActor</code> (SwiftData)</td></tr><tr><td><code>UserDefaults</code> pour tokens/mdp</td><td>Faille sécurité (lisible)</td><td>Keychain uniquement</td></tr><tr><td>Lancer <code>Task { }</code> sans annulation</td><td>Tasks zombies</td><td>Stocker dans <code>@State var task: Task&lt;…&gt;?</code> et <code>.cancel()</code> dans <code>onDisappear</code></td></tr><tr><td><code>GeometryReader</code> enveloppant tout</td><td>Layout cassé, rebuild excessif</td><td>Limiter au besoin précis, préférer <code>containerRelativeFrame</code> (iOS 17)</td></tr></tbody></table>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>Swift 6 mode strict</strong> (<code>SWIFT_STRICT_CONCURRENCY = complete</code>) : activer tôt, corriger les data races à la compilation.</li>
+<li><strong>Swift 6 mode strict</strong> (<code>SWIFT_VERSION = 6</code>, ou d'abord <code>SWIFT_STRICT_CONCURRENCY = complete</code> en mode Swift 5) : activer tôt, corriger les data races à la compilation.</li>
 <li><strong>Previews Xcode 15+</strong> : utiliser <code>#Preview { ... }</code> (nouveau DSL) plutôt que <code>PreviewProvider</code>.</li>
-<li><strong>Swift Testing</strong> (Xcode 16 / iOS 17+) : framework officiel avec <code>@Test</code>, <code>#expect</code>, remplace XCTest pour les nouveaux tests.</li>
+<li><strong>Swift Testing</strong> (Xcode 16+) : framework officiel avec <code>@Test</code>, <code>#expect</code>, pour les nouveaux tests unitaires ; XCTest reste nécessaire pour les tests UI et de performance.</li>
 <li><strong>Localization</strong> : utiliser <code>String(localized:)</code> et le catalogue <code>.xcstrings</code> (Xcode 15) plutôt que <code>NSLocalizedString</code>.</li>
 <li><strong>Accessibility</strong> : <code>.accessibilityLabel</code>, <code>.accessibilityHint</code>, tester avec VoiceOver simulator dès le début.</li>
 <li><strong>Memory</strong> : profiler avec Instruments (Leaks + Allocations) avant chaque release ; surveiller les <code>deinit</code> des ViewModels.</li>

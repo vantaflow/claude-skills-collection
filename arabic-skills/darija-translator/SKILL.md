@@ -29,7 +29,7 @@ description: Traduction et adaptation entre français/anglais et darija marocain
 | ح | 7 | 7it = حيت (parce que) |
 | خ | 5 ou kh | 5obz / khobz = خبز (pain) |
 | ق | 9 | 9al = قال (il a dit) |
-| غ | 8 ou gh | 8alyan / ghalyan = غالي (cher) |
+| غ | 8 ou gh | 8ali / ghali = غالي (cher) |
 | ش | ch | chkon = شكون (qui) |
 | ج | j | juj = جوج (deux) |
 
@@ -50,7 +50,7 @@ Exemple complet — "Bonjour, comment allez-vous ?" (formel) :
 
 ```
 الدارجة (arabe)  : لباس عليكم؟
-Translittération : L-bas 3likoum?
+Translittération : Labas 3likoum?
 Français         : Vous allez bien ? / Bonjour, comment allez-vous ?
 Note             : formule polie, variante féminine inchangée
 ```
@@ -90,7 +90,7 @@ La darija urbaine mélange fréquemment français et arabe. Reproduire le regist
 
 ```
 Source (FR)     : "On se retrouve au bureau à 9h ?"
-Darija familier : "Ntlaqa f-bureau m3ak f-tis3a ?"
+Darija familier : "Ntla9aw f-bureau m3ak f-tis3a ?"
                    نتلاقاو فالبيرو معاك فتسعة؟
 Note            : "bureau", "neuf" souvent gardés en français à l'oral.
 ```
@@ -117,7 +117,7 @@ Note            : "bureau", "neuf" souvent gardés en français à l'oral.
 | Translittération incohérente | mélanger 5 et kh dans le même texte | choisir une convention et la tenir |
 | Calque syntaxique du français | "je suis allé à" → ana mchit l (correct) vs *"ana kont rayer l"* | vérifier l'ordre VSO/SVO darija |
 | Oublier l'accord de genre | "mzyan" (masc.) vs "mzyana" (fém.) | accorder systématiquement |
-| Ignorer la négation double | pas de "ne" isolé → "ma-kaydirch" pas "*la kaydير*" | toujours ma-…-ch |
+| Ignorer la négation double | pas de "ne" isolé → "ma-kaydirch" pas "*la kaydir*" | toujours ma-…-ch |
 | Écriture arabe sans harakat | ambiguïté de lecture pour les non-natifs | ajouter la translittération latine systématiquement |
 
 ### Bonnes pratiques 2026

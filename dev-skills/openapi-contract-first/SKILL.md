@@ -7,7 +7,7 @@ description: Design d'API Contract-First avec OpenAPI/Swagger, génération de c
 
 ## Workflow en étapes
 
-1. **Choisir la version OpenAPI** — utiliser **3.1.0** pour tout nouveau projet (support JSON Schema complet, `nullable` remplacé par `type: [string, 'null']`). Rester sur 3.0.x uniquement si l'outillage cible ne supporte pas encore 3.1.
+1. **Choisir la version OpenAPI** — utiliser **3.1.0** pour tout nouveau projet (support JSON Schema complet, `nullable` remplacé par `type: [string, 'null']`). Rester sur 3.0.x uniquement si l'outillage cible ne supporte pas encore 3.1 ; ne passer à la 3.2 qu'après avoir vérifié tous les outils de la chaîne.
 2. **Rédiger la spec avant le code** — commencer par les paths, les schemas `required`, les codes d'erreur. Ne pas générer la spec depuis le code existant : c'est du code-first déguisé.
 3. **Valider et linter** la spec (Spectral) avant tout commit.
 4. **Faire reviewer par les consommateurs** — frontend, mobile, partenaires — avant de freezer le contrat.
@@ -198,8 +198,8 @@ security:
 # Linting Spectral (règles OpenAPI + règles customs)
 npx @stoplight/spectral-cli lint openapi.yaml --ruleset .spectral.yaml
 
-# Valider la syntaxe seule
-npx @apidevtools/swagger-parser validate openapi.yaml
+# Valider la structure (et les exemples) ; @apidevtools/swagger-parser est une bibliothèque, sans commande
+npx @redocly/cli lint openapi.yaml
 
 # Détecter les breaking changes entre deux versions
 oasdiff breaking openapi-v1.yaml openapi-v2.yaml
@@ -241,13 +241,16 @@ nswag openapi2cscontroller \
 ### TypeScript
 
 ```bash
-# Types seuls (léger, recommandé pour fetch natif)
+# Types seuls (léger, pour fetch natif) — projet en mode maintenance, sans correctif à venir
 npx openapi-typescript openapi.yaml -o ./src/api/schema.d.ts
+
+# Types + client, projet actif (version 0.x : figer la version exacte)
+npx @hey-api/openapi-ts -i openapi.yaml -o ./src/api/client
 
 # Client complet (fetch)
 npx @openapitools/openapi-generator-cli generate \
   -i openapi.yaml -g typescript-fetch -o ./src/api/client \
-  --additional-properties=supportsES6=true,npmVersion=10
+  --additional-properties=npmName=@acme/payment-api,npmVersion=1.0.0  # version de VOTRE paquet
 ```
 
 ### Java / Spring Boot
@@ -281,9 +284,9 @@ openapi-generator-cli generate \
 - Schemas inline dans les paths — toujours utiliser `$ref '#/components/schemas/...'`.
 - Omettre `operationId` — les générateurs produiront des noms aléatoires et instables.
 - Marquer tous les champs response comme optionels par prudence — les clients ne sauront pas sur quoi compter.
-- Mettre des exemples incohérents avec les schemas (ne valident pas Spectral mais trompent les développeurs).
+- Mettre des exemples incohérents avec les schemas (une doc fausse trompe les développeurs ; Spectral et Redocly le détectent).
 - Versionner la spec dans le code applicatif sans pipeline de détection de breaking changes — un champ renommé casse silencieusement les clients.
-- Utiliser `additionalProperties: false` sur les requêtes mais pas sur les réponses — évolutivité compromise côté consommateur.
+- Mettre `additionalProperties: false` sur les réponses — ajouter un champ casse alors les clients qui valident. Le réserver aux requêtes, pour rejeter les champs inconnus.
 
 **Pièges courants :**
 - OpenAPI 3.1 utilise `type: ['string', 'null']` ; `nullable: true` est 3.0 uniquement — mixer les deux casse les validateurs.
@@ -296,7 +299,7 @@ openapi-generator-cli generate \
 ## Bonnes pratiques 2026
 
 - **Scalar** remplace Swagger UI comme UI de doc interactive standard (DX bien supérieure, thème moderne, Try-it intégré).
-- **openapi-typescript v7+** génère des types avec `paths`, `components`, `operations` bien séparés — utiliser `createFetch` de `openapi-fetch` pour des appels typés bout-en-bout sans génération de client lourd.
+- **openapi-typescript v7** génère des types avec `paths`, `components`, `operations` bien séparés, à utiliser avec `createClient` de `openapi-fetch` pour des appels typés bout-en-bout. Les deux sont en mode maintenance : pour un nouveau projet, préférer un générateur actif (`@hey-api/openapi-ts`, openapi-generator).
 - Stocker la spec dans un dépôt dédié ou `api/` à la racine du monorepo, versionné avec Git.
 - Taguer chaque release de spec avec la version (`git tag api-v1.2.0`).
 - Intégrer `oasdiff` en CI sur la branche principale pour bloquer les breaking changes non intentionnels.

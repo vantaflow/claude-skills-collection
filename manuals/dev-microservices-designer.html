@@ -121,19 +121,26 @@ cp -r claude-skills-collection/skills/dev-microservices-designer ~/.claude/skill
 <li><strong>gRPC</strong> : Protobuf <code>.proto</code> versionné, backward-compatible (ne jamais supprimer un field)</li>
 <li><strong>Events</strong> : AsyncAPI 3.0, schema registry (Confluent, AWS Glue)</li>
 </ul>
-<pre><code class="lang-yaml"># asyncapi snippet — OrderCreated
+<pre><code class="lang-yaml"># asyncapi snippet — OrderCreated (AsyncAPI 3 : « operations » remplace publish/subscribe)
+asyncapi: 3.0.0
+info: { title: Order Service, version: 1.0.0 }
 channels:
-  order.created:
-    publish:
-      message:
+  orderCreated:
+    address: order.created
+    messages:
+      OrderCreated:
         payload:
           type: object
           properties:
             orderId: { type: string, format: uuid }
             total:   { type: number }
-          required: [orderId, total]</code></pre>
+          required: [orderId, total]
+operations:
+  publishOrderCreated:
+    action: send
+    channel: { $ref: '#/channels/orderCreated' }</code></pre>
 <h3>4. Choisir le pattern de communication</h3>
-<table><thead><tr><th>Besoin</th><th>Pattern</th><th>Outil</th></tr></thead><tbody><tr><td>Requête/réponse immédiate</td><td>REST / gRPC</td><td>Axios, Feign, grpc-go</td></tr><tr><td>Faible couplage, tolérance à la latence</td><td>Message async</td><td>Kafka, RabbitMQ, Azure SB</td></tr><tr><td>Workflow long multi-services</td><td>Saga orchestrée</td><td>Temporal, MassTransit Saga</td></tr><tr><td>Cohérence éventuelle acceptable</td><td>Saga chorégraphiée</td><td>Events Kafka + handlers</td></tr><tr><td>Agrégation de données cross-services</td><td>GraphQL federation</td><td>Apollo Federation v2</td></tr></tbody></table>
+<table><thead><tr><th>Besoin</th><th>Pattern</th><th>Outil</th></tr></thead><tbody><tr><td>Requête/réponse immédiate</td><td>REST / gRPC</td><td>Axios, Feign, grpc-go</td></tr><tr><td>Faible couplage, tolérance à la latence</td><td>Message async</td><td>Kafka, RabbitMQ, Azure SB</td></tr><tr><td>Workflow long multi-services</td><td>Saga orchestrée</td><td>Temporal, MassTransit Saga (licence payante à partir de la v9)</td></tr><tr><td>Cohérence éventuelle acceptable</td><td>Saga chorégraphiée</td><td>Events Kafka + handlers</td></tr><tr><td>Agrégation de données cross-services</td><td>GraphQL federation</td><td>Apollo Federation v2</td></tr></tbody></table>
 <p><strong>Règle</strong> : préférer l'asynchrone par défaut ; n'utiliser le synchrone que pour les cas UX qui exigent une réponse immédiate.</p>
 <h3>5. Données — database per service</h3>
 <pre><code>❌ Service A ──┐
@@ -146,7 +153,7 @@ channels:
 <p>Patterns avancés :</p>
 <ul>
 <li><strong>CQRS</strong> : séparer Command model (write) et Query model (read-optimized, répliqué via events)</li>
-<li><strong>Event Sourcing</strong> : stocker les events bruts (EventStoreDB, Kafka compacted topic) ; reconstruire l'état à la demande</li>
+<li><strong>Event Sourcing</strong> : stocker les events bruts (KurrentDB, ex-EventStoreDB ; ou un topic Kafka à rétention illimitée et <strong>sans</strong> compaction, qui ne garderait que le dernier event par clé) ; reconstruire l'état à la demande</li>
 <li><strong>Saga</strong> : chaque step publie un event de succès ou compensation en cas d'échec</li>
 </ul>
 <h3>6. Résilience — checklist obligatoire</h3>
@@ -154,11 +161,15 @@ channels:
 services.AddHttpClient&lt;IOrderClient, OrderClient&gt;()
     .AddResilienceHandler(&quot;order-pipeline&quot;, builder =&gt;
     {
-        builder.AddRetry(new HttpRetryStrategyOptions
+        var retry = new HttpRetryStrategyOptions
         {
             MaxRetryAttempts = 3,
             BackoffType = DelayBackoffType.Exponential
-        });
+        };
+        // Sans cette ligne, un POST est rejoué aussi : commande ou paiement en double
+        // (à retirer seulement si l'API appelée exige une Idempotency-Key)
+        retry.DisableForUnsafeHttpMethods();
+        builder.AddRetry(retry);
         builder.AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions
         {
             SamplingDuration = TimeSpan.FromSeconds(30),
@@ -208,7 +219,7 @@ Sinon : Modulith d'abord (modules bien isolés dans un monolithe),
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>Service mesh</strong> (Istio, Linkerd, Dapr) : mTLS automatique, observabilité L7, traffic management sans code applicatif.</li>
+<li><strong>Service mesh</strong> (Istio, Linkerd, Cilium) : mTLS automatique, observabilité L7, traffic management sans code applicatif.</li>
 <li><strong>GitOps</strong> : un repo par service, ArgoCD/Flux pour les déploiements Kubernetes.</li>
 <li><strong>Contract testing</strong> avec Pact en CI : valider que producer et consumer restent compatibles avant merge.</li>
 <li><strong>Platform engineering</strong> : fournir un Internal Developer Portal (Backstage) avec templates de service pré-configurés (OTel, health, Dockerfile, CI).</li>

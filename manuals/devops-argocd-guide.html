@@ -101,7 +101,6 @@ cp -r claude-skills-collection/skills/devops-argocd-guide ~/.claude/skills/</div
 helm repo add argo https://argoproj.github.io/argo-helm
 helm install argocd argo/argo-cd \
   --namespace argocd --create-namespace \
-  --set server.insecure=false \
   --set configs.params.&quot;server\.insecure&quot;=false \
   -f argocd-values.yaml
 
@@ -200,7 +199,8 @@ spec:
     namespace: argocd
   syncPolicy:
     automated:
-      prune: true
+      prune: false         # true : retirer un fichier d'apps/prod supprime l'Application, et par son
+                           # finalizer toutes les ressources du workload
       selfHeal: true</code></pre>
 <p>Le dossier <code>apps/prod/</code> contient des <code>Application</code> YAML pour chaque workload. ArgoCD les crée en cascade. Un seul <code>kubectl apply -f root-app.yaml</code> bootstrap le cluster entier.</p>
 <hr>
@@ -215,7 +215,7 @@ spec:
     - clusters:
         selector:
           matchLabels:
-            env: production
+            env: prod                # même nom que le dossier overlays/prod
   template:
     metadata:
       name: &quot;my-app-{{name}}&quot;
@@ -232,7 +232,7 @@ spec:
 <pre><code class="lang-bash"># Le context kubeconfig doit pointer sur le cluster cible
 argocd cluster add prod-eu-west \
   --name prod-eu-west \
-  --label env=production</code></pre>
+  --label env=prod</code></pre>
 <hr>
 <h2>6. Sync waves et hooks</h2>
 <p>Contrôler l'ordre de déploiement (ex: CRD avant opérateur, migration DB avant app) :</p>
@@ -241,7 +241,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: &quot;-1&quot;
 ---
-# Job de migration en wave 0
+# Job de migration : hook PreSync, donc lancé avant TOUTES les waves de la phase Sync (CRD comprise)
 metadata:
   annotations:
     argocd.argoproj.io/sync-wave: &quot;0&quot;
@@ -257,19 +257,21 @@ metadata:
 <pre><code class="lang-bash"># Lister l'historique
 argocd app history my-app-prod
 
-# Rollback vers une révision précédente (ID depuis history)
+# 1. Couper l'auto-sync : tant qu'il est actif, Argo CD refuse le rollback
+argocd app set my-app-prod --sync-policy none
+
+# 2. Rollback vers une révision précédente (ID depuis history)
 argocd app rollback my-app-prod &lt;revision-id&gt;
 
 # Forcer un sync sur un commit Git précis
 argocd app set my-app-prod --revision abc1234
 argocd app sync my-app-prod</code></pre>
-<p>Après rollback manuel, désactiver l'auto-sync sinon ArgoCD re-synce immédiatement vers HEAD :</p>
-<pre><code class="lang-bash">argocd app set my-app-prod --sync-policy none</code></pre>
+<p>Ne réactiver l'auto-sync (<code>--sync-policy automated</code>) qu'une fois le commit fautif annulé dans Git, sinon ArgoCD re-synce aussitôt vers HEAD.</p>
 <hr>
 <h2>8. Secrets — ne jamais stocker en clair dans Git</h2>
 <table><thead><tr><th>Outil</th><th>Quand l'utiliser</th></tr></thead><tbody><tr><td><strong>External Secrets Operator</strong></td><td>Secrets dans Vault / AWS SSM / Azure Key Vault — recommandé 2026</td></tr><tr><td><strong>SOPS + age/KMS</strong></td><td>Chiffrement in-repo, rotation manuelle, simple à auditer</td></tr><tr><td><strong>Sealed Secrets</strong></td><td>Cluster-specific, sans dépendance externe</td></tr></tbody></table>
 <pre><code class="lang-yaml"># ExternalSecret (ESO)
-apiVersion: external-secrets.io/v1beta1
+apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   name: db-creds
@@ -287,13 +289,15 @@ spec:
         property: password</code></pre>
 <hr>
 <h2>9. Monitoring et notifications</h2>
-<pre><code class="lang-bash"># Métriques Prometheus exposées par argocd-metrics:8082
-# Alertes utiles :
-# argocd_app_sync_total{phase=&quot;Error&quot;} &gt; 0
-# argocd_app_health_status{health_status!=&quot;Healthy&quot;} &gt; 0</code></pre>
+<pre><code class="lang-promql"># Métriques Prometheus exposées par argocd-metrics:8082 — alertes utiles :
+increase(argocd_app_sync_total{phase=~&quot;Error|Failed&quot;}[10m]) &gt; 0
+argocd_app_info{health_status!=&quot;Healthy&quot;} == 1</code></pre>
 <p><strong>Notification Slack (argocd-notifications) :</strong></p>
-<pre><code class="lang-yaml"># argocd-notifications-cm
+<pre><code class="lang-yaml"># argocd-notifications-cm (le jeton slack-token est dans argocd-notifications-secret)
+# Abonnement, sur l'Application : notifications.argoproj.io/subscribe.on-sync-failed.slack: &lt;canal&gt;
 data:
+  service.slack: |
+    token: $slack-token
   trigger.on-sync-failed: |
     - when: app.status.operationState.phase in ['Error', 'Failed']
       send: [app-sync-failed]
@@ -329,12 +333,12 @@ return hs</code></pre>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li>Utiliser <strong>ArgoCD v2.12+</strong> (image pull policy configurable, ApplicationSet matrix generator stable).</li>
+<li>Utiliser une version <strong>ArgoCD v3.x maintenue</strong> (3.4 à 3.6 au 01/01/2027) ; la branche v2 n'est plus corrigée.</li>
 <li>Activer le <strong>server-side apply</strong> (<code>ServerSideApply=true</code> dans syncOptions) pour éviter les conflits de field managers.</li>
 <li>Préférer <strong>Kustomize</strong> pour les overlays d'environnement et <strong>Helm</strong> pour les charts de librairies tierces.</li>
 <li>Brancher <strong>Argo Rollouts</strong> pour les déploiements progressifs (canary, blue-green) plutôt que les rolling updates natifs K8s.</li>
 <li>Versionner les <code>AppProject</code> et les <code>ApplicationSet</code> dans Git comme toute autre ressource ArgoCD.</li>
-<li>Activer <code>impersonation</code> (ArgoCD 2.10+) pour que chaque Application s'exécute avec un ServiceAccount dédié, limitant le blast radius.</li>
+<li>Activer <code>impersonation</code> (en bêta depuis la v3.5) pour que chaque Application s'exécute avec un ServiceAccount dédié, limitant le blast radius.</li>
 </ul>
 </article>
 </main>

@@ -69,7 +69,7 @@ Une fois les effets listés, aide à les catégoriser :
 - Nausées les premières semaines (ISRS/IRSN)
 - Troubles du sommeil initiaux (insomnie ou somnolence excessive)
 - Maux de tête, vertiges légers
-- Légère agitation ou irritabilité en début de traitement antidépresseur
+- Légère agitation ou irritabilité en début de traitement antidépresseur (si elle est forte, ou si l'humeur s'aggrave : appeler le prescripteur sans attendre, surtout avant 25 ans)
 - Bouche sèche, constipation légère
 
 > Ces effets tendent à diminuer entre J7 et J21. Ils méritent d'être notés et mentionnés au médecin, mais ne justifient pas l'arrêt seul.
@@ -77,17 +77,18 @@ Une fois les effets listés, aide à les catégoriser :
 ### Effets à signaler rapidement au médecin (sans urgence immédiate)
 - Aggravation marquée de l'humeur après plusieurs semaines
 - Prise ou perte de poids importante
-- Tremblements persistants ou rigidité musculaire
+- Tremblements persistants ou rigidité musculaire (**sous lithium : voir les urgences ci-dessous**)
 - Troubles sexuels persistants gênants
 - Hypersomnie invalidante ou insomnie sévère durable
 - Sentiment d'engourdissement émotionnel total ("flat affect")
 
 ### Effets nécessitant une consultation urgente (ne pas attendre)
-- Pensées suicidaires ou automutilation — appeler le médecin, ou le 15 / 3114 (France)
+- Pensées suicidaires ou automutilation — 3114 (France, 24h/24) ; danger immédiat : 15 ou 112
 - Idées de grandeur soudaines, agitation extrême, désinhibition (possible virage maniaque)
-- Fièvre + rigidité musculaire + confusion (syndrome malin des neuroleptiques — urgence)
-- Réaction allergique (urticaire, gonflement, difficultés à respirer)
-- Convulsions
+- **15 ou 112 tout de suite** : fièvre + rigidité musculaire + confusion (syndrome malin des neuroleptiques) ; fièvre + agitation + spasmes ou secousses musculaires (syndrome sérotoninergique) ; gonflement du visage ou gêne respiratoire ; convulsions
+- Sous **lithium** : tremblements qui augmentent, vomissements ou diarrhée, démarche instable, élocution difficile, somnolence, confusion (surdosage possible) → 15
+- Sous **lamotrigine** : éruption cutanée, cloques, plaies dans la bouche, fièvre (surtout les 2 premiers mois) → médecin ou urgences le jour même
+- Sous **clozapine** : fièvre, mal de gorge, signe d'infection → médecin en urgence, prise de sang immédiate
 
 ---
 

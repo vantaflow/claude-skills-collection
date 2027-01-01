@@ -84,7 +84,7 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center;color:v
 <p style="margin-top:.8rem;color:var(--text-muted);font-size:.9rem">Ou tapez <code style="font-family:'JetBrains Mono',monospace;font-size:.82em">/management-retro-facilitator</code> dans une session Claude Code, ou décrivez simplement votre besoin — le skill se déclenche automatiquement via le <a href="https://github.com/vantaflow/claude-skills-collection/tree/main/agent-skills/skill-router">skill-router</a>.</p>
 </div>
 
-<div class="panel"><h2>🔑 Déclencheurs automatiques</h2><p style="color:var(--text-muted);font-size:.9rem;margin-bottom:.8rem">Le skill s'active automatiquement quand votre demande contient :</p><div class="triggers"><span class="trigger">rétrospective</span><span class="trigger">retro</span><span class="trigger">sprint review</span><span class="trigger">amélioration continue</span><span class="trigger">what went well</span><span class="trigger">run a retrospective</span><span class="trigger">sprint retro format</span><span class="trigger">retro action items</span></div></div>
+<div class="panel"><h2>🔑 Déclencheurs automatiques</h2><p style="color:var(--text-muted);font-size:.9rem;margin-bottom:.8rem">Le skill s'active automatiquement quand votre demande contient :</p><div class="triggers"><span class="trigger">rétrospective</span><span class="trigger">retro</span><span class="trigger">rétro de sprint</span><span class="trigger">amélioration continue</span><span class="trigger">what went well</span><span class="trigger">run a retrospective</span><span class="trigger">sprint retro format</span><span class="trigger">retro action items</span></div></div>
 
 <div class="panel">
 <h2>📦 Installation manuelle</h2>
@@ -159,10 +159,11 @@ Quand   : Dès lundi prochain
 Mesure  : 0 PR &gt; 24h en attente au prochain sprint</code></pre>
 <p><strong>Maximum 3 actions par rétro.</strong> Au-delà, rien ne se fait.</p>
 <p>Saisir les actions dans l'outil de suivi de l'équipe immédiatement :</p>
-<pre><code class="lang-bash"># Exemple Jira CLI (go-jira)
+<pre><code class="lang-bash"># Exemple Jira CLI (ankitpokhrel/jira-cli) ; pas d'option d'échéance : la mettre dans la description
 jira issue create --project TEAM --type Task \
   --summary &quot;Retro action: slot review PRs quotidien&quot; \
-  --assignee alice --due 2026-07-01
+  --body &quot;Échéance : lundi prochain. Mesure : 0 PR &gt; 24h.&quot; \
+  --assignee alice --no-input
 
 # Exemple GitHub Issues
 gh issue create --title &quot;Retro action: slot review PRs&quot; \

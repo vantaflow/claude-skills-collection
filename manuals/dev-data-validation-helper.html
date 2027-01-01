@@ -105,7 +105,7 @@ cp -r claude-skills-collection/skills/dev-data-validation-helper ~/.claude/skill
 </ul>
 <h3>2. Schema validation — fail fast</h3>
 <p><strong>JSON Schema (API REST) :</strong></p>
-<pre><code class="lang-python">from jsonschema import validate, ValidationError
+<pre><code class="lang-python">from jsonschema import FormatChecker, ValidationError, validate
 
 schema = {
     &quot;type&quot;: &quot;object&quot;,
@@ -118,7 +118,8 @@ schema = {
 }
 
 try:
-    validate(instance=payload, schema=schema)
+    # Sans format_checker, &quot;format&quot;: &quot;email&quot; n'est pas contrôlé
+    validate(instance=payload, schema=schema, format_checker=FormatChecker())
 except ValidationError as e:
     raise ValueError(f&quot;Payload invalide : {e.message}&quot;)</code></pre>
 <p><strong>Pydantic v2 (Python objects) :</strong></p>
@@ -137,7 +138,7 @@ class Transaction(BaseModel):
             raise ValueError(f&quot;Devise inconnue : {v}&quot;)
         return v</code></pre>
 <p><strong>Pandera (DataFrames) :</strong></p>
-<pre><code class="lang-python">import pandera as pa
+<pre><code class="lang-python">import pandera.pandas as pa
 
 schema = pa.DataFrameSchema({
     &quot;user_id&quot;: pa.Column(int,  nullable=False),
@@ -149,36 +150,40 @@ validated_df = schema.validate(df, lazy=True)  # lazy=True collecte toutes les e
 <h3>3. Dimensions de qualité à mesurer</h3>
 <table><thead><tr><th>Dimension</th><th>Métrique cible</th><th>Requête type</th></tr></thead><tbody><tr><td>Complétude</td><td>% non-null ≥ 99 %</td><td><code>COUNT(*) - COUNT(col) &gt; 0</code></td></tr><tr><td>Unicité</td><td>doublons = 0</td><td><code>COUNT(*) != COUNT(DISTINCT id)</code></td></tr><tr><td>Exactitude</td><td>valeurs dans plage</td><td><code>amount &lt; 0 OR amount &gt; 1e7</code></td></tr><tr><td>Fraîcheur</td><td>lag ≤ SLA</td><td><code>MAX(updated_at) &lt; NOW() - INTERVAL '2 hours'</code></td></tr><tr><td>Cohérence</td><td>FK valide</td><td><code>t.status = 'paid' AND t.paid_at IS NULL</code></td></tr></tbody></table>
 <h3>4. Framework — choix selon contexte</h3>
-<table><thead><tr><th>Contexte</th><th>Outil recommandé</th><th>Raison</th></tr></thead><tbody><tr><td>SQL/dbt</td><td><strong>dbt tests</strong></td><td>natif dans le DAG, zéro overhead</td></tr><tr><td>DataFrame Python</td><td><strong>pandera</strong></td><td>typage fort, intégration pytest</td></tr><tr><td>Pipeline de données riche</td><td><strong>Great Expectations</strong></td><td>data docs, checkpoints réutilisables</td></tr><tr><td>Déclaratif simple</td><td><strong>Soda Core</strong></td><td>SodaCL lisible par les non-développeurs</td></tr><tr><td>Kafka / Avro</td><td><strong>Confluent Schema Registry</strong></td><td>enforcement côté broker</td></tr></tbody></table>
+<table><thead><tr><th>Contexte</th><th>Outil recommandé</th><th>Raison</th></tr></thead><tbody><tr><td>SQL/dbt</td><td><strong>dbt tests</strong></td><td>natif dans le DAG, zéro overhead</td></tr><tr><td>DataFrame Python</td><td><strong>pandera</strong></td><td>typage fort, intégration pytest</td></tr><tr><td>Pipeline de données riche</td><td><strong>Great Expectations</strong></td><td>data docs, checkpoints réutilisables</td></tr><tr><td>Déclaratif simple</td><td><strong>Soda Core</strong></td><td>contrats YAML lisibles par les non-développeurs (v4 ; SodaCL = v3)</td></tr><tr><td>Kafka / Avro</td><td><strong>Confluent Schema Registry</strong></td><td>enforcement côté broker</td></tr></tbody></table>
 <p><strong>dbt schema.yml :</strong></p>
 <pre><code class="lang-yaml">models:
   - name: transactions
     columns:
       - name: id
-        tests: [not_null, unique]
+        data_tests: [not_null, unique]
       - name: status
-        tests:
+        data_tests:
           - accepted_values:
-              values: [&quot;pending&quot;, &quot;done&quot;, &quot;failed&quot;]
+              arguments:          # dbt 1.10.5+ ; avant, les paramètres se mettent directement sous le test
+                values: [&quot;pending&quot;, &quot;done&quot;, &quot;failed&quot;]
       - name: user_id
-        tests:
+        data_tests:
           - relationships:
-              to: ref('users')
-              field: id</code></pre>
-<p><strong>Great Expectations — checkpoint minimal :</strong></p>
+              arguments:
+                to: ref('users')
+                field: id</code></pre>
+<p><strong>Great Expectations (GX Core 1.x) — validation minimale :</strong></p>
 <pre><code class="lang-python">import great_expectations as gx
+import great_expectations.expectations as gxe
 
 context = gx.get_context()
-batch = context.sources.pandas_default.read_dataframe(df)
-suite  = context.add_expectation_suite(&quot;transactions_suite&quot;)
+batch = context.data_sources.pandas_default.read_dataframe(df)
 
-batch.expect_column_values_to_not_be_null(&quot;user_id&quot;)
-batch.expect_column_values_to_be_between(&quot;amount&quot;, min_value=0, max_value=1_000_000)
-batch.expect_column_values_to_be_in_set(&quot;status&quot;, [&quot;pending&quot;,&quot;done&quot;,&quot;failed&quot;])
+suite = gx.ExpectationSuite(name=&quot;transactions_suite&quot;, expectations=[
+    gxe.ExpectColumnValuesToNotBeNull(column=&quot;user_id&quot;),
+    gxe.ExpectColumnValuesToBeBetween(column=&quot;amount&quot;, min_value=0, max_value=1_000_000),
+    gxe.ExpectColumnValuesToBeInSet(column=&quot;status&quot;, value_set=[&quot;pending&quot;, &quot;done&quot;, &quot;failed&quot;]),
+])
 
-result = context.run_checkpoint(checkpoint_name=&quot;daily_check&quot;)
-if not result[&quot;success&quot;]:
-    raise RuntimeError(&quot;Checkpoint GE échoué — données en quarantaine.&quot;)</code></pre>
+result = batch.validate(suite)
+if not result.success:
+    raise RuntimeError(&quot;Validation GX échouée — données en quarantaine.&quot;)</code></pre>
 <h3>5. Tests statistiques et détection de dérive</h3>
 <pre><code class="lang-python">from scipy.stats import ks_2samp
 import numpy as np

@@ -168,8 +168,8 @@ def critical_path(G: nx.DiGraph) -&gt; list[str]:
   T1 --&gt; T3
   T2 --&gt; T3</code></pre>
 <h3>4. Estimer complexité et allouer les ressources</h3>
-<table><thead><tr><th>Complexité</th><th>Modèle recommandé</th><th>Tokens estimés</th><th>Timeout</th></tr></thead><tbody><tr><td><code>low</code></td><td>claude-haiku / gpt-4o-mini</td><td>~500</td><td>15 s</td></tr><tr><td><code>medium</code></td><td>claude-sonnet / gpt-4o</td><td>~2 000</td><td>60 s</td></tr><tr><td><code>high</code></td><td>claude-opus / o3</td><td>~8 000</td><td>180 s</td></tr></tbody></table>
-<p>Calculer le coût total estimé sur le chemin critique uniquement — les branches parallèles ne s'additionnent pas.</p>
+<table><thead><tr><th>Complexité</th><th>Modèle recommandé</th><th>Tokens estimés</th><th>Timeout</th></tr></thead><tbody><tr><td><code>low</code></td><td>claude-haiku-5-5 / gpt-6-luna</td><td>~500</td><td>15 s</td></tr><tr><td><code>medium</code></td><td>claude-sonnet-5-6 / gpt-6.1-terra</td><td>~2 000</td><td>60 s</td></tr><tr><td><code>high</code></td><td>claude-opus-5-6 / gpt-6.2-sol</td><td>~8 000</td><td>180 s</td></tr></tbody></table>
+<p><strong>Durée</strong> estimée = somme le long du chemin critique (les branches parallèles ne s'additionnent pas). <strong>Coût</strong> estimé = somme de <strong>toutes</strong> les sous-tâches, parallèles comprises : chaque branche est facturée. Ajouter une marge pour les retries.</p>
 <h3>5. Assigner aux sous-agents</h3>
 <p>Mapper <code>capability</code> → agent spécialisé. Load-balancing si plusieurs agents ont la même capacité :</p>
 <pre><code class="lang-python">def assign_tasks(subtasks: list[SubTask], agents: dict[str, list]) -&gt; dict[str, str]:
@@ -212,7 +212,8 @@ def critical_path(G: nx.DiGraph) -&gt; list[str]:
         return await retry_with_upgrade(task, results)
     # Tentative 2 : sous-décomposition
     finer = decompose_further(task)
-    return await execute_plan(build_and_validate_dag(finer), ...)</code></pre>
+    batches = execution_batches(build_and_validate_dag(finer))
+    return await execute_plan(batches, run_task, validate)</code></pre>
 <h2>Anti-patterns et garde-fous</h2>
 <table><thead><tr><th>Anti-pattern</th><th>Symptôme</th><th>Correction</th></tr></thead><tbody><tr><td><strong>Sous-tâches trop couplées</strong></td><td>État partagé mutable entre tâches</td><td>Chaque sous-tâche reçoit ses inputs en paramètre, retourne ses outputs sans side-effect</td></tr><tr><td><strong>Décomposition trop fine</strong></td><td>Dizaines de micro-tâches de &lt;2 s</td><td>Fusionner : granularité cible ≥ 10 s d'exécution par sous-tâche</td></tr><tr><td><strong>Dépendances ignorées</strong></td><td>Exécution &quot;tout parallèle&quot; qui produit des résultats incohérents</td><td>Toujours modéliser le DAG, même pour 3 tâches</td></tr><tr><td><strong>Plan rigide</strong></td><td>Échec total au premier imprévu</td><td>Prévoir retry + fallback sur chaque nœud du chemin critique</td></tr><tr><td><strong>Livrable non vérifiable</strong></td><td>Échec silencieux non détecté</td><td><code>expected_output</code> doit être testable (schéma JSON, assertion, checksum)</td></tr><tr><td><strong>Re-planning infini</strong></td><td>Boucle de sous-décompositions récursives</td><td>Limiter à 2 niveaux de re-planning ; au-delà, escalader à l'humain</td></tr></tbody></table>
 <h2>Bonnes pratiques 2026</h2>

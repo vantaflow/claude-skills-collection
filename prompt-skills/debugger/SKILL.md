@@ -12,8 +12,8 @@ Demander (ou inférer depuis la conversation) :
 1. **Prompt actuel** — coller le texte complet, pas un résumé.
 2. **Résultat obtenu** — extrait représentatif de la mauvaise sortie.
 3. **Résultat attendu** — description précise ou exemple concret.
-4. **Modèle ciblé** — GPT-4o, Claude Sonnet 5.6, Gemini 1.5 Pro… (certains bugs sont modèle-spécifiques).
-5. **Température / paramètres** — température > 0.8 → instabilité de format quasi-systématique.
+4. **Modèle ciblé** — GPT-6 Luna, Claude Sonnet 5.6, Gemini 3.8 Flash… (certains bugs sont modèle-spécifiques).
+5. **Température / paramètres** — température élevée → format instable. Modèles récents : regarder plutôt l'effort de raisonnement et la longueur maximale (réponse coupée).
 6. **Contexte d'appel** — API directe, playground, outil tiers, RAG, agent ?
 
 > Si l'utilisateur n'a que le symptôme, aller directement au tableau de diagnostic (Étape 2) et poser une question ciblée.
@@ -33,7 +33,7 @@ Demander (ou inférer depuis la conversation) :
 | **Résultat hors sujet** | Ambiguïté lexicale ; contrainte négative absente | Reformuler + `"Ne parle PAS de X."` ; décomposer en sous-tâches |
 | **Incohérences entre paragraphes** | Contradictions internes au prompt ; fenêtre context saturée | Supprimer les contradictions ; résumer le contexte avant de le passer |
 | **Refus non justifié** | Trigger de safety sur un terme ambigu | Reformuler le terme sensible ; ajouter un contexte professionnel |
-| **Résultat non-déterministe** | Température > 0.7 + formulation ouverte | Baisser `temperature` à 0–0.3 pour les tâches structurées |
+| **Résultat non-déterministe** | Température > 0.7 + formulation ouverte | Baisser `temperature` à 0–0.3 si le modèle l'accepte (refusée par les Claude actuels) ; sinon, sortie structurée et consigne plus précise. Une température de 0 ne garantit pas des réponses identiques |
 
 ---
 
@@ -104,13 +104,14 @@ Tu es [persona précis].
 | Répéter la même contrainte 3 fois | N'améliore pas l'obéissance, augmente la confusion | 1 fois, bien formulée, bien placée |
 | Prompt > 2 000 tokens sans structure | Dégradation de l'attention au milieu (lost-in-the-middle) | Diviser en appels chaînés |
 | Mélanger langue du prompt et langue attendue | Ambiguïté sur la langue de sortie | Déclarer la langue en ligne 1 |
-| Température haute + format strict (JSON) | Parsing failures fréquents | `temperature: 0` pour la génération structurée |
+| Format strict (JSON) demandé par le prompt seul | Parsing failures | Sortie structurée par l'API, avec un schéma JSON |
 | Négliger le system prompt | Instructions utilisateur plus faibles que system en poids | Mettre les règles invariantes dans le system prompt |
 
 ### ⚠️ Pièges spécifiques aux modèles (2026)
 
-- **Claude** : respecte mieux les instructions en system prompt qu'en human turn ; sensible aux XML tags (`<instructions>`, `<context>`).
-- **GPT-4o** : le format JSON est plus fiable via `response_format: { type: "json_object" }` qu'en prompt seul.
+- **Claude** : respecte mieux les instructions en system prompt qu'en human turn ; sensible aux XML tags (`<instructions>`, `<context>`). JSON garanti par `output_config.format` (schéma) plutôt que par le prompt.
+- **GPT** : le format JSON est plus fiable avec un schéma imposé par l'API (`json_schema`) qu'en prompt seul ; `json_object` garantit un JSON valide, pas les bons champs.
+- **Modèles à raisonnement intégré** : des consignes trop détaillées, étape par étape, dégradent souvent le résultat. Essayer d'abord d'en retirer.
 - **Gemini** : décrochage de format plus fréquent sur les longs contextes ; préférer des exemples courts et multiples (few-shot).
 - **Modèles fine-tunés** : les instructions contraires au fine-tuning sont souvent ignorées silencieusement.
 

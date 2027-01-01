@@ -177,12 +177,14 @@ async def is_duplicate(r: aioredis.Redis, message_id: str, ttl: int = 3600) -&gt
 <li><strong>Causal ordering</strong> : vector clocks (chaque agent maintient un vecteur logique). À réserver aux systèmes fortement distribués.</li>
 <li><strong>Timestamp-based</strong> : éviter en distribué (dérives d'horloge NTP).</li>
 </ul>
-<pre><code class="lang-python">import asyncio
+<pre><code class="lang-python">import asyncio, itertools
 
-# Priority queue : tuple (priorité, AgentMessage)
+# Priority queue : tuple (priorité, n° d'ordre, AgentMessage)
+# Sans le numéro d'ordre, deux messages de même priorité lèvent TypeError (AgentMessage n'est pas comparable)
+seq = itertools.count()
 pq: asyncio.PriorityQueue = asyncio.PriorityQueue()
-await pq.put((2, message_normal))
-await pq.put((0, message_urgent))  # traité en premier</code></pre>
+await pq.put((2, next(seq), message_normal))
+await pq.put((0, next(seq), message_urgent))  # traité en premier</code></pre>
 <h3>6. Sérialiser et versionner</h3>
 <table><thead><tr><th>Format</th><th>Avantage</th><th>Inconvénient</th></tr></thead><tbody><tr><td><strong>JSON</strong></td><td>Lisible, debug facile</td><td>Verbeux</td></tr><tr><td><strong>MessagePack</strong></td><td>~2× plus compact que JSON</td><td>Moins lisible</td></tr><tr><td><strong>Protobuf</strong></td><td>Contrat strict, multi-langues</td><td>Tooling plus lourd</td></tr></tbody></table>
 <p>Règles de compatibilité :</p>
@@ -208,9 +210,8 @@ class AckTracker:
         self._timeout = timeout
 
     def expect(self, correlation_id: str) -&gt; asyncio.Future:
-        fut = asyncio.get_event_loop().create_future()
-        self._pending[correlation_id] = fut
-        return fut
+        # À appeler AVANT l'envoi : sinon une réponse rapide arrive sans personne pour l'attendre
+        return self._pending.setdefault(correlation_id, asyncio.get_running_loop().create_future())
 
     def acknowledge(self, correlation_id: str, result: dict):
         fut = self._pending.pop(correlation_id, None)
@@ -228,8 +229,12 @@ class AckTracker:
 <h3>8. Choisir le middleware</h3>
 <table><thead><tr><th>Contexte</th><th>Solution recommandée</th><th>Snippet clé</th></tr></thead><tbody><tr><td>In-process, async</td><td><code>asyncio.Queue</code></td><td><code>queue = asyncio.Queue(maxsize=1000)</code></td></tr><tr><td>Multi-process local</td><td>Redis Streams</td><td><code>XADD</code> / <code>XREADGROUP</code></td></tr><tr><td>Distribué modéré</td><td>RabbitMQ (topics + DLQ)</td><td>Exchange type <code>topic</code></td></tr><tr><td>Volume élevé</td><td>Kafka / Redpanda</td><td>Consumer groups, partitions</td></tr></tbody></table>
 <pre><code class="lang-python"># Redis Streams — publish / consume
+import json
+from dataclasses import asdict
+
 async def publish(r: aioredis.Redis, stream: str, msg: AgentMessage):
-    await r.xadd(stream, {&quot;data&quot;: msg.model_dump_json()}, maxlen=10_000)
+    # AgentMessage est une dataclass : asdict + json (model_dump_json n'existe que sur un modèle Pydantic)
+    await r.xadd(stream, {&quot;data&quot;: json.dumps(asdict(msg))}, maxlen=10_000)
 
 async def consume(r: aioredis.Redis, stream: str, group: str, consumer: str):
     try:
@@ -241,7 +246,9 @@ async def consume(r: aioredis.Redis, stream: str, group: str, consumer: str):
         for _, messages in results:
             for msg_id, fields in messages:
                 yield msg_id, AgentMessage(**json.loads(fields[b&quot;data&quot;]))
+                # Atteint seulement quand l'appelant demande le message suivant, donc après son traitement
                 await r.xack(stream, group, msg_id)</code></pre>
+<p>Un consommateur qui s'arrête laisse ses messages « en attente » : les reprendre avec <code>XAUTOCLAIM</code>.</p>
 <p><strong>Dead-Letter Queue (DLQ)</strong> : tout message non traité après N retries (max 3) doit atterrir dans une DLQ séparée pour analyse post-mortem.</p>
 <pre><code class="lang-python">MAX_RETRIES = 3
 DLQ_STREAM = &quot;agents:dlq&quot;
@@ -298,7 +305,7 @@ messages_processed.labels(type=message.type, status=&quot;success&quot;).inc()</
 <ul>
 <li><strong>LangGraph</strong> → <code>Command</code> objects + state graph nativement.</li>
 <li><strong>CrewAI</strong> → retours de <code>tool</code> comme messages structurés.</li>
-<li><strong>AutoGen</strong> → <code>GroupChat</code> + <code>ConversableAgent</code> avec <code>reply_func</code> personnalisés.</li>
+<li><strong>Microsoft Agent Framework</strong> (successeur d'AutoGen, archivé par Microsoft) → workflows et orchestrations (<code>GroupChatBuilder</code>, <code>HandoffBuilder</code>).</li>
 <li><strong>Custom</strong> → <code>MessageBus</code> + <code>asyncio.Queue</code> + dispatcher centralisé.</li>
 </ul>
 </ul>

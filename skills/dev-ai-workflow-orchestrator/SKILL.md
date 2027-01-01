@@ -13,7 +13,7 @@ description: Orchestration de workflows IA complexes avec chaînes et pipelines.
 | Fan-out / fan-in sans état | Parallèle sans mémoire | LCEL `RunnableParallel` |
 | Boucles, conditions, état persistant | Agent / cycle | **LangGraph** |
 | RAG + retrieval hybride | Search pipeline | Haystack |
-| Stack Azure / .NET | Intégration Microsoft | Semantic Kernel |
+| Stack Azure / .NET | Intégration Microsoft | Microsoft Agent Framework (successeur de Semantic Kernel) |
 | Contrôle total, zéro dépendance | Custom | Script async pur |
 
 > Règle d'or : n'ajouter un framework que quand la complexité le justifie. 50 lignes de Python natif > architecture LangGraph mal comprise.
@@ -44,7 +44,7 @@ Questions à poser : quelles étapes sont **indépendantes** (candidats au paral
 from langchain_core.runnables import RunnableLambda
 from langchain_openai import ChatOpenAI
 
-llm = ChatOpenAI(model="gpt-4o-mini")
+llm = ChatOpenAI(model="gpt-6-luna")  # gpt-4o et gpt-4o-mini s'arrêtent le 14/01/2027
 pipeline = extract_prompt | llm | parse_output | report_prompt | llm
 result = pipeline.invoke({"document": text})
 ```
@@ -122,13 +122,13 @@ from tenacity import retry, stop_after_attempt, wait_exponential
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=10))
 def call_llm_with_retry(prompt: str) -> str:
-    return llm.invoke(prompt)
+    return llm.invoke(prompt).content
 ```
 
 **Fallback chain (modèle de secours)**
 ```python
-primary   = ChatOpenAI(model="gpt-4o")
-fallback  = ChatOpenAI(model="gpt-4o-mini")
+primary   = ChatOpenAI(model="gpt-6.2-sol")
+fallback  = ChatOpenAI(model="gpt-6-luna")
 safe_llm  = primary.with_fallbacks([fallback])
 ```
 
@@ -136,16 +136,15 @@ safe_llm  = primary.with_fallbacks([fallback])
 ```python
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-checkpointer = SqliteSaver.from_conn_string("checkpoints.db")
-app = graph.compile(
-    checkpointer=checkpointer,
-    interrupt_before=["send_email"],   # pause avant action irréversible
-)
-
 config = {"configurable": {"thread_id": "run-001"}}
-app.invoke(initial_state, config)     # déclenche, s'arrête avant send_email
-# ... approbation humaine ...
-app.invoke(None, config)              # reprend depuis le checkpoint
+with SqliteSaver.from_conn_string("checkpoints.db") as checkpointer:  # gestionnaire de contexte
+    app = graph.compile(
+        checkpointer=checkpointer,
+        interrupt_before=["send_email"],   # pause avant action irréversible
+    )
+    app.invoke(initial_state, config)     # déclenche, s'arrête avant send_email
+    # ... approbation humaine ...
+    app.invoke(None, config)              # reprend depuis le checkpoint
 ```
 
 ---
@@ -154,9 +153,9 @@ app.invoke(None, config)              # reprend depuis le checkpoint
 
 **LangSmith (natif, 0 code supplémentaire)**
 ```bash
-export LANGCHAIN_TRACING_V2=true
-export LANGCHAIN_API_KEY="ls_..."
-export LANGCHAIN_PROJECT="my-workflow"
+export LANGSMITH_TRACING=true
+export LANGSMITH_API_KEY="lsv2_..."
+export LANGSMITH_PROJECT="my-workflow"
 # Toutes les exécutions sont automatiquement tracées
 ```
 
@@ -239,7 +238,7 @@ async def status(run_id: str):
     return await get_run_status(run_id)
 ```
 
-Pour la scalabilité : Celery + Redis pour les workloads batch, Docker + Kubernetes pour le déploiement, LangGraph Platform pour un déploiement managé avec UI.
+Pour la scalabilité : Celery + Redis pour les workloads batch, Docker + Kubernetes pour le déploiement, LangSmith Agent Server (ex-LangGraph Platform) pour un déploiement managé avec UI.
 
 ---
 

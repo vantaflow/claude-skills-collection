@@ -97,10 +97,10 @@ cp -r claude-skills-collection/skills/dev-laravel-guide ~/.claude/skills/</div><
 <h1 style="margin-top:2.5rem">📖 Manuel</h1>
 <h1>Guide Laravel</h1>
 <h2>1. Choisir l'architecture cible</h2>
-<table><thead><tr><th>Besoin</th><th>Architecture recommandée</th></tr></thead><tbody><tr><td>API REST mobile/SPA</td><td>Laravel + Sanctum, <code>routes/api.php</code>, resources JSON</td></tr><tr><td>Full-stack SSR</td><td>MVC classique + Blade + Livewire</td></tr><tr><td>Back-office réactif</td><td>Inertia.js + Vue/React via Breeze/Jetstream</td></tr><tr><td>Monolithe modulaire</td><td>DDD : <code>app/Modules/{Domain}/</code> avec Services + Repositories</td></tr></tbody></table>
+<table><thead><tr><th>Besoin</th><th>Architecture recommandée</th></tr></thead><tbody><tr><td>API REST mobile/SPA</td><td>Laravel + Sanctum, <code>routes/api.php</code>, resources JSON</td></tr><tr><td>Full-stack SSR</td><td>MVC classique + Blade + Livewire</td></tr><tr><td>Back-office réactif</td><td>Inertia.js + Vue/React via les starter kits officiels</td></tr><tr><td>Monolithe modulaire</td><td>DDD : <code>app/Modules/{Domain}/</code> avec Services + Repositories</td></tr></tbody></table>
 <p>Commande de départ selon le preset :</p>
 <pre><code class="lang-bash">composer create-project laravel/laravel mon-app   # blank
-composer create-project laravel/breeze            # auth + Blade/Inertia
+laravel new mon-app                               # (composer global require laravel/installer) propose un starter kit : React, Vue, Livewire… (Laravel 12+, remplace Breeze/Jetstream)
 php artisan install:api                           # ajoute routes/api.php + Sanctum (Laravel 11+)</code></pre>
 <h2>2. Structure du projet</h2>
 <pre><code>app/
@@ -161,7 +161,7 @@ Route::middleware('auth:sanctum')-&gt;group(function () {
 });
 
 // Controller thin
-public function store(StoreProductRequest $request): JsonResponse
+public function store(StoreProductRequest $request): ProductResource   // 201 automatique après une création
 {
     $product = $this-&gt;productService-&gt;create($request-&gt;validated());
     return new ProductResource($product);
@@ -198,14 +198,14 @@ Schema::create('products', function (Blueprint $table) {
 });
 
 // Commandes courantes
-php artisan migrate:fresh --seed     # reset dev
-php artisan migrate --step           # une migration à la fois
+php artisan migrate:fresh --seed     # DEV SEULEMENT : supprime toutes les tables
+php artisan migrate --step           # un lot par migration, pour pouvoir les annuler une à une
 php artisan migrate:rollback --step=2</code></pre>
 <h2>7. Authentification et autorisation</h2>
 <pre><code class="lang-bash"># Sanctum (API tokens + SPA)
 php artisan install:api
 # Passport (OAuth2 complet)
-php artisan passport:install</code></pre>
+php artisan install:api --passport</code></pre>
 <pre><code class="lang-php">// Policy
 php artisan make:policy ProductPolicy --model=Product
 
@@ -214,8 +214,8 @@ public function update(User $user, Product $product): bool
     return $user-&gt;id === $product-&gt;user_id || $user-&gt;hasRole('admin');
 }
 
-// Dans le controller
-$this-&gt;authorize('update', $product);</code></pre>
+// Dans le controller (Laravel 11+ : $this-&gt;authorize() n'est plus disponible par défaut)
+Gate::authorize('update', $product);</code></pre>
 <p>Gates pour les actions non liées à un model :</p>
 <pre><code class="lang-php">Gate::define('access-dashboard', fn (User $u) =&gt; $u-&gt;is_admin);</code></pre>
 <h2>8. Queues et Jobs</h2>
@@ -239,8 +239,9 @@ php artisan test --filter ProductTest --parallel</code></pre>
 public function test_user_can_create_product(): void
 {
     $user = User::factory()-&gt;create();
+    $category = Category::factory()-&gt;create();
     $response = $this-&gt;actingAs($user, 'sanctum')
-        -&gt;postJson('/api/products', ['name' =&gt; 'Widget', 'price' =&gt; 9.99]);
+        -&gt;postJson('/api/products', ['name' =&gt; 'Widget', 'price' =&gt; 9.99, 'category' =&gt; $category-&gt;slug]);
 
     $response-&gt;assertCreated()-&gt;assertJsonPath('data.name', 'Widget');
     $this-&gt;assertDatabaseHas('products', ['name' =&gt; 'Widget', 'user_id' =&gt; $user-&gt;id]);
@@ -252,11 +253,10 @@ $this-&gt;mock(PaymentGateway::class, fn ($mock) =&gt;
 );</code></pre>
 <h2>10. Optimisation et déploiement</h2>
 <pre><code class="lang-bash"># Cache tout pour la prod
-php artisan optimize        # config + routes + views
+php artisan optimize        # config + événements + routes + vues
 php artisan icons:cache     # si Blade Icons
-php artisan event:cache
 
-# Rollback rapide
+# Vider ces caches (et le cache applicatif par défaut) — ce n'est pas un rollback du code
 php artisan optimize:clear
 
 # Horizon (Redis queues dashboard)
@@ -264,7 +264,7 @@ composer require laravel/horizon &amp;&amp; php artisan horizon:install</code></
 <p>Variables <code>.env</code> critiques en prod :</p>
 <pre><code>APP_ENV=production
 APP_DEBUG=false
-CACHE_DRIVER=redis
+CACHE_STORE=redis
 QUEUE_CONNECTION=redis
 SESSION_DRIVER=redis
 LOG_CHANNEL=stack</code></pre>

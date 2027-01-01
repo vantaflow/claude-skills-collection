@@ -51,7 +51,7 @@ Générer **un bloc délimité par plateforme**. Chaque bloc est autonome (lisib
 [3–5 hashtags de niche, pas génériques]
 ```
 
-Limites : 1 300 caractères (post) / 3 000 (article). Éviter les émojis excessifs en B2B.
+Limites : 3 000 caractères pour un post (viser 800–1 300) ; au-delà, publier un article. Éviter les émojis excessifs en B2B.
 
 #### Twitter/X — template thread
 
@@ -103,7 +103,7 @@ Bonjour [prénom],
 .
 .
 [CTA : "Sauvegarde ce post" / "Tague un ami qui…"]
-[20–30 hashtags en commentaire, pas dans la caption]
+[3–5 hashtags précis : Instagram en limite le nombre à 5 par publication depuis fin 2025]
 ```
 
 #### Script TikTok/Reels

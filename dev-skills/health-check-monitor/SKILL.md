@@ -34,13 +34,19 @@ dotnet add package AspNetCore.HealthChecks.UI.Client    # UI dashboard optionnel
 ### Program.cs — setup complet
 
 ```csharp
+// RabbitMQ (paquet 9.x) : le check réutilise la connexion enregistrée, il n'accepte plus d'URI
+builder.Services.AddSingleton<IConnection>(_ => new ConnectionFactory
+{
+    Uri = new Uri(builder.Configuration["RabbitMQ:Uri"]!)
+}.CreateConnectionAsync().GetAwaiter().GetResult());
+
 builder.Services.AddHealthChecks()
     // SQL Server — tag "ready" = inclus dans readiness probe
     .AddSqlServer(
         builder.Configuration.GetConnectionString("Default")!,
         name: "sqlserver",
         tags: ["db", "ready"],
-        timeout: TimeSpan.FromSeconds(5))
+        timeout: TimeSpan.FromSeconds(3))
 
     // Redis
     .AddRedis(
@@ -51,10 +57,9 @@ builder.Services.AddHealthChecks()
 
     // RabbitMQ
     .AddRabbitMQ(
-        builder.Configuration["RabbitMQ:Uri"]!,
         name: "rabbitmq",
         tags: ["messaging", "ready"],
-        timeout: TimeSpan.FromSeconds(5))
+        timeout: TimeSpan.FromSeconds(3))
 
     // URL externe — NON incluse dans liveness ni readiness
     .AddUrlGroup(
@@ -78,10 +83,11 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions
 });
 
 // Readiness : seules les dépendances critiques (tag "ready")
+// Réponse minimale : cet endpoint est sans authentification, le détail (messages d'erreur) reste dans /health/full
 app.MapHealthChecks("/health/ready", new HealthCheckOptions
 {
     Predicate = hc => hc.Tags.Contains("ready"),
-    ResponseWriter = WriteDetailedResponse
+    ResponseWriter = WriteMinimalResponse
 });
 
 // Full : tous les checks, endpoint protégé
@@ -215,20 +221,19 @@ spec:
 ## Monitoring Prometheus + Grafana
 
 ```csharp
-// Exposer les métriques health check pour Prometheus
+// Paquets prometheus-net.AspNetCore + prometheus-net.AspNetCore.HealthChecks
 builder.Services.AddHealthChecks()
     // ... checks ...
     .ForwardToPrometheus();
 
-app.UseHealthChecksPrometheusExporter("/metrics/health",
-    options => options.ResultStatusCodes[HealthStatus.Unhealthy] = 503);
+app.MapMetrics();   // expose /metrics (à garder sur le réseau interne)
 ```
 
 Alerte Grafana alerting rule :
 
 ```promql
-# Alerte si un check est Unhealthy depuis > 1 min
-health_check_status{status="Unhealthy"} == 1
+# Alerte si un check est Unhealthy (0 = Unhealthy, 0.5 = Degraded, 1 = Healthy) ; régler « for: 1m » dans la règle
+aspnetcore_healthcheck_status{name=~"sqlserver|redis|rabbitmq"} == 0
 ```
 
 ---
@@ -248,7 +253,7 @@ health_check_status{status="Unhealthy"} == 1
 ## Bonnes pratiques 2026
 
 - Utiliser les **primary constructors** C# 12 dans `IHealthCheck` (voir exemple DiskSpace).
-- Ajouter `HealthCheckPublisherHostedService` pour publier les résultats en push vers un système de monitoring externe.
+- Implémenter `IHealthCheckPublisher` (appelé toutes les 30 s par défaut) pour pousser les résultats vers un système de monitoring externe.
 - Tester les health checks en intégration avec `WebApplicationFactory` : forcer `Unhealthy` via stub et vérifier le HTTP 503.
 - Nommer les checks de façon **consistante avec les tags** pour faciliter le filtrage en dashboard.
 - En microservices, centraliser les checks dans un **aggregator** plutôt que de surveiller chaque pod individuellement.

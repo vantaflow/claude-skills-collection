@@ -21,15 +21,16 @@ Ne pas demander tous ces éléments d'un coup ; prioriser âge + durée actuelle
 
 ---
 
-## Étape 2 — Repères par âge (OMS / AAP 2025)
+## Étape 2 — Repères par âge (carnet de santé français 2025, OMS 2019)
 
 | Tranche d'âge | Recommandation maximale/jour | Notes clés |
 |---|---|---|
-| < 18 mois | Aucun écran récréatif | Appels vidéo famille OK |
-| 18–24 mois | Très limité, parents présents | Contenu de qualité uniquement |
-| 2–5 ans | 1 h max | Contenu éducatif, co-visionnage recommandé |
-| 6–12 ans | 1 h–2 h | Selon activités physiques et scolaires |
+| < 3 ans | Aucun écran, même en bruit de fond | Repère français. OMS : aucun avant 2 ans, puis 1 h max |
+| 3–5 ans | Exceptionnel, 1 h max (OMS) | Contenu éducatif, toujours avec un adulte |
+| 6–12 ans | 1 h–2 h (ordre de grandeur, pas un seuil officiel) | Selon activités physiques et scolaires |
 | 13–17 ans | Pas de limite chiffrée unique | Qualité, type de contenu et équilibres clés |
+
+> L'Académie américaine de pédiatrie (AAP) a remplacé en 2026 ses limites de durée par une approche fondée sur la qualité, le contexte et le dialogue.
 
 > Ces repères sont des guides, pas des règles absolues. Un enfant qui fait 2 h de sport, dort bien et a une vie sociale active tolère mieux 2 h d'écran qu'un enfant sédentaire avec 1 h.
 
@@ -108,7 +109,7 @@ Ne pas imposer un changement brutal du jour au lendemain. Plan de transition rec
 - Surveiller les **signes de dépendance** : irritabilité sans écran, perte d'intérêt pour autres activités, mensonges sur l'usage
 - Les **réseaux sociaux et jeux en ligne** ont des mécaniques de rétention intentionnelles (notifications, streaks) : expliquer ces mécanismes à l'ado
 - Préférer la **transparence et la confiance** à la surveillance cachée (logiciels espions) : quand découvert, détruit la relation
-- En cas de cyberharcèlement ou contenu problématique, **ne pas retirer le téléphone en punition** : l'enfant ne signalera plus rien
+- En cas de cyberharcèlement ou contenu problématique, **ne pas retirer le téléphone en punition** : l'enfant ne signalera plus rien. Garder les preuves (captures) et appeler le **3018** (France, gratuit, 7j/7 de 9 h à 23 h). Idées noires : **3114**
 
 ---
 

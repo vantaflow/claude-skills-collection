@@ -12,16 +12,20 @@ description: Vérification de la qualité des données — complétude, cohéren
 Avant tout check, explorer la structure et la distribution réelle.
 
 ```sql
--- Profil rapide d'une table (PostgreSQL / SQL Server compatible)
-SELECT
-    column_name,
-    data_type,
-    COUNT(*)                                                        AS total_rows,
-    SUM(CASE WHEN column_name IS NULL THEN 1 ELSE 0 END)           AS null_count,
-    COUNT(DISTINCT column_name)                                     AS distinct_count
+-- 1. Lister les colonnes et leurs types (PostgreSQL / SQL Server compatible)
+SELECT column_name, data_type, is_nullable
 FROM information_schema.columns
-WHERE table_name = 'orders'
-GROUP BY column_name, data_type;
+WHERE table_name = 'orders';
+
+-- 2. Profiler les données elles-mêmes : une paire de lignes par colonne à contrôler
+SELECT
+    COUNT(*)                         AS total_rows,
+    COUNT(*) - COUNT(customer_id)    AS customer_id_nulls,
+    COUNT(DISTINCT customer_id)      AS customer_id_distinct,
+    COUNT(*) - COUNT(amount)         AS amount_nulls,
+    MIN(amount)                      AS amount_min,
+    MAX(amount)                      AS amount_max
+FROM orders;
 ```
 
 ```python
@@ -133,21 +137,20 @@ ORDER BY day DESC;
 
 #### Great Expectations (Python)
 ```bash
-pip install great_expectations
-great_expectations init
+pip install great_expectations   # 1.x : plus de commande `great_expectations init`, tout passe par Python
 ```
 
 ```python
 import great_expectations as gx
 
 context = gx.get_context()
-ds = context.sources.add_pandas("orders_ds")
+ds = context.data_sources.add_pandas("orders_ds")
 da = ds.add_dataframe_asset("orders")
 batch = da.add_batch_definition_whole_dataframe("batch").get_batch(
     batch_parameters={"dataframe": df}
 )
 
-suite = context.add_expectation_suite("orders_suite")
+suite = context.suites.add(gx.ExpectationSuite(name="orders_suite"))
 suite.add_expectation(gx.expectations.ExpectColumnValuesToNotBeNull(column="customer_id"))
 suite.add_expectation(gx.expectations.ExpectColumnValuesToBeUnique(column="order_id"))
 suite.add_expectation(gx.expectations.ExpectColumnValuesToBeBetween(
@@ -163,27 +166,30 @@ print(results.success)  # False = au moins une règle KO
 
 #### dbt tests (si stack dbt)
 ```yaml
-# models/schema.yml
+# models/schema.yml — syntaxe dbt 1.10.5+ (avant : `tests:` et paramètres sans `arguments:`)
 models:
   - name: orders
     columns:
       - name: order_id
-        tests: [unique, not_null]
+        data_tests: [unique, not_null]
       - name: amount
-        tests:
+        data_tests:
           - not_null
           - dbt_utils.accepted_range:
-              min_value: 0.01
-              max_value: 999999
+              arguments:
+                min_value: 0.01
+                max_value: 999999
       - name: status
-        tests:
+        data_tests:
           - accepted_values:
-              values: ['pending','processing','completed','cancelled']
+              arguments:
+                values: ['pending','processing','completed','cancelled']
       - name: customer_id
-        tests:
+        data_tests:
           - relationships:
-              to: ref('customers')
-              field: id
+              arguments:
+                to: ref('customers')
+                field: id
 ```
 
 ```bash
@@ -200,7 +206,7 @@ dbt test --select orders --store-failures  # stocker les lignes KO dans la BDD
 ```sql
 -- Table de suivi recommandée
 CREATE TABLE dq_metrics (
-    run_at         TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    run_at         TIMESTAMP DEFAULT CURRENT_TIMESTAMP,   -- SQL Server : DATETIME2 (TIMESTAMP y est un rowversion)
     table_name     VARCHAR(100),
     dimension      VARCHAR(50),   -- completeness / uniqueness / validity / ...
     metric_name    VARCHAR(100),
@@ -221,7 +227,7 @@ CREATE TABLE dq_metrics (
 | Ignorer les valeurs vides `""` vs NULL | Traiter les deux : `IS NULL OR TRIM(col) = ''` |
 | Checks ponctuels sans historique | Stocker les métriques pour détecter les **dérives graduelles** |
 | Valider uniquement le schéma | Valider aussi les **distributions** (z-score, percentiles) |
-| Checks trop lents sur grande table | Utiliser le **sampling** sur > 100 M lignes (`TABLESAMPLE 1 PERCENT`) |
+| Checks trop lents sur grande table | Utiliser le **sampling** sur > 100 M lignes (SQL Server : `TABLESAMPLE (1 PERCENT)` ; PostgreSQL : `TABLESAMPLE SYSTEM (1)`) |
 
 ## Critères de choix d'outil
 
@@ -232,7 +238,7 @@ CREATE TABLE dq_metrics (
 | SQL pur, sans dépendance | Requêtes custom + table `dq_metrics` |
 | Scala/Spark | Deequ (AWS) ou spark-dq |
 | Cloud AWS | AWS Glue Data Quality |
-| Cloud Azure | Azure Purview / DQ rules |
+| Cloud Azure | Microsoft Purview Data Quality |
 
 
 ## Communication Rules — MANDATORY

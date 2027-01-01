@@ -46,6 +46,7 @@ spec:
       labels:
         app: my-app
     spec:
+      serviceAccountName: my-app-sa   # à créer (kubectl create serviceaccount), voir section 6
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -89,6 +90,7 @@ apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
   name: my-app-hpa
+  namespace: my-ns
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
@@ -111,6 +113,7 @@ apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   name: my-app-pdb
+  namespace: my-ns
 spec:
   minAvailable: 1
   selector:
@@ -124,18 +127,38 @@ spec:
 |--------|-------------|
 | Interne cluster | ClusterIP |
 | Debug local | NodePort (temp) |
-| Exposition externe | LoadBalancer ou Ingress |
+| Exposition externe | LoadBalancer, Gateway API ou Ingress |
 
-**Ingress NGINX minimal**
+**Ne plus installer `ingress-nginx`** (`kubernetes/ingress-nginx`) : projet arrêté en mars 2026, dépôt archivé, **aucun correctif de sécurité** depuis. Un cluster qui l'utilise encore doit migrer : `kubectl get pods -A --selector app.kubernetes.io/name=ingress-nginx` pour le repérer. Pour un nouveau projet, préférer la **Gateway API** avec un contrôleur maintenu (Envoy Gateway, Cilium, Istio, Traefik, NGINX Gateway Fabric, ou celui du cloud) :
+
+```yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: my-app-route
+  namespace: my-ns
+spec:
+  parentRefs:
+    - name: my-gateway          # Gateway qui porte le certificat TLS
+      namespace: infra
+  hostnames: ["app.example.com"]
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: / }
+      backendRefs:
+        - name: my-app
+          port: 80
+```
+
+**Ingress minimal** (l'API Ingress reste prise en charge ; remplacer la classe par celle de votre contrôleur)
 ```yaml
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: my-app-ingress
-  annotations:
-    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  namespace: my-ns
 spec:
-  ingressClassName: nginx
+  ingressClassName: traefik
   rules:
     - host: app.example.com
       http:
@@ -219,7 +242,7 @@ helm upgrade --install my-app ./my-app \
   --set image.tag=1.2.3
 
 # Diff avant apply (plugin helm-diff)
-helm diff upgrade my-app ./my-app -f values-prod.yaml
+helm diff upgrade my-app ./my-app -n my-ns -f values-prod.yaml --set image.tag=1.2.3
 ```
 
 ---
@@ -240,8 +263,8 @@ helm diff upgrade my-app ./my-app -f values-prod.yaml
 ## Bonnes pratiques 2026
 
 - **Kustomize** pour la gestion multi-environnements (overlays dev/staging/prod), intégré nativement à kubectl
-- **Server-Side Apply** (`kubectl apply --server-side`) pour éviter les conflits de field managers
-- **OPA Gatekeeper / Kyverno** pour les politiques d'admission (remplace PodSecurityPolicy déprécié)
+- **Server-Side Apply** (`kubectl apply --server-side`) pour détecter les conflits entre outils qui modifient le même champ
+- **OPA Gatekeeper / Kyverno** pour les politiques d'admission, en complément de Pod Security Admission, intégré à Kubernetes (PodSecurityPolicy a été supprimé en 1.25)
 - **KEDA** pour le scaling event-driven (files de messages, métriques custom) en complément de HPA
 - **Cilium** comme CNI pour des NetworkPolicies L7 et l'eBPF observability sans sidecar
 - **Cosign + policy-controller** pour la vérification des signatures d'images en cluster

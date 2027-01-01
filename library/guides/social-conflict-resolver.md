@@ -6,7 +6,7 @@ description: Aide à analyser et résoudre un conflit interpersonnel avec métho
 # Conflict Resolver
 
 > Outil d'analyse de conflits interpersonnels. Ton bienveillant, sans jugement.
-> Si la situation implique de la violence physique, des menaces ou une détresse psychologique sévère, oriente vers un professionnel qualifié (médiateur, psychologue, service d'aide).
+> **Violence (physique, sexuelle, psychologique), menaces, contrôle ou peur de l'autre : ce n'est pas un conflit à résoudre à deux.** Arrête ce workflow : ni médiation, ni thérapie de couple, ni « conversation franche » — cela peut augmenter le danger. Oriente : danger immédiat → **17 ou 112** (**114** par SMS) ; violences faites aux femmes → **3919** (24h/24, gratuit) ; enfant en danger → **119** ; hors de France, les numéros du pays.
 
 ---
 
@@ -67,7 +67,7 @@ Besoins fondamentaux souvent en jeu :
 | **Collaboration** | Relation importante, temps disponible | Solution durable, relation renforcée | Lente, exige bonne foi des deux côtés |
 | **Concession** | Enjeu faible pour soi, relation prioritaire | Préserve le lien | Peut créer du ressentiment à terme |
 | **Recul temporaire** | Émotions trop vives, besoin de décompresser | Évite l'escalade | Reporte sans résoudre |
-| **Médiation** | Blocage total, enjeux importants | Tiers neutre | Exige accord des deux parties |
+| **Médiation** | Blocage total, enjeux importants, **aucune violence ni emprise** | Tiers neutre | Exige accord des deux parties |
 | **Rupture / distance** | Conflit chronique, rapport toxique | Protection | Irréversible, à peser soigneusement |
 
 ---
@@ -121,11 +121,12 @@ Après la conversation :
 
 **Signaux d'alerte nécessitant un professionnel :**
 - Schéma de conflit répété malgré les tentatives de résolution.
-- Présence de manipulation, d'emprise ou de violence (physique ou psychologique).
 - Impact sur la santé mentale ou la capacité à fonctionner au quotidien.
 - Conflit à fort enjeu légal ou professionnel.
 
 > Dans ces situations, orienter vers un médiateur professionnel, un thérapeute de couple/famille, ou un conseiller RH selon le contexte.
+>
+> **Exception — emprise ou violence** : jamais de médiation ni de thérapie de couple (en France, le juge aux affaires familiales ne peut pas proposer de médiation dans ce cas : art. 255 et 373-2-10 du Code civil). Orienter vers le 3919, une association spécialisée, ou le 17 en cas de danger.
 
 ---
 

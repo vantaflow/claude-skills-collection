@@ -28,12 +28,12 @@ Lancer l'outil adapté au langage :
 
 | Langage | Outil principal | Fallback |
 |---|---|---|
-| Python | `ruff check --output-format json` | `flake8 --format json` |
+| Python | `ruff check --output-format json` | `flake8` (texte ; JSON avec le plugin `flake8-json`) |
 | JS/TS | `eslint --format json` | - |
-| Java | `checkstyle -f json` | `pmd -f json` |
+| Java | `checkstyle -c google_checks.xml -f sarif` (pas de sortie `json`) | `pmd check -f json` |
 | Go | `staticcheck -f json` | `go vet` |
 | Rust | `cargo clippy --message-format json` | - |
-| C# | `dotnet-format --report json` | Roslyn analyzers |
+| C# | `dotnet format --verify-no-changes --report <dossier>` (rapport JSON) | Roslyn analyzers |
 
 Seuil de complexité cyclomatique : > 10 → finding `medium` ; > 20 → finding `high`.
 
@@ -174,7 +174,7 @@ Format JSON pour l'agent parent :
       "code_fix": "cursor.execute('SELECT … WHERE id = ?', (user_id,))"
     }
   ],
-  "score": 67,
+  "score": 13,
   "summary": "3 findings critiques (injections SQL). Refactoring urgent avant merge.",
   "stats": {"total": 8, "critical": 3, "high": 2, "medium": 2, "low": 1, "info": 0},
   "execution_time_s": 4.2

@@ -99,7 +99,7 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ```bash
 # Ouvrir le fichier existant et insérer la nouvelle section sous ## [Unreleased]
-# ou transformer [Unreleased] en [X.Y.Z] - YYYY-MM-DD lors du release
+# ou transformer [Unreleased] en [X.Y.Z] - YYYY-MM-DD lors du release (syntaxe GNU ; sur macOS : gsed)
 sed -i 's/## \[Unreleased\]/## [Unreleased]\n\n## [2.4.0] - '"$(date +%Y-%m-%d)"'/' CHANGELOG.md
 ```
 
@@ -111,7 +111,7 @@ sed -i 's/## \[Unreleased\]/## [Unreleased]\n\n## [2.4.0] - '"$(date +%Y-%m-%d)"
 | API interne / microservice | Keep a Changelog allégé, accent sur breaking changes |
 | Release notes produit (end-users) | Langage non-technique, regrouper par fonctionnalité |
 | Monorepo multi-packages | Un CHANGELOG par package + CHANGELOG racine pour les releases globales |
-| JIRA / Azure DevOps | Inclure les IDs de tickets (`(WFC-4512)`) dans chaque entrée |
+| JIRA / Azure DevOps | Inclure les IDs de tickets (`(PROJ-4512)`) dans chaque entrée |
 
 ## Génération semi-automatique avec git-cliff (2026)
 
@@ -120,11 +120,14 @@ sed -i 's/## \[Unreleased\]/## [Unreleased]\n\n## [2.4.0] - '"$(date +%Y-%m-%d)"
 cargo install git-cliff
 # ou : brew install git-cliff / pip install git-cliff
 
-# Générer depuis la dernière version
-git cliff --latest -o CHANGELOG.md
+# Ajouter la nouvelle version en tête du fichier existant
+git cliff --unreleased --tag v2.4.0 --prepend CHANGELOG.md
 
-# Générer une plage précise
-git cliff v2.2.1..v2.3.0 -o CHANGELOG.md
+# Tout régénérer — ⚠ -o écrase le fichier, y compris les entrées réécrites à la main
+git cliff -o CHANGELOG.md
+
+# Afficher une plage précise, sans écrire
+git cliff v2.2.1..v2.3.0
 
 # Prévisualiser sans écrire
 git cliff --unreleased
@@ -172,8 +175,8 @@ commit_parsers = [
 
 - Utiliser les **liens de comparaison** en bas du fichier (`[2.3.0]: https://github.com/...`) pour navigation rapide.
 - Pour les **monorepos** : envisager [changesets](https://github.com/changesets/changesets) ou [nx release](https://nx.dev/features/manage-releases) qui génèrent les changelogs par package.
-- Les **tickets** (#123, WFC-4512) doivent pointer vers le tracker — privilégier l'URL complète si le fichier est lu hors du contexte GitHub/ADO.
-- En CI : valider automatiquement que `[Unreleased]` n'est pas vide avant un merge sur `main` (`git cliff --unreleased | grep -q '.'`).
+- Les **tickets** (#123, PROJ-4512) doivent pointer vers le tracker — privilégier l'URL complète si le fichier est lu hors du contexte GitHub/ADO.
+- En CI : valider automatiquement que `[Unreleased]` n'est pas vide avant un merge sur `main` (`git cliff --unreleased --strip all | grep -q '^- '` ; sans `--strip all`, l'en-tête suffit à faire passer le contrôle).
 
 
 ## Communication Rules — MANDATORY

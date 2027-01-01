@@ -105,27 +105,33 @@ cp -r claude-skills-collection/skills/networking-vpn-architect ~/.claude/skills/
 <li><strong>HA</strong> : tolérance aux pannes requise ? actif/actif ou actif/passif ?</li>
 </ul>
 <h2>2. Critères de choix du protocole</h2>
-<table><thead><tr><th>Critère</th><th>WireGuard</th><th>OpenVPN</th><th>IPSec/IKEv2</th></tr></thead><tbody><tr><td>Performance</td><td>Excellent (kernel)</td><td>Moyen (userspace)</td><td>Bon (kernel natif)</td></tr><tr><td>Traversée NAT</td><td>Facile (UDP 51820)</td><td>Facile (UDP/TCP 1194)</td><td>Difficile (NAT-T UDP 4500)</td></tr><tr><td>PKI/Certs</td><td>Non (clés Ed25519)</td><td>Oui (TLS/certs)</td><td>Oui (IKEv2 + certs)</td></tr><tr><td>Interop. équipements réseau</td><td>Faible</td><td>Moyen</td><td>Excellent (Cisco, Fortinet…)</td></tr><tr><td>Support mobile natif</td><td>Android/iOS (app)</td><td>App tierce</td><td>Natif iOS/Android/Windows</td></tr><tr><td>Auditabilité code</td><td>~4 000 lignes</td><td>~100 000 lignes</td><td>Variable</td></tr></tbody></table>
+<table><thead><tr><th>Critère</th><th>WireGuard</th><th>OpenVPN</th><th>IPSec/IKEv2</th></tr></thead><tbody><tr><td>Performance</td><td>Excellent (kernel)</td><td>Moyen (userspace)</td><td>Bon (kernel natif)</td></tr><tr><td>Traversée NAT</td><td>Facile (UDP 51820)</td><td>Facile (UDP/TCP 1194)</td><td>Difficile (NAT-T UDP 4500)</td></tr><tr><td>PKI/Certs</td><td>Non (clés Curve25519)</td><td>Oui (TLS/certs)</td><td>Oui (IKEv2 + certs)</td></tr><tr><td>Interop. équipements réseau</td><td>Faible</td><td>Moyen</td><td>Excellent (Cisco, Fortinet…)</td></tr><tr><td>Support mobile natif</td><td>Android/iOS (app)</td><td>App tierce</td><td>Natif iOS/Android/Windows</td></tr><tr><td>Auditabilité code</td><td>~4 000 lignes</td><td>~100 000 lignes</td><td>Variable</td></tr></tbody></table>
 <p><strong>Règle de décision</strong> : WireGuard en priorité pour les nouveaux déploiements Linux ; IPSec/IKEv2 si interopérabilité avec équipements existants ; OpenVPN si contrainte TCP 443 (pare-feu strict).</p>
 <h2>3. Conception de la topologie</h2>
 <p><strong>Hub-and-spoke</strong> (remote access courant) :</p>
 <pre><code>Clients ──► WireGuard/OpenVPN Gateway ──► LAN 10.0.0.0/8
               |
               └── 10.8.0.0/24 (pool VPN)</code></pre>
-<p><strong>Site-to-site mesh (WireGuard)</strong> :</p>
+<p><strong>Site-to-site par un hub (WireGuard)</strong> :</p>
 <pre><code>Site A (10.1.0.0/24) ◄──► Hub (10.0.0.1) ◄──► Site B (10.2.0.0/24)
                             ▲
                             └── Site C (10.3.0.0/24)</code></pre>
-<p>Règles de subnetting : éviter les chevauchements avec RFC 1918 ; réserver /24 par site minimum.</p>
+<p>Règles de subnetting : choisir des plages RFC 1918 qui ne se chevauchent ni entre sites ni avec le pool VPN ; réserver /24 par site minimum.</p>
 <h2>4. Déploiement WireGuard (exemple serveur Linux)</h2>
 <pre><code class="lang-bash"># Installation (Debian/Ubuntu)
 apt install wireguard
 
 # Génération des clés serveur
+umask 077
 wg genkey | tee /etc/wireguard/server_private.key | wg pubkey &gt; /etc/wireguard/server_public.key
-chmod 600 /etc/wireguard/server_private.key
 
-# /etc/wireguard/wg0.conf — Serveur
+# Routage : sans lui, le tunnel monte mais les clients n'atteignent pas le LAN
+echo 'net.ipv4.ip_forward = 1' &gt; /etc/sysctl.d/99-wireguard.conf
+sysctl --system
+
+# Génération clé client (mieux : sur le client, et n'envoyer que la clé publique)
+wg genkey | tee client1_private.key | wg pubkey &gt; client1_public.key</code></pre>
+<pre><code class="lang-ini"># /etc/wireguard/wg0.conf — Serveur (remplacer eth0 par l'interface de sortie)
 [Interface]
 Address = 10.8.0.1/24
 ListenPort = 51820
@@ -135,18 +141,14 @@ PostDown = iptables -D FORWARD -i wg0 -j ACCEPT; iptables -t nat -D POSTROUTING 
 
 [Peer]  # Client 1
 PublicKey  = &lt;CLIENT1_PUBLIC_KEY&gt;
-AllowedIPs = 10.8.0.2/32
-
-# Activer et démarrer
-systemctl enable --now wg-quick@wg0
-
-# Génération clé client
-wg genkey | tee client1_private.key | wg pubkey &gt; client1_public.key</code></pre>
+AllowedIPs = 10.8.0.2/32</code></pre>
+<pre><code class="lang-bash"># Activer et démarrer
+systemctl enable --now wg-quick@wg0</code></pre>
 <pre><code class="lang-ini"># Profil client (wg0.conf côté client)
 [Interface]
 Address    = 10.8.0.2/24
 PrivateKey = &lt;CLIENT1_PRIVATE_KEY&gt;
-DNS        = 10.8.0.1
+DNS        = 10.8.0.1     # seulement si un résolveur écoute sur la gateway
 
 [Peer]
 PublicKey  = &lt;SERVER_PUBLIC_KEY&gt;
@@ -159,25 +161,30 @@ PersistentKeepalive = 25</code></pre>
 apt install easy-rsa
 make-cadir /etc/openvpn/easy-rsa &amp;&amp; cd /etc/openvpn/easy-rsa
 ./easyrsa init-pki
-./easyrsa build-ca nopass
+./easyrsa build-ca            # avec phrase secrète ; idéalement sur une machine hors ligne, pas sur le serveur VPN
 ./easyrsa build-server-full vpn-server nopass
 ./easyrsa build-client-full client1 nopass
-./easyrsa gen-dh
-openvpn --genkey secret /etc/openvpn/ta.key
-
-# server.conf (extrait chiffrement 2026)
+openvpn --genkey secret /etc/openvpn/ta.key</code></pre>
+<pre><code class="lang-text"># server.conf (extrait chiffrement, OpenVPN 2.6+)
+dh none
 tls-version-min 1.3
-cipher AES-256-GCM
 tls-ciphersuites TLS_AES_256_GCM_SHA384
-auth SHA512
-tls-auth /etc/openvpn/ta.key 0</code></pre>
+data-ciphers AES-256-GCM:CHACHA20-POLY1305
+tls-crypt /etc/openvpn/ta.key
+remote-cert-tls client</code></pre>
 <h2>6. IPSec/IKEv2 avec StrongSwan</h2>
-<pre><code class="lang-bash"># /etc/swanctl/conf.d/site-to-site.conf
+<pre><code class="lang-text"># /etc/swanctl/conf.d/site-to-site.conf — un réglage par ligne (pas de « ; »)
 connections {
   site-b {
     remote_addrs  = 203.0.113.2
-    local { auth = psk; id = @site-a.example.com }
-    remote { auth = psk; id = @site-b.example.com }
+    local {
+      auth = psk
+      id = @site-a.example.com
+    }
+    remote {
+      auth = psk
+      id = @site-b.example.com
+    }
     children {
       net-net {
         local_ts  = 10.1.0.0/24
@@ -186,18 +193,28 @@ connections {
         start_action  = trap
       }
     }
-    ike_sa_init_retransmit_timeout = 4
     proposals = aes256-sha512-x25519
   }
 }
-secrets { ike-site-b { secret = &quot;ChangeMeViaVault&quot; } }</code></pre>
+secrets {
+  ike-site-b {
+    id = @site-b.example.com
+    secret = &quot;ChangeMeViaVault&quot;
+  }
+}</code></pre>
+<p>Charger avec <code>swanctl --load-all</code>. Les retransmissions IKE se règlent globalement dans <code>/etc/strongswan.conf</code> (section <code>charon</code>), pas dans <code>swanctl.conf</code> :</p>
+<pre><code class="lang-text">charon {
+  retransmit_timeout = 4.0
+  retransmit_tries = 5
+  retransmit_base = 1.8
+}</code></pre>
 <h2>7. Haute disponibilité</h2>
 <ul>
-<li><strong>WireGuard</strong> : déployer 2 gateways derrière un load balancer L4 (keepalived + VIP) ; les clés publiques des clients pointent la VIP.</li>
-<li><strong>OpenVPN</strong> : mode <code>--mode server</code> + script <code>--up</code>/<code>--down</code> pour synchroniser état via rsync ; ou utiliser OpenVPN Access Server en cluster.</li>
+<li><strong>WireGuard</strong> : 2 gateways en actif/passif avec la même configuration (même clé privée, mêmes pairs) et une VIP gérée par keepalived ; l'<code>Endpoint</code> des clients pointe la VIP.</li>
+<li><strong>OpenVPN</strong> : plusieurs lignes <code>remote</code> (+ <code>remote-random</code>) dans le profil client ; l'édition communautaire ne réplique pas les sessions, le client se reconnecte. Sinon, OpenVPN Access Server en cluster.</li>
 <li><strong>BGP over VPN</strong> : injecter les routes dynamiquement via FRRouting pour le failover automatique site-to-site.</li>
 </ul>
-<pre><code class="lang-bash"># Keepalived VIP pour WireGuard HA
+<pre><code class="lang-text"># Keepalived VIP pour WireGuard HA
 vrrp_instance VPN_GW {
     state MASTER
     interface eth0
@@ -209,17 +226,19 @@ vrrp_instance VPN_GW {
 <pre><code class="lang-bash"># État des pairs WireGuard (dernière handshake, trafic)
 wg show wg0
 
-# Prometheus exporter
-apt install prometheus-wireguard-exporter
-# Alerte : LastHandshake &gt; 3 min → pair potentiellement down
+# Alerte : dernier handshake &gt; 3 min → pair potentiellement down (si PersistentKeepalive actif)
+wg show wg0 latest-handshakes
 
-# Rotation clé WireGuard (zero-downtime)
-NEW_PRIV=$(wg genkey)
-NEW_PUB=$(echo &quot;$NEW_PRIV&quot; | wg pubkey)
-wg set wg0 peer &lt;OLD_PUB&gt; remove
+# Rotation de la clé d'un client (courte coupure : une AllowedIPs n'appartient qu'à un seul pair)
+# 1. Sur le client : générer la nouvelle paire, transmettre seulement la clé publique
+# 2. Sur le serveur : l'ajout bascule 10.8.0.2 de l'ancienne clé vers la nouvelle
+NEW_PUB=&quot;&lt;nouvelle clé publique&gt;&quot;
+OLD_PUB=&quot;&lt;ancienne clé publique&gt;&quot;
 wg set wg0 peer &quot;$NEW_PUB&quot; allowed-ips 10.8.0.2/32
-# Mettre à jour le client, puis supprimer l'ancienne entrée</code></pre>
-<p>Rotation des certificats OpenVPN : automatiser avec <code>certbot</code> ou <code>vault pki</code> ; alerter 30 jours avant expiration.</p>
+# 3. Mettre le client à jour, vérifier le handshake, puis supprimer l'ancienne clé et persister
+wg set wg0 peer &quot;$OLD_PUB&quot; remove
+wg-quick save wg0</code></pre>
+<p>Rotation des certificats OpenVPN : automatiser avec easy-rsa ou <code>vault pki</code> (CA privée uniquement : avec une CA publique comme Let's Encrypt en <code>ca</code>, n'importe quel certificat émis par elle serait accepté) ; publier la CRL (<code>crl-verify</code>) à chaque révocation ; alerter 30 jours avant expiration.</p>
 <h2>9. Garde-fous et anti-patterns</h2>
 <table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Correction</th></tr></thead><tbody><tr><td>PPTP ou L2TP sans IPSec</td><td>Compromission triviale</td><td>Migrer vers WireGuard/IKEv2</td></tr><tr><td>Pre-shared key identique pour tous les sites</td><td>Compromission d'un site = tous compromis</td><td>PSK unique par tunnel</td></tr><tr><td><code>AllowedIPs = 0.0.0.0/0</code> sans DNS interne</td><td>Fuite DNS hors tunnel</td><td>Pousser DNS + forcer DNS leak protection</td></tr><tr><td>Certificat CA exposé sur le serveur VPN</td><td>Émission de faux certs</td><td>Stocker la CA offline ou dans un HSM/Vault</td></tr><tr><td>Pas de PersistentKeepalive derrière NAT</td><td>Tunnel silencieusement mort</td><td>Ajouter <code>PersistentKeepalive = 25</code></td></tr><tr><td>Split tunneling sans audit des routes</td><td>Données sensibles hors tunnel</td><td>Auditer <code>ip route</code> côté client après connexion</td></tr><tr><td>Ports VPN standards non changés sur internet</td><td>Scan automatique + attaques</td><td>Changer le port ou utiliser port-knocking</td></tr></tbody></table>
 <h2>10. Bonnes pratiques 2026</h2>

@@ -33,27 +33,31 @@ Mise en place de l'observabilité d'un agent IA en production : traces, métriqu
 
 ### LangSmith (LangChain)
 ```bash
-export LANGCHAIN_TRACING_V2=true
-export LANGCHAIN_API_KEY=lsv2_...
-export LANGCHAIN_PROJECT=my-agent-prod
+export LANGSMITH_TRACING=true
+export LANGSMITH_API_KEY=lsv2_...
+export LANGSMITH_AGENT_ID=<id-de-l-agent>        # remplace LANGSMITH_PROJECT : ne pas définir les deux
+export LANGSMITH_AGENT_ENVIRONMENT=production    # local | development | staging | production
+# Compte européen : export LANGSMITH_ENDPOINT=https://eu.api.smith.langchain.com
 ```
 Tout appel LangChain est automatiquement tracé. Pas de code supplémentaire.
 
 ### Langfuse (multi-framework)
 ```python
-from langfuse import Langfuse
-from langfuse.decorators import observe, langfuse_context
-
-lf = Langfuse(public_key="pk-...", secret_key="sk-...", host="https://cloud.langfuse.com")
+# SDK v3+ (le module langfuse.decorators de la v2 n'existe plus)
+# Clés dans l'environnement : LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL
+from langfuse import get_client, observe, propagate_attributes
 
 @observe()  # trace automatique de la fonction entière
 def run_agent(user_input: str, conversation_id: str):
-    langfuse_context.update_current_trace(
+    with propagate_attributes(
         user_id="user-42",
         session_id=conversation_id,
         tags=["prod", "v2.1"],
-    )
-    # ... logique agent
+    ):
+        ...  # logique agent
+
+# Script court (CLI, cron) : vider le tampon avant de sortir
+get_client().flush()
 ```
 
 ### OpenTelemetry (agent custom)
@@ -78,6 +82,7 @@ with tracer.start_as_current_span("llm_call") as span:
 Chaque événement doit comporter les champs de corrélation obligatoires :
 
 ```python
+import hashlib
 import structlog
 
 log = structlog.get_logger()
@@ -87,7 +92,7 @@ log.info("agent_step",
     user_id=uid,
     step="tool_call",
     tool="search_web",
-    input_hash=hash(query),  # ne pas logguer PII en clair
+    input_hash=hashlib.sha256(query.encode()).hexdigest()[:16],  # pas de PII en clair ; hash() change à chaque processus
     duration_ms=elapsed,
     tokens_used=tokens,
     success=True,
@@ -112,6 +117,9 @@ agent_latency = Histogram("agent_request_duration_seconds",
 
 agent_tokens = Counter("agent_tokens_total",
     "Tokens consommés", ["model", "direction"])  # direction=input|output
+
+agent_requests = Counter("agent_requests_total",
+    "Requêtes traitées", ["agent_name"])  # dénominateur du taux d'erreur (étape 6)
 
 agent_cost_usd = Counter("agent_cost_usd_total",
     "Coût en dollars", ["model", "agent_name"])
@@ -155,7 +163,7 @@ groups:
   - name: agent_alerts
     rules:
       - alert: AgentErrorRateHigh
-        expr: rate(agent_errors_total[5m]) / rate(agent_requests_total[5m]) > 0.05
+        expr: sum(rate(agent_errors_total[5m])) / sum(rate(agent_requests_total[5m])) > 0.05
         for: 2m
         labels:
           severity: critical
@@ -163,7 +171,7 @@ groups:
           summary: "Taux d'erreur agent > 5% depuis 2 min"
 
       - alert: AgentLatencyDegraded
-        expr: histogram_quantile(0.95, agent_request_duration_seconds_bucket) > 10
+        expr: histogram_quantile(0.95, sum by (le) (rate(agent_request_duration_seconds_bucket[5m]))) > 10
         for: 5m
         labels:
           severity: warning
@@ -185,6 +193,7 @@ Routing : `critical` → PagerDuty, `warning` → Slack `#agent-alerts`.
 ## Étape 7 — Quality monitoring (LLM-as-judge)
 
 ```python
+import json
 import anthropic
 
 def evaluate_response(question: str, answer: str) -> dict:
@@ -212,12 +221,17 @@ Réponds UNIQUEMENT en JSON : {{"score": X, "reason": "..."}}"""
 ## Étape 8 — Debugging d'incident
 
 ```bash
-# Rejouer une trace LangSmith depuis son run_id
-langsmith runs get --run-id <run_id> --output-format json | jq '.inputs, .outputs'
+# Lire une trace LangSmith depuis son run_id (CLI officielle : brew install langchain-ai/tap/langsmith-cli ;
+# sur PyPI, le paquet officiel est langchain-langsmith-cli, pas langsmith-cli)
+langsmith run get <run_id> --full
 
-# Filtrer les traces Langfuse par session
-curl "https://cloud.langfuse.com/api/public/sessions/<session_id>/observations" \
-  -H "Authorization: Basic $(echo -n 'pk-...:sk-...' | base64)"
+# Filtrer les observations Langfuse par session (toujours borner la période)
+curl -G "https://cloud.langfuse.com/api/public/v2/observations" \
+  -H "Authorization: Bearer $LANGFUSE_SECRET_KEY" \
+  -H "langfuse-project-id: <project_id>" \
+  --data-urlencode "sessionId=<session_id>" \
+  --data-urlencode "fromStartTime=2026-12-15T00:00:00Z" \
+  --data-urlencode "toStartTime=2026-12-16T00:00:00Z"
 ```
 
 Checklist debugging :
@@ -246,7 +260,7 @@ Checklist debugging :
 
 ## Bonnes pratiques 2026
 
-- **FinOps agent** : fixer un budget journalier par agent via CloudWatch Billing Alerts ou Langfuse budgets — bloquer automatiquement si dépassement > 150%.
+- **FinOps agent** : fixer un budget journalier par agent dans une passerelle qui coupe vraiment les requêtes (ex : `max_budget` de LiteLLM). Les alertes de CloudWatch ou de Langfuse préviennent, elles ne bloquent rien — et les « spend alerts » de Langfuse portent sur la facture Langfuse, pas sur le coût LLM.
 - **Shadow mode** : déployer un nouveau modèle en shadow (reçoit les requêtes sans répondre), comparer métriques qualité avant promotion.
 - **Versioning des prompts** : taguer chaque trace avec la version du prompt (`prompt_version=v2.3`) pour isoler les régressions de qualité.
 - **SLOs explicites** : définir p95 latence < 5s, error rate < 2%, quality score > 3.5/5 — monitorer via Sloth ou Pyrra pour les error budgets.

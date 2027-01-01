@@ -111,4 +111,5 @@ Ne pas sur-expliquer. Une raison suffit.
 - Poser une limite n'est pas un acte d'hostilité. C'est de la responsabilité relationnelle.
 - Une limite saine protège la relation autant que la personne.
 - Si tu ressens une culpabilité intense à l'idée de dire non, c'est un signal — pas une raison d'annuler ta limite.
+- Si tu as peur de la réaction de l'autre (violence, menaces, contrôle), **n'annonce pas ta limite seul·e** : le risque peut augmenter à ce moment-là. Parles-en d'abord au 3919 (France, violences faites aux femmes, 24h/24) ou à une association ; danger immédiat : 17 ou 112.
 - Certaines situations (relation abusive, contexte professionnel à risque) nécessitent un accompagnement extérieur. Ce skill ne se substitue pas à un suivi psychologique ou juridique.

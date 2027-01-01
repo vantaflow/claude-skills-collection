@@ -10,6 +10,7 @@
  *   - nom non kebab-case, ou nom public préfixé > 64 caractères ;
  *   - description > 1024 caractères (limite Claude Code) ou sur plusieurs lignes ;
  *   - guillemet non fermé dans la description ;
+ *   - description illisible en YAML strict (« : » ou « # » non protégés) ;
  *   - corps vide, ou > MAX_BODY_LINES lignes (budget de contexte) ;
  *   - deux skills avec la même description ;
  *   - collision de nom public entre catégories ;
@@ -25,7 +26,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ROOT, loadSkills, countsByCategory, categoryMeta, skillDir, BUNDLES, CORE_CATS, bundleOf, skillsByBundle, estTokens } from './lib/skills.mjs';
+import { ROOT, loadSkills, yamlPlainProblem, countsByCategory, categoryMeta, skillDir, BUNDLES, CORE_CATS, skillsByBundle, estTokens } from './lib/skills.mjs';
 
 const ALLOWED_KEYS = new Set(['name', 'description', 'allowed-tools', 'allowed_tools', 'license', 'model']);
 const MAX_NAME = 64;
@@ -84,6 +85,10 @@ for (const s of skills) {
   }
   const dupKeys = s.keys.filter((k, i) => s.keys.indexOf(k) !== i);
   if (dupKeys.length) errors.push(`${where}: clé(s) dupliquée(s) dans le frontmatter : ${[...new Set(dupKeys)].join(', ')}`);
+
+  const rawDesc = s.frontmatter.match(/^description:(.*)$/m)?.[1].trim() ?? '';
+  const yaml = yamlPlainProblem(rawDesc);
+  if (yaml) errors.push(`${where}: description ${yaml}`);
 
   // ---- name
   if (s.meta.name && s.meta.name !== s.dir) {

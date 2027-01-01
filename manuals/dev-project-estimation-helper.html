@@ -153,10 +153,8 @@ Specs non finalisées       : P=50 %, I=10j → E=5j  → bloquer livraison
 Dépendance équipe externe  : P=30 %, I=15j → E=4,5j → mitigation SLA</code></pre>
 <p>Critère de décision : exposition &gt; 3 jours → intégrer directement dans l'estimation, pas juste dans les risques.</p>
 <h3>6. Construire la timeline et le chemin critique</h3>
-<pre><code class="lang-bash"># Identifier le chemin critique avec un diagramme réseau
-# (ou outil : MS Project, Linear, Jira Advanced Roadmaps)
-
-Tâche A (5j) → Tâche C (3j) → Tâche E (2j)  ← chemin critique = 10j
+<p>Identifier le chemin critique avec un diagramme réseau (ou un outil : MS Project, Linear, Jira Plans) :</p>
+<pre><code class="lang-text">Tâche A (5j) → Tâche C (3j) → Tâche E (2j)  ← chemin critique = 10j
 Tâche B (4j) → Tâche D (2j)                   ← slack = 4j</code></pre>
 <p>Règles de planification :</p>
 <ul>

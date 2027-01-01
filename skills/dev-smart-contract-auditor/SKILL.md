@@ -90,20 +90,22 @@ forge test --match-contract ERC20Compliance -vvv
 # https://wizard.openzeppelin.com/
 ```
 
-Points de contrôle ERC-20 : `transfer` retourne `bool`, `approve` + `transferFrom` atomique, events `Transfer`/`Approval` émis. ERC-721 : `safeTransferFrom` gère `IERC721Receiver`, `tokenURI` ne doit pas revert sur token inexistant.
+Points de contrôle ERC-20 : `transfer` retourne `bool` (certains tokens ne retournent rien → `SafeERC20`), course possible entre `approve` et `transferFrom` quand on modifie une allocation non nulle, events `Transfer`/`Approval` émis. ERC-721 : `safeTransferFrom` gère `IERC721Receiver`, `tokenURI` doit revert sur token inexistant (exigé par l'ERC-721).
 
 ### 5. Tests et fuzzing avec Foundry
 
 ```bash
 # Lancer les tests en mode fork mainnet
 forge test --fork-url $ETH_RPC_URL --fork-block-number 20000000 -vvv
-
-# Fuzzing d'une fonction critique (définir un invariant)
-# Dans le fichier de test Foundry :
 ```
+
+Fuzzing d'une fonction critique — définir un invariant dans le fichier de test Foundry :
 
 ```solidity
 // test/VaultFuzz.t.sol
+import {Test} from "forge-std/Test.sol";
+import {Vault} from "../src/Vault.sol";
+
 contract VaultFuzzTest is Test {
     Vault vault;
 
@@ -117,7 +119,8 @@ contract VaultFuzzTest is Test {
 ```
 
 ```bash
-forge test --match-contract VaultFuzzTest --fuzz-runs 10000
+# --fuzz-runs ne règle que les tests à paramètres ; les invariants ont leur propre réglage
+FOUNDRY_INVARIANT_RUNS=1000 FOUNDRY_INVARIANT_DEPTH=100 forge test --match-contract VaultFuzzTest
 ```
 
 ### 6. Vérification gas et storage
@@ -171,11 +174,11 @@ Niveaux de sévérité :
 ## Garde-fous et anti-patterns
 
 - **Ne jamais utiliser `tx.origin`** pour l'authentification — utiliser `msg.sender`
-- **`block.timestamp`** manipulable par les mineurs à ±15s — ne pas baser de logique critique dessus
+- **`block.timestamp`** : fixé par le créneau de 12 s sur Ethereum depuis le passage en preuve d'enjeu, mais choisi par le séquenceur ou le validateur sur d'autres chaînes — ne pas baser de logique critique à quelques secondes près, ni d'aléa, dessus
 - **`delegatecall` vers une adresse contrôlable** → takeover de storage immédiat
-- **`selfdestruct`** suivi d'un `CREATE2` au même address → contournement de whitelist
-- **Proxies upgradeable** : vérifier que l'implémentation n'a pas de constructeur avec état, et que `initialize()` est protégé contre double-appel (`initializer` modifier)
-- **Randomness on-chain** (`blockhash`, `block.difficulty`) : trivialmente manipulable — utiliser Chainlink VRF
+- **`selfdestruct`** suivi d'un `CREATE2` à la même adresse → contournement de whitelist ; depuis l'EIP-6780 (Dencun, mars 2024), possible seulement si création et destruction ont lieu dans la même transaction. Vérifier la règle appliquée par la chaîne cible
+- **Proxies upgradeable** : vérifier que l'implémentation n'a pas de constructeur avec état, que `initialize()` est protégé contre double-appel (`initializer` modifier) et que le constructeur de l'implémentation appelle `_disableInitializers()`
+- **Randomness on-chain** (`blockhash`, `block.prevrandao`, ex-`block.difficulty`) : prévisible ou influençable par le proposeur de bloc — utiliser Chainlink VRF
 - **Boucles sur des arrays dynamiques** sans borne maximale → DoS par gas limit
 - **Retour de `call()` non vérifié** : toujours `require(ok, "call failed")`
 
@@ -186,7 +189,7 @@ Niveaux de sévérité :
 | Slither | Analyse statique | `slither . --checklist` |
 | Foundry | Tests + fuzzing | `forge test --fuzz-runs 5000` |
 | Aderyn | Analyse statique Rust | `aderyn .` |
-| Echidna | Fuzzing basé propriétés | `echidna-test . --contract MyContract` |
+| Echidna | Fuzzing basé propriétés | `echidna . --contract MyContract` |
 | Mythril | Analyse symbolique | `myth analyze file.sol` |
 | Certora | Vérification formelle | `certoraRun spec.conf` |
 | Tenderly | Simulation fork + debug | UI + CLI |

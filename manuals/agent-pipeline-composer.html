@@ -147,9 +147,9 @@ stage_d_input = merge(results[0], results[1])</code></pre>
 <h3>5. Conditional branching</h3>
 <pre><code class="lang-python">async def route(analysis_output: AnalysisOutput) -&gt; str:
     if analysis_output.confidence &gt; 0.8:
-        return &quot;review&quot;       # → stage review complet
+        return &quot;fast_publish&quot; # → confiance haute : publication directe
     else:
-        return &quot;fast_publish&quot; # → publication directe sans review
+        return &quot;review&quot;       # → confiance basse : stage review complet
 
 next_stage_id = await route(output)
 await run_stage(stages[next_stage_id], input=output)</code></pre>
@@ -171,7 +171,7 @@ async def run_with_retry(fn, max_retries=3, base_delay=1.0):
 from pathlib import Path
 
 class Checkpoint:
-    def __init__(self, run_id: str, path: str = &quot;/tmp/pipeline&quot;):
+    def __init__(self, run_id: str, path: str = &quot;./checkpoints&quot;):  # pas /tmp : vidé au redémarrage
         self.path = Path(path) / f&quot;{run_id}.json&quot;
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.state: dict = json.loads(self.path.read_text()) if self.path.exists() else {}
@@ -181,7 +181,10 @@ class Checkpoint:
 
     def save(self, stage_id: str, output: dict):
         self.state[stage_id] = {&quot;status&quot;: &quot;done&quot;, &quot;output&quot;: output}
-        self.path.write_text(json.dumps(self.state, indent=2, default=str))
+        # Écriture atomique : un crash en plein write ne laisse pas un JSON tronqué
+        tmp = self.path.with_suffix(&quot;.tmp&quot;)
+        tmp.write_text(json.dumps(self.state, indent=2, default=str))
+        tmp.replace(self.path)
 
     def get_output(self, stage_id: str) -&gt; dict:
         return self.state[stage_id][&quot;output&quot;]
@@ -212,7 +215,7 @@ async def streaming_pipeline(items: list):
 import random
 version = &quot;v2&quot; if random.random() &lt; 0.2 else &quot;v1&quot;
 pipeline = PIPELINE_VERSIONS[version]()</code></pre>
-<p>Toujours nommer les runs avec la version : <code>run_id = f&quot;{pipeline_id}-{version}-{timestamp}</code>.</p>
+<p>Toujours nommer les runs avec la version : <code>run_id = f&quot;{pipeline_id}-{version}-{timestamp}&quot;</code>.</p>
 <h3>10. Monitoring et détection des goulots</h3>
 <pre><code class="lang-python">def bottleneck_report(results: dict[str, StageResult]) -&gt; None:
     sorted_stages = sorted(results.items(), key=lambda x: x[1].latency_s, reverse=True)
@@ -236,7 +239,7 @@ pipeline = PIPELINE_VERSIONS[version]()</code></pre>
             ┌───────┴───────┐   ← conditional branch
             ▼               ▼
     [Stage E: Review]  [Stage F: FastPublish]
-    (confidence&gt;0.8)   (confidence≤0.8)
+    (confidence≤0.8)   (confidence&gt;0.8)
             │
     Checkpoint ──► JSON / Redis
             │
@@ -246,7 +249,7 @@ pipeline = PIPELINE_VERSIONS[version]()</code></pre>
   Chaque stage = agent indépendant avec timeout + error policy</code></pre>
 <hr>
 <h2>Comparaison LangGraph vs CrewAI vs Custom Python</h2>
-<table><thead><tr><th>Critère</th><th>LangGraph</th><th>CrewAI</th><th>Custom asyncio</th></tr></thead><tbody><tr><td>DAG natif</td><td>Oui (StateGraph)</td><td>Non (séquentiel)</td><td><code>asyncio.gather</code></td></tr><tr><td>Checkpoints</td><td>Oui (built-in)</td><td>Non</td><td>Manuel (JSON/Redis)</td></tr><tr><td>Conditional branching</td><td>Oui (edges conditionnels)</td><td>Limité</td><td>Manuel</td></tr><tr><td>Stream processing</td><td>Oui</td><td>Non</td><td>Générateurs async</td></tr><tr><td>Overhead infra</td><td>Moyen</td><td>Faible</td><td>Nul</td></tr><tr><td>Courbe d'apprentissage</td><td>Élevée</td><td>Faible</td><td>Nulle</td></tr><tr><td>Pipeline versioning</td><td>Non</td><td>Non</td><td>Manuel</td></tr></tbody></table>
+<table><thead><tr><th>Critère</th><th>LangGraph</th><th>CrewAI</th><th>Custom asyncio</th></tr></thead><tbody><tr><td>DAG natif</td><td>Oui (StateGraph)</td><td>Oui avec les Flows (<code>@listen</code>, <code>and_</code>, <code>or_</code>) ; un <code>Crew</code> seul est séquentiel ou hiérarchique</td><td><code>asyncio.gather</code></td></tr><tr><td>Checkpoints</td><td>Oui (checkpointer)</td><td>Oui avec les Flows (<code>@persist</code>, SQLite par défaut)</td><td>Manuel (JSON/Redis)</td></tr><tr><td>Conditional branching</td><td>Oui (edges conditionnels)</td><td>Oui avec les Flows (<code>@router</code>)</td><td>Manuel</td></tr><tr><td>Stream processing</td><td>Oui</td><td>Oui (<code>stream=True</code>)</td><td>Générateurs async</td></tr><tr><td>Overhead infra</td><td>Moyen</td><td>Faible</td><td>Nul</td></tr><tr><td>Courbe d'apprentissage</td><td>Élevée</td><td>Faible</td><td>Nulle</td></tr><tr><td>Pipeline versioning</td><td>Non</td><td>Non</td><td>Manuel</td></tr></tbody></table>
 <p><strong>Recommandation 2026 :</strong> LangGraph si le projet utilise déjà LangChain et nécessite des checkpoints natifs. Custom asyncio pour les pipelines simples (&lt;6 stages) ou dans des projets sans dépendances LLM framework.</p>
 <hr>
 <h2>Anti-patterns et pièges</h2>

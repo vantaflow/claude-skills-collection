@@ -5,10 +5,12 @@ description: Expert Prisma ORM pour la conception de schémas, les migrations, l
 
 # Expert Prisma ORM
 
+> **Version visée : Prisma ORM 7** (corrections et sécurité jusqu'au 22/06/2028). Depuis la 8.0 (22/12/2026), `npm install prisma` et `npx prisma` installent Prisma 8, dont la CLI ne lit plus `schema.prisma` et n'a plus `generate`, `migrate dev` ni `db push`. Sur un projet Prisma 7 : figer `"prisma": "^7"` et `"@prisma/client": "^7"`, et écrire `npx prisma@7`. Commencer par `npm ls prisma @prisma/client`. Prisma 6 n'est plus maintenu depuis le 19/11/2026. Pour la 8 : [release-status](https://www.prisma.io/docs/orm/release-status) et [correspondance 7 → 8](https://www.prisma.io/docs/orm/coming-from-prisma-orm-7).
+
 ## Workflow de diagnostic
 
 1. **Catégoriser** : schéma · migration · requête lente · connexion · transaction
-2. **Valider l'état actuel** : `npx prisma validate` + `npx prisma migrate status`
+2. **Valider l'état actuel** : `npx prisma@7 validate` + `npx prisma@7 migrate status`
 3. **Identifier le root cause** : logs SQL (`log: ['query']`), `EXPLAIN ANALYZE`, état drift
 4. **Appliquer la correction** : minimal d'abord, vérifier l'impact
 5. **Valider** : relancer les commandes de diagnostic, tests d'intégration
@@ -25,12 +27,10 @@ model User {
   email     String   @unique
   role      Role     @default(USER)
   posts     Post[]   @relation("UserPosts")
-  profile   Profile? @relation("UserProfile")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([email])
-  @@index([role, createdAt])
+  @@index([role, createdAt])   // pas d'index sur email : @unique en crée déjà un
   @@map("users")
 }
 
@@ -42,6 +42,7 @@ model Post {
   status    PostStatus @default(DRAFT)
   authorId  String
   author    User     @relation("UserPosts", fields: [authorId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
 
   @@index([authorId])
   @@index([status, createdAt])
@@ -75,13 +76,13 @@ model PostTag {
 |-----|-------|
 | Public, URL-friendly | `cuid()` ou `uuid()` |
 | Performance max (write-heavy) | `Int @id @default(autoincrement())` |
-| UUID v7 (ordre temporel) | `uuid()` + trigger ou app-generated |
+| UUID v7 (ordre temporel) | `uuid(7)` |
 | Clé composée | `@@id([a, b])` |
 
 ### Checklist schéma
 
 - `@relation` explicite avec `fields` + `references` sur chaque FK
-- `onDelete` / `onUpdate` défini (ne pas laisser le défaut `NoAction` en prod)
+- `onDelete` / `onUpdate` explicites (défauts de `onDelete` : `Restrict` si la relation est obligatoire, `SetNull` si elle est optionnelle)
 - `@@index` sur chaque FK, chaque champ filtré/trié fréquemment
 - Enums pour valeurs fixes (pas de `String` ouvert)
 - `@@map` / `@map` pour respecter la convention snake_case de la DB
@@ -93,46 +94,49 @@ model PostTag {
 ### Environnements
 
 ```bash
-# Développement — génère + applique + regénère le client
-npx prisma migrate dev --name add_user_role
+# Développement — génère + applique la migration, puis regénère le client
+# (depuis Prisma 7, migrate dev ne lance plus ni generate ni le seed)
+npx prisma@7 migrate dev --name add_user_role
+npx prisma@7 generate
 
-# CI/Staging — vérifier sans appliquer
-npx prisma migrate diff \
-  --from-schema-datasource prisma/schema.prisma \
-  --to-schema-datamodel prisma/schema.prisma
+# CI/Staging — vérifier sans appliquer (URL lue dans prisma.config.ts ; code 2 = différences)
+npx prisma@7 migrate diff --exit-code \
+  --from-config-datasource \
+  --to-schema prisma/schema.prisma
 
 # Production — UNIQUEMENT cette commande (jamais migrate dev)
-npx prisma migrate deploy
+npx prisma@7 migrate deploy
 
 # Résoudre une migration bloquée en prod
-npx prisma migrate resolve --applied  "20240601_add_user_role"
-npx prisma migrate resolve --rolled-back "20240601_add_user_role"
+npx prisma@7 migrate resolve --applied  "20240601_add_user_role"
+npx prisma@7 migrate resolve --rolled-back "20240601_add_user_role"
 ```
 
 ### Drift de schéma
 
 ```bash
 # Détecter un drift (DB modifiée hors Prisma)
-npx prisma migrate diff \
-  --from-schema-datasource prisma/schema.prisma \
-  --to-migrations ./prisma/migrations
+# --from-migrations exige datasource.shadowDatabaseUrl dans prisma.config.ts
+npx prisma@7 migrate diff --exit-code \
+  --from-migrations ./prisma/migrations \
+  --to-config-datasource
 
 # Introspect pour récupérer l'état réel
-npx prisma db pull
+npx prisma@7 db pull
 ```
 
 ### Migration destructive — procédure safe
 
 ```bash
 # 1. Créer la migration sans l'appliquer
-npx prisma migrate dev --name rename_col --create-only
+npx prisma@7 migrate dev --name rename_col --create-only
 
 # 2. Editer le SQL généré manuellement :
 #    - Copier les données avant DROP
 #    - Utiliser ADD COLUMN + UPDATE + DROP COLUMN en 2 déploiements
 
 # 3. Appliquer
-npx prisma migrate dev
+npx prisma@7 migrate dev
 ```
 
 ---
@@ -160,7 +164,7 @@ const users = await prisma.user.findMany({
   }
 });
 
-// OPTIMAL pour pagination + count : transaction parallèle
+// Pagination + count cohérents : une seule transaction (requêtes exécutées l'une après l'autre)
 const [items, total] = await prisma.$transaction([
   prisma.post.findMany({ where, skip, take, orderBy }),
   prisma.post.count({ where }),
@@ -177,7 +181,7 @@ const [items, total] = await prisma.$transaction([
 
 ```typescript
 // Utiliser $queryRaw pour : agrégations complexes, WINDOW functions, requêtes non supportées
-import { Prisma } from '@prisma/client';
+import { Prisma } from './generated/prisma/client'; // chemin = `output` du generator
 
 const stats = await prisma.$queryRaw<{ userId: string; count: bigint }[]>`
   SELECT author_id as "userId", COUNT(*) as count
@@ -197,6 +201,7 @@ const safeQuery = await prisma.$queryRaw(
 
 ```typescript
 const prisma = new PrismaClient({
+  adapter,
   log: [
     { level: 'query', emit: 'event' },
     { level: 'warn',  emit: 'stdout' },
@@ -213,14 +218,27 @@ prisma.$on('query', (e) => {
 
 ### Singleton (Node.js / Next.js)
 
-```typescript
-import { PrismaClient } from '@prisma/client';
+Prisma 7 exige un driver adapter et un dossier `output` :
 
+```prisma
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+```
+
+```typescript
+// src/db.ts — npm install @prisma/adapter-pg@7
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from './generated/prisma/client';
+
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const globalForPrisma = global as unknown as { prisma: PrismaClient };
 
 export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
+    adapter,
     log: process.env.NODE_ENV === 'development' ? ['query', 'warn'] : ['warn'],
   });
 
@@ -229,27 +247,21 @@ if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma;
 
 ### Serverless / Edge (Vercel, Cloudflare)
 
-```typescript
-// Utiliser Prisma Accelerate ou connection pooling externe (PgBouncer)
-// DATABASE_URL=prisma://accelerate.prisma-data.net/?api_key=...
+Prisma Accelerate a été arrêté le 08/12/2026 : les URL `prisma://` ne répondent plus ([sortir d'Accelerate](https://www.prisma.io/docs/accelerate/keep-your-database)). À la place :
 
-import { PrismaClient } from '@prisma/client/edge';
-import { withAccelerate } from '@prisma/extension-accelerate';
-
-const prisma = new PrismaClient().$extends(withAccelerate());
-
-// Avec cache Accelerate
-const user = await prisma.user.findUnique({
-  where: { id },
-  cacheStrategy: { ttl: 60 },  // 60 secondes
-});
-```
+- **Serverless Node.js** : URL d'un pooler externe (PgBouncer, pooler de l'hébergeur) dans le driver adapter, et un `max` bas par instance.
+- **Edge** (en Preview) : driver compatible avec son adapter — Neon, PlanetScale, libSQL/Turso ; `pg` et D1 sur Cloudflare Workers seulement, pas sur Vercel Edge.
 
 ### Pool de connexions — valeurs recommandées
 
-```env
-# connection_limit = (nb_CPU * 2) + 1 en général
-DATABASE_URL="postgresql://user:pass@host/db?connection_limit=10&pool_timeout=15"
+Depuis Prisma 7, le pool est celui du driver ; les réglages `connection_limit` et `pool_timeout` de l'URL correspondent à :
+
+```typescript
+const adapter = new PrismaPg({
+  connectionString: process.env.DATABASE_URL,
+  max: 10,                         // ex-connection_limit : (nb_CPU * 2) + 1 en général
+  connectionTimeoutMillis: 15_000, // ex-pool_timeout ; 0 (défaut de pg) = attente sans limite
+});
 ```
 
 ---
@@ -297,11 +309,11 @@ const result = await prisma.$transaction(async (tx) => {
 ## Commandes essentielles
 
 ```bash
-npx prisma generate          # Régénérer le client après changement schéma
-npx prisma validate          # Valider le schéma
-npx prisma format            # Formater schema.prisma
-npx prisma migrate status    # État des migrations
-npx prisma studio            # UI graphique pour explorer la DB
-npx prisma db push           # Appliquer schéma sans migration (proto uniquement)
-npx prisma db seed           # Exécuter le seed (prisma.seed dans package.json)
+npx prisma@7 generate          # Régénérer le client après changement schéma
+npx prisma@7 validate          # Valider le schéma
+npx prisma@7 format            # Formater schema.prisma
+npx prisma@7 migrate status    # État des migrations
+npx prisma@7 studio            # UI graphique pour explorer la DB
+npx prisma@7 db push           # Appliquer schéma sans migration (proto uniquement)
+npx prisma@7 db seed           # Exécuter le seed (migrations.seed dans prisma.config.ts)
 ```

@@ -53,12 +53,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ClockSkew         = TimeSpan.FromSeconds(30),    // Tolérance horaire minimale
             ValidIssuers      = ["https://auth.company.com"] // Whitelist explicite
         };
-        // Événement de débogage pratique
+        // Échecs : dans les logs, jamais dans la réponse (le détail renseigne un attaquant)
         options.Events = new JwtBearerEvents
         {
             OnAuthenticationFailed = ctx =>
             {
-                ctx.Response.Headers.Append("WWW-Authenticate-Detail", ctx.Exception.Message);
+                ctx.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>()
+                    .LogWarning(ctx.Exception, "Échec de validation du JWT");
                 return Task.CompletedTask;
             }
         };
@@ -66,26 +67,30 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization(options =>
 {
-    options.AddPolicy("PaymentAdmin", p => p.RequireClaim("role", "payment-admin"));
-    options.AddPolicy("ReadPayments",  p => p.RequireClaim("scope", "payments:read"));
+    // MapInboundClaims (true par défaut) renomme "role" en ClaimTypes.Role et "sub" en
+    // ClaimTypes.NameIdentifier : RequireClaim("role", …) ne trouverait rien
+    options.AddPolicy("PaymentAdmin", p => p.RequireRole("payment-admin"));
+    // "scope" est une seule chaîne séparée par des espaces : RequireClaim exigerait l'égalité
+    options.AddPolicy("ReadPayments",  p => p.RequireAssertion(c =>
+        c.User.FindAll("scope").SelectMany(s => s.Value.Split(' ')).Contains("payments:read")));
 });
 ```
 
 ### Client Credentials — appel service-to-service
 
 ```csharp
-// Avec Duende.AccessTokenManagement ou Microsoft.Extensions.Http.OAuth2
+// Avec Duende.AccessTokenManagement 4+ (avant la v4, ces valeurs sont de simples chaînes)
 builder.Services.AddClientCredentialsTokenManagement()
-    .AddClient("payment-api", client =>
+    .AddClient(ClientCredentialsClientName.Parse("payment-api"), client =>
     {
-        client.TokenEndpoint = "https://auth.company.com/connect/token";
-        client.ClientId      = "order-service";
-        client.ClientSecret  = config["Auth:ClientSecret"]; // Depuis Key Vault, pas appsettings
-        client.Scope         = "payments:write";
+        client.TokenEndpoint = new Uri("https://auth.company.com/connect/token");
+        client.ClientId      = ClientId.Parse("order-service");
+        client.ClientSecret  = ClientSecret.Parse(config["Auth:ClientSecret"]!); // Depuis Key Vault, pas appsettings
+        client.Scope         = Scope.Parse("payments:write");
     });
 
 builder.Services.AddHttpClient<IPaymentClient, PaymentClient>()
-    .AddClientCredentialsTokenHandler("payment-api");
+    .AddClientCredentialsTokenHandler(ClientCredentialsClientName.Parse("payment-api"));
 ```
 
 ### Extraction de claims dans un controller
@@ -123,13 +128,13 @@ Claims obligatoires à valider : `iss`, `aud`, `exp`, `iat`, `nbf` (si présent)
 | Token | Durée recommandée | Stockage côté client |
 |-------|------------------|----------------------|
 | **Access Token** | 5–15 min | Mémoire JS (SPA) ou cookie HttpOnly Secure SameSite=Strict |
-| **Refresh Token** | 7–30 jours | Cookie HttpOnly Secure SameSite=Strict **uniquement** |
+| **Refresh Token** | 7–30 jours | Navigateur : cookie HttpOnly Secure SameSite=Strict **uniquement** ; mobile : Keychain / Keystore |
 | **ID Token** | 5–15 min | Mémoire — jamais envoyé à une API tierce |
 
 ### Rotation des refresh tokens (Keycloak / Auth0 / Entra)
 
 ```
-Flux : Client → POST /token (grant_type=refresh_token, token=RT1)
+Flux : Client → POST /token (grant_type=refresh_token, refresh_token=RT1)
                ← { access_token, refresh_token: RT2, expires_in }
 
 RT1 est immédiatement invalidé.
@@ -154,7 +159,7 @@ kcadm.sh create clients -r myrealm \
   -s 'directAccessGrantsEnabled=false'
 ```
 
-### Azure Entra ID — token via Client Credentials
+### Microsoft Entra ID (ex-Azure AD) — token via Client Credentials
 
 ```bash
 curl -X POST https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token \
@@ -167,12 +172,17 @@ curl -X POST https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token \
 ### Déboguer un JWT immédiatement
 
 ```bash
-# Décoder sans vérifier la signature (debug uniquement)
-echo "{JWT}" | cut -d. -f2 | base64 -d 2>/dev/null | jq .
+# Décoder sans vérifier la signature (debug uniquement ; base64url → base64)
+echo "{JWT}" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq .
 
-# Vérifier la signature via JWKS
-jwt decode --jwks https://auth.company.com/.well-known/jwks.json {JWT}
+# Trouver les clés publiques de l'IdP : l'URL est dans la découverte OIDC, ne pas la deviner
+JWKS_URI=$(curl -s https://auth.company.com/.well-known/openid-configuration | jq -r .jwks_uri)
+
+# Vérifier la signature (jwt-cli 6.1+) : le JWKS se passe en --secret
+jwt decode --alg RS256 --secret "$(curl -s "$JWKS_URI")" "{JWT}"
 ```
+
+Ne pas coller un token de production dans un site de décodage en ligne.
 
 ---
 
@@ -185,7 +195,7 @@ jwt decode --jwks https://auth.company.com/.well-known/jwks.json {JWT}
 | `ClockSkew` trop large (> 5 min) | Tokens expirés acceptés | Garder ≤ 30 secondes |
 | Audience non validée | N'importe quelle API accepte le token | `ValidateAudience = true` + `Audience` explicite |
 | Secret partagé entre envs | Compromis prod via dev | Secrets distincts par environnement, rotation trimestrielle |
-| Token dans localStorage | Exfiltrable via XSS | Cookie HttpOnly obligatoire |
+| Token dans localStorage | Exfiltrable via XSS | Backend For Frontend (tokens côté serveur, cookie de session HttpOnly), sinon access token en mémoire |
 | Données sensibles dans le payload | PII exposée (Base64 ≠ chiffrement) | Ne mettre que des identifiants opaques dans le JWT |
 | RS256 → HS256 downgrade | Validation contournée si secret devinable | Forcer l'algorithme côté serveur, refuser `alg:none` |
 | Access token de longue durée | Surface d'attaque élevée | Max 15 min, refresh token pour la durée de session |
@@ -194,7 +204,7 @@ jwt decode --jwks https://auth.company.com/.well-known/jwks.json {JWT}
 ### Checklist sécurité avant mise en production
 
 - [ ] HTTPS strict sur toutes les redirect URIs
-- [ ] PKCE activé pour tous les clients publics
+- [ ] PKCE activé pour tous les clients, publics et confidentiels
 - [ ] `state` et `nonce` validés (protection CSRF/replay)
 - [ ] Rotation refresh tokens activée
 - [ ] Scopes granulaires (principe du moindre privilège)
@@ -207,8 +217,9 @@ jwt decode --jwks https://auth.company.com/.well-known/jwks.json {JWT}
 
 ## Bonnes pratiques 2026
 
-- **DPoP (Demonstrating Proof of Possession)** : lier l'access token à une clé privée côté client — standard RFC 9449, supporté par Entra ID et Keycloak 24+. Protège contre le vol de token Bearer.
+- **DPoP (Demonstrating Proof of Possession)** : lier l'access token à une clé privée côté client — standard RFC 9449, pris en charge par Keycloak depuis la 26.4 (préversion depuis la 23) ; pour un autre IdP, vérifier sa documentation. Protège contre le vol de token Bearer.
+- **Références à jour** : RFC 9700 (sécurité OAuth 2.0) et RFC 10017 (applications navigateur, août 2026), qui recommande fortement le Backend For Frontend pour les applications sensibles. OAuth 2.1 est encore un brouillon IETF.
 - **PAR (Pushed Authorization Requests)** : envoyer les paramètres d'autorisation via POST avant la redirection — protège contre la falsification d'URL (RFC 9126).
-- **FAPI 2.0** : profil de sécurité renforcé pour open banking / fintech — impose PAR + DPoP + MTLS.
+- **FAPI 2.0** : profil de sécurité renforcé pour open banking / fintech — impose PAR et des tokens liés au client, par DPoP **ou** mTLS.
 - **Token Exchange (RFC 8693)** : impersonation ou délégation entre services sans exposer le token original.
 - Préférer **opaque tokens + introspection** si révocation immédiate requise ; préférer **JWT** si performance critique et révocation tolérée.

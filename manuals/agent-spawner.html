@@ -121,7 +121,7 @@ class AgentTemplate:
 </ul>
 <h3>2. Critères de décision : quel modèle choisir ?</h3>
 <table><thead><tr><th>Criticité / Complexité</th><th>Modèle recommandé</th></tr></thead><tbody><tr><td>Analyse simple, résumé</td><td><code>claude-haiku-5-5</code></td></tr><tr><td>Tâche de code standard</td><td><code>claude-sonnet-5-6</code></td></tr><tr><td>Raisonnement multi-étapes, debugging</td><td><code>claude-opus-5-6</code></td></tr><tr><td>Réponses temps-réel &lt; 2 s</td><td><code>claude-haiku-5-5</code></td></tr></tbody></table>
-<p>Règle : <strong>ne jamais utiliser opus pour les agents répétitifs à fort volume</strong> — le coût par token est environ 40× celui de haiku.</p>
+<p>Règle : <strong>ne jamais utiliser opus pour les agents répétitifs à fort volume</strong> — le coût par token est environ 40× celui de haiku et 2× celui de sonnet (au 01/01/2027, prompts ≤ 100 k tokens — à revérifier sur &lt;https://claude.com/pricing&gt;).</p>
 <h3>3. Implémenter la factory</h3>
 <pre><code class="lang-python">import uuid
 from datetime import datetime, timezone
@@ -130,6 +130,7 @@ from datetime import datetime, timezone
 class AgentInstance:
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
     template_name: str = &quot;&quot;
+    prompt: str = &quot;&quot;
     status: str = &quot;created&quot;   # created | running | done | failed | terminated
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     parent_id: Optional[str] = None
@@ -152,11 +153,11 @@ class AgentFactory:
             raise RuntimeError(f&quot;Limite {cls._max_concurrent} agents concurrents atteinte&quot;)
 
         tpl = cls._templates[template_name]
-        agent = AgentInstance(template_name=template_name, parent_id=parent_id)
+        # Avant l'enregistrement : un KeyError ici ne laisse pas d'agent fantôme dans le registre
+        prompt = tpl.system_prompt.format(**context)
+        agent = AgentInstance(template_name=template_name, parent_id=parent_id, prompt=prompt)
         cls._registry[agent.id] = agent
-
-        enriched_prompt = tpl.system_prompt.format(**context)
-        agent.status = &quot;running&quot;
+        agent.status = &quot;running&quot;   # l'exécuteur lance ensuite l'appel LLM avec agent.prompt
         print(f&quot;[SPAWN] {agent.id} ({template_name}) parent={parent_id} at {agent.created_at.isoformat()}&quot;)
         return agent
 
@@ -228,7 +229,7 @@ print(f&quot;Agents nettoyés par GC : {stale}&quot;)</code></pre>
 <h3>6. Lifecycle et logging</h3>
 <pre><code>create → initialize → running → done/failed → terminated</code></pre>
 <p>Chaque transition doit émettre un événement structuré (JSON) :</p>
-<pre><code class="lang-json">{&quot;event&quot;:&quot;SPAWN&quot;,&quot;agent_id&quot;:&quot;…&quot;,&quot;template&quot;:&quot;coder&quot;,&quot;ts&quot;:&quot;2026-06-24T10:01:00Z&quot;}
+<pre><code class="lang-jsonl">{&quot;event&quot;:&quot;SPAWN&quot;,&quot;agent_id&quot;:&quot;…&quot;,&quot;template&quot;:&quot;coder&quot;,&quot;ts&quot;:&quot;2026-06-24T10:01:00Z&quot;}
 {&quot;event&quot;:&quot;TERMINATE&quot;,&quot;agent_id&quot;:&quot;…&quot;,&quot;status&quot;:&quot;done&quot;,&quot;duration_s&quot;:42,&quot;ts&quot;:&quot;…&quot;}
 {&quot;event&quot;:&quot;GC&quot;,&quot;agent_id&quot;:&quot;…&quot;,&quot;reason&quot;:&quot;timeout&quot;,&quot;ts&quot;:&quot;…&quot;}</code></pre>
 <h3>7. Rate limiting et quotas</h3>
@@ -271,7 +272,7 @@ Agent Registry (UUID → AgentInstance)
              ├─ GC (timeout → terminated)
              └─ Logger (events JSON)</code></pre>
 <h2>Anti-patterns / pièges</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td>Spawn illimité</td><td>Quota API explosé en secondes</td><td><code>max_concurrent</code> obligatoire</td></tr><tr><td>Pas de <code>parent_id</code></td><td>Agents orphelins, résultats perdus</td><td>Toujours passer le parent</td></tr><tr><td>Pas de GC</td><td>Registre pollué, faux &quot;running&quot;</td><td><code>gc()</code> périodique (cron ou après chaque batch)</td></tr><tr><td>Opus pour tous les agents</td><td>Coût ×15 inutile</td><td>Haiku pour tâches simples, Sonnet par défaut</td></tr><tr><td>Recréer au lieu de réutiliser</td><td>Overhead de warm-up</td><td>Pooling si agents homogènes (voir <code>agent-pool-manager</code>)</td></tr><tr><td>Timeout absent</td><td>Agent bloqué indéfiniment</td><td><code>timeout_seconds</code> dans chaque template</td></tr><tr><td>Contexte non validé avant spawn</td><td><code>KeyError</code> au format du prompt</td><td>Valider les clés du context avant <code>.spawn()</code></td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td>Spawn illimité</td><td>Quota API explosé en secondes</td><td><code>max_concurrent</code> obligatoire</td></tr><tr><td>Pas de <code>parent_id</code></td><td>Agents orphelins, résultats perdus</td><td>Toujours passer le parent</td></tr><tr><td>Pas de GC</td><td>Registre pollué, faux &quot;running&quot;</td><td><code>gc()</code> périodique (cron ou après chaque batch)</td></tr><tr><td>Opus pour tous les agents</td><td>Coût ×2 (face à Sonnet) à ×40 (face à Haiku) inutile</td><td>Haiku pour tâches simples, Sonnet par défaut</td></tr><tr><td>Recréer au lieu de réutiliser</td><td>Overhead de warm-up</td><td>Pooling si agents homogènes (voir <code>agent-pool-manager</code>)</td></tr><tr><td>Timeout absent</td><td>Agent bloqué indéfiniment</td><td><code>timeout_seconds</code> dans chaque template</td></tr><tr><td>Contexte non validé avant spawn</td><td><code>KeyError</code> au format du prompt</td><td>Valider les clés du context avant <code>.spawn()</code></td></tr></tbody></table>
 <h2>Bonnes pratiques 2026</h2>
 <ol>
 <li><strong>Immutabilité après spawn</strong> — modèle, tools et timeout sont figés à la création ; ne jamais les modifier en cours d'exécution.</li>

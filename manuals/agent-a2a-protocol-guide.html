@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>agent-a2a-protocol-guide — Manuel d'utilisation | Claude Skills Collection</title>
-<meta name="description" content="Guide du protocole Agent-to-Agent (A2A) de Google pour l'interopérabilité entre agents IA — découverte, communication et collaboration inter-agents, avec exemples de code, critères de décision et pièges à éviter.">
+<meta name="description" content="Guide du protocole Agent-to-Agent (A2A, lancé par Google, projet de la Linux Foundation) pour l'interopérabilité entre agents IA — découverte, communication et collaboration inter-agents, avec exemples de code, critères de décision et pièges à éviter.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0a0a0f;--bg-card:#12121a;--border:#1e1e30;--text:#e4e4ed;--text-muted:#8888a0;--text-dim:#555570;--accent:#7c5cfc;--accent-light:#9b7fff;--green:#34d399;--cyan:#22d3ee}
@@ -65,7 +65,7 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center;color:v
 <main>
 <span class="badge">🤖 Agents IA</span>
 <h1 class="skill-title">agent-a2a-protocol-guide</h1>
-<p class="lead">Guide du protocole Agent-to-Agent (A2A) de Google pour l'interopérabilité entre agents IA — découverte, communication et collaboration inter-agents, avec exemples de code, critères de décision et pièges à éviter.</p>
+<p class="lead">Guide du protocole Agent-to-Agent (A2A, lancé par Google, projet de la Linux Foundation) pour l'interopérabilité entre agents IA — découverte, communication et collaboration inter-agents, avec exemples de code, critères de décision et pièges à éviter.</p>
 
 
 
@@ -96,29 +96,36 @@ cp -r claude-skills-collection/skills/agent-a2a-protocol-guide ~/.claude/skills/
 <article class="manual">
 <h1 style="margin-top:2.5rem">📖 Manuel</h1>
 <h1>Guide du Protocole A2A</h1>
+<blockquote>Guide aligné sur la <strong>spécification A2A 1.0</strong> (protocole lancé par Google, aujourd'hui projet open source de la Linux Foundation — version en cours sur <a href="https://a2a-protocol.org" target="_blank" rel="noopener">a2a-protocol.org</a>). La 1.0 est incompatible avec la 0.3 : méthodes renommées (<code>message/send</code> → <code>SendMessage</code>), états et rôles en majuscules, champ <code>kind</code> supprimé. Pour un agent resté en 0.3, utiliser le mode de compatibilité des SDK officiels.</blockquote>
 <h2>Concepts fondamentaux</h2>
-<table><thead><tr><th>Composant</th><th>Rôle</th></tr></thead><tbody><tr><td><strong>Agent Card</strong></td><td>Fichier JSON décrivant l'agent (skills, endpoint, auth) — publié sur <code>/.well-known/agent.json</code></td></tr><tr><td><strong>Task</strong></td><td>Unité de travail délégué ; cycle : <code>submitted → working → completed / failed / canceled</code></td></tr><tr><td><strong>Artifact</strong></td><td>Résultat produit par une tâche (fichier, JSON, message)</td></tr><tr><td><strong>Part</strong></td><td>Fragment d'un message ou artifact : <code>TextPart</code>, <code>FilePart</code>, <code>DataPart</code></td></tr><tr><td><strong>Client / Server</strong></td><td>Un agent peut être les deux selon la direction de l'appel</td></tr></tbody></table>
+<table><thead><tr><th>Composant</th><th>Rôle</th></tr></thead><tbody><tr><td><strong>Agent Card</strong></td><td>Fichier JSON décrivant l'agent (skills, endpoint, auth) — publié sur <code>/.well-known/agent-card.json</code></td></tr><tr><td><strong>Task</strong></td><td>Unité de travail délégué ; cycle : <code>TASK_STATE_SUBMITTED → TASK_STATE_WORKING → TASK_STATE_COMPLETED / FAILED / CANCELED / REJECTED</code> (ou <code>INPUT_REQUIRED</code>, <code>AUTH_REQUIRED</code> en attente)</td></tr><tr><td><strong>Artifact</strong></td><td>Résultat produit par une tâche (fichier, JSON, message)</td></tr><tr><td><strong>Part</strong></td><td>Fragment d'un message ou artifact : un objet avec <code>text</code>, <code>url</code> ou <code>raw</code> (fichier), ou <code>data</code> (JSON)</td></tr><tr><td><strong>Client / Server</strong></td><td>Un agent peut être les deux selon la direction de l'appel</td></tr></tbody></table>
 <hr>
 <h2>Workflow en étapes</h2>
 <h3>1. Définir l'Agent Card</h3>
-<p>Fichier minimal exposé sur <code>GET /.well-known/agent.json</code> :</p>
+<p>Fichier minimal exposé sur <code>GET /.well-known/agent-card.json</code> :</p>
 <pre><code class="lang-json">{
   &quot;name&quot;: &quot;DataExtractorAgent&quot;,
   &quot;description&quot;: &quot;Extrait des données structurées depuis des documents PDF&quot;,
-  &quot;url&quot;: &quot;https://agent.example.com/a2a&quot;,
+  &quot;supportedInterfaces&quot;: [
+    {&quot;url&quot;: &quot;https://agent.example.com/a2a&quot;, &quot;protocolBinding&quot;: &quot;JSONRPC&quot;, &quot;protocolVersion&quot;: &quot;1.0&quot;}
+  ],
   &quot;version&quot;: &quot;1.0.0&quot;,
   &quot;capabilities&quot;: {
     &quot;streaming&quot;: true,
     &quot;pushNotifications&quot;: false
   },
-  &quot;authentication&quot;: {
-    &quot;schemes&quot;: [&quot;Bearer&quot;]
+  &quot;securitySchemes&quot;: {
+    &quot;bearer&quot;: {&quot;httpAuthSecurityScheme&quot;: {&quot;scheme&quot;: &quot;Bearer&quot;}}
   },
+  &quot;securityRequirements&quot;: [{&quot;schemes&quot;: {&quot;bearer&quot;: {&quot;list&quot;: []}}}],
+  &quot;defaultInputModes&quot;: [&quot;application/pdf&quot;],
+  &quot;defaultOutputModes&quot;: [&quot;application/json&quot;],
   &quot;skills&quot;: [
     {
       &quot;id&quot;: &quot;extract-invoice&quot;,
       &quot;name&quot;: &quot;Invoice Extraction&quot;,
       &quot;description&quot;: &quot;Retourne les champs clés d'une facture PDF&quot;,
+      &quot;tags&quot;: [&quot;facture&quot;, &quot;extraction&quot;, &quot;pdf&quot;],
       &quot;examples&quot;: [&quot;Extrais les montants de cette facture&quot;],
       &quot;inputModes&quot;: [&quot;application/pdf&quot;],
       &quot;outputModes&quot;: [&quot;application/json&quot;]
@@ -128,12 +135,12 @@ cp -r claude-skills-collection/skills/agent-a2a-protocol-guide ~/.claude/skills/
 <p><strong>Critère de décision — streaming</strong> : active <code>streaming: true</code> si les tâches durent &gt; 5 s ou produisent des résultats progressifs. Sinon, mode synchrone suffit.</p>
 <hr>
 <h3>2. Implémenter le serveur A2A (JSON-RPC 2.0)</h3>
-<p>Endpoint unique <code>POST /a2a</code> — méthodes requises :</p>
-<table><thead><tr><th>Méthode</th><th>Usage</th></tr></thead><tbody><tr><td><code>tasks/send</code></td><td>Tâche synchrone (réponse directe)</td></tr><tr><td><code>tasks/sendSubscribe</code></td><td>Tâche longue — SSE stream</td></tr><tr><td><code>tasks/get</code></td><td>Consulter statut + artifacts</td></tr><tr><td><code>tasks/cancel</code></td><td>Annuler une tâche en cours</td></tr></tbody></table>
+<p>Endpoint unique <code>POST /a2a</code> — méthodes principales (le client envoie l'en-tête <code>A2A-Version: 1.0</code>) :</p>
+<table><thead><tr><th>Méthode</th><th>Usage</th></tr></thead><tbody><tr><td><code>SendMessage</code></td><td>Tâche synchrone (réponse directe)</td></tr><tr><td><code>SendStreamingMessage</code></td><td>Tâche longue — SSE stream</td></tr><tr><td><code>GetTask</code></td><td>Consulter statut + artifacts</td></tr><tr><td><code>CancelTask</code></td><td>Annuler une tâche en cours</td></tr></tbody></table>
 <pre><code class="lang-python"># FastAPI — squelette minimal
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-import uuid, asyncio
+import uuid, asyncio, json
 
 app = FastAPI()
 
@@ -146,16 +153,21 @@ async def a2a_handler(request: Request):
     params = body.get(&quot;params&quot;, {})
     rpc_id = body.get(&quot;id&quot;)
 
-    if method == &quot;tasks/send&quot;:
-        task_id = str(uuid.uuid4())
-        result = await run_task(params)
-        tasks_store[task_id] = {&quot;status&quot;: &quot;completed&quot;, &quot;result&quot;: result}
-        return JSONResponse({
-            &quot;jsonrpc&quot;: &quot;2.0&quot;, &quot;id&quot;: rpc_id,
-            &quot;result&quot;: {&quot;id&quot;: task_id, &quot;status&quot;: {&quot;state&quot;: &quot;completed&quot;}, &quot;artifacts&quot;: [result]}
-        })
+    if method == &quot;SendMessage&quot;:
+        parts = await run_task(params[&quot;message&quot;])  # ex. : [{&quot;data&quot;: {&quot;total&quot;: 120.5}}]
+        task = {
+            &quot;id&quot;: str(uuid.uuid4()),  # toujours généré par le serveur
+            &quot;contextId&quot;: params[&quot;message&quot;].get(&quot;contextId&quot;) or str(uuid.uuid4()),
+            &quot;status&quot;: {&quot;state&quot;: &quot;TASK_STATE_COMPLETED&quot;},
+            &quot;artifacts&quot;: [{&quot;artifactId&quot;: str(uuid.uuid4()), &quot;parts&quot;: parts}],
+        }
+        tasks_store[task[&quot;id&quot;]] = task
+        return JSONResponse({&quot;jsonrpc&quot;: &quot;2.0&quot;, &quot;id&quot;: rpc_id, &quot;result&quot;: {&quot;task&quot;: task}})
 
-    if method == &quot;tasks/get&quot;:
+    if method == &quot;SendStreamingMessage&quot;:
+        return stream_task(params, rpc_id)  # voir étape 4
+
+    if method == &quot;GetTask&quot;:
         task_id = params[&quot;id&quot;]
         task = tasks_store.get(task_id)
         if not task:
@@ -167,15 +179,16 @@ async def a2a_handler(request: Request):
                          &quot;error&quot;: {&quot;code&quot;: -32601, &quot;message&quot;: &quot;Method not found&quot;}})</code></pre>
 <hr>
 <h3>3. Appeler un agent distant (côté client)</h3>
-<pre><code class="lang-python">import httpx, json
+<pre><code class="lang-python">import httpx, uuid
 
 async def send_task(agent_url: str, message: str, token: str) -&gt; dict:
     payload = {
-        &quot;jsonrpc&quot;: &quot;2.0&quot;, &quot;id&quot;: &quot;1&quot;, &quot;method&quot;: &quot;tasks/send&quot;,
+        &quot;jsonrpc&quot;: &quot;2.0&quot;, &quot;id&quot;: &quot;1&quot;, &quot;method&quot;: &quot;SendMessage&quot;,
         &quot;params&quot;: {
             &quot;message&quot;: {
-                &quot;role&quot;: &quot;user&quot;,
-                &quot;parts&quot;: [{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: message}]
+                &quot;messageId&quot;: str(uuid.uuid4()),
+                &quot;role&quot;: &quot;ROLE_USER&quot;,
+                &quot;parts&quot;: [{&quot;text&quot;: message}]
             }
         }
     }
@@ -183,34 +196,41 @@ async def send_task(agent_url: str, message: str, token: str) -&gt; dict:
         resp = await client.post(
             agent_url,
             json=payload,
-            headers={&quot;Authorization&quot;: f&quot;Bearer {token}&quot;},
+            headers={&quot;Authorization&quot;: f&quot;Bearer {token}&quot;, &quot;A2A-Version&quot;: &quot;1.0&quot;},
             timeout=30
         )
         resp.raise_for_status()
-        return resp.json()[&quot;result&quot;]</code></pre>
+        body = resp.json()
+        if &quot;error&quot; in body:  # erreur JSON-RPC : le code HTTP reste 200
+            raise RuntimeError(body[&quot;error&quot;][&quot;message&quot;])
+        return body[&quot;result&quot;]  # {&quot;task&quot;: {...}} ou {&quot;message&quot;: {...}}</code></pre>
 <hr>
-<h3>4. Streaming SSE (<code>tasks/sendSubscribe</code>)</h3>
-<pre><code class="lang-python">from fastapi.responses import StreamingResponse
+<h3>4. Streaming SSE (<code>SendStreamingMessage</code>)</h3>
+<pre><code class="lang-python"># Même endpoint POST /a2a : chaque événement est une réponse JSON-RPC complète
+def stream_task(params: dict, rpc_id) -&gt; StreamingResponse:
+    ids = {
+        &quot;taskId&quot;: str(uuid.uuid4()),
+        &quot;contextId&quot;: params[&quot;message&quot;].get(&quot;contextId&quot;) or str(uuid.uuid4()),
+    }
 
-@app.post(&quot;/a2a/stream&quot;)
-async def stream_task(request: Request):
-    body = await request.json()
+    def event(result: dict) -&gt; str:
+        return f&quot;data: {json.dumps({'jsonrpc': '2.0', 'id': rpc_id, 'result': result})}\n\n&quot;
 
     async def event_generator():
         # Mise à jour intermédiaire
-        yield f&quot;data: {json.dumps({'type': 'TaskStatusUpdateEvent', 'status': {'state': 'working'}})}\n\n&quot;
+        yield event({&quot;statusUpdate&quot;: {**ids, &quot;status&quot;: {&quot;state&quot;: &quot;TASK_STATE_WORKING&quot;}}})
         await asyncio.sleep(1)
         # Résultat final
-        artifact = {&quot;type&quot;: &quot;DataPart&quot;, &quot;data&quot;: {&quot;key&quot;: &quot;value&quot;}}
-        yield f&quot;data: {json.dumps({'type': 'TaskArtifactUpdateEvent', 'artifact': artifact})}\n\n&quot;
-        yield f&quot;data: {json.dumps({'type': 'TaskStatusUpdateEvent', 'status': {'state': 'completed'}})}\n\n&quot;
+        artifact = {&quot;artifactId&quot;: str(uuid.uuid4()), &quot;parts&quot;: [{&quot;data&quot;: {&quot;key&quot;: &quot;value&quot;}}]}
+        yield event({&quot;artifactUpdate&quot;: {**ids, &quot;artifact&quot;: artifact}})
+        yield event({&quot;statusUpdate&quot;: {**ids, &quot;status&quot;: {&quot;state&quot;: &quot;TASK_STATE_COMPLETED&quot;}}})
 
     return StreamingResponse(event_generator(), media_type=&quot;text/event-stream&quot;)</code></pre>
 <hr>
 <h3>5. Découverte et sélection d'agent</h3>
 <pre><code class="lang-python">async def discover_agent(base_url: str) -&gt; dict:
     async with httpx.AsyncClient() as client:
-        r = await client.get(f&quot;{base_url}/.well-known/agent.json&quot;, timeout=5)
+        r = await client.get(f&quot;{base_url}/.well-known/agent-card.json&quot;, timeout=5)
         r.raise_for_status()
         return r.json()
 
@@ -246,25 +266,25 @@ async def verify_token(authorization: str = Header(...)):
     tasks = [send_task(url, prompt, TOKEN) for url in agents]
     results = await asyncio.gather(*tasks, return_exceptions=True)
     return [r for r in results if not isinstance(r, Exception)]</code></pre>
-<p>Pattern <strong>chaîne séquentielle</strong> : sortie artifact de l'agent N devient le message d'entrée de l'agent N+1. Extraire le bon <code>Part</code> depuis <code>artifacts[0].parts</code>.</p>
+<p>Pattern <strong>chaîne séquentielle</strong> : sortie artifact de l'agent N devient le message d'entrée de l'agent N+1. Extraire le bon <code>Part</code> depuis <code>result[&quot;task&quot;][&quot;artifacts&quot;][0][&quot;parts&quot;]</code>.</p>
 <hr>
 <h3>8. Monitoring et debug</h3>
 <ul>
 <li>Propager un <code>X-Correlation-ID</code> dans tous les appels inter-agents.</li>
 <li>Logger : <code>task_id</code>, <code>agent_url</code>, <code>method</code>, <code>status_transition</code>, <code>duration_ms</code>.</li>
-<li>Alertes : tâches en état <code>working</code> depuis &gt; timeout configuré → déclencher <code>tasks/cancel</code>.</li>
-<li>Sanity check périodique : <code>GET /.well-known/agent.json</code> sur chaque agent du registre.</li>
+<li>Alertes : tâches en état <code>TASK_STATE_WORKING</code> depuis &gt; timeout configuré → déclencher <code>CancelTask</code>.</li>
+<li>Sanity check périodique : <code>GET /.well-known/agent-card.json</code> sur chaque agent du registre.</li>
 </ul>
 <hr>
 <h2>Garde-fous et anti-patterns</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Correct</th></tr></thead><tbody><tr><td>Stocker l'état des tâches en mémoire process</td><td>Perdu au redémarrage</td><td>Redis / DB persistante</td></tr><tr><td>Pas de timeout sur <code>tasks/send</code></td><td>Blocage indéfini</td><td>Timeout HTTP + <code>tasks/cancel</code> si dépassé</td></tr><tr><td>Agent Card statique en cache illimité</td><td>Capabilities obsolètes</td><td>TTL max 5 min, invalider sur erreur 404/401</td></tr><tr><td>Exposer <code>/.well-known/agent.json</code> sans auth</td><td>Enumération par tiers</td><td>Auth optionnelle mais recommandée en prod interne</td></tr><tr><td>Format propriétaire dans les <code>parts</code></td><td>Interop cassée</td><td>Utiliser <code>TextPart</code>, <code>FilePart</code>, <code>DataPart</code> standard</td></tr><tr><td>Ignorer les erreurs <code>return_exceptions</code> en gather</td><td>Résultats silencieusement manquants</td><td>Logger chaque exception, circuit breaker si taux &gt; seuil</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Correct</th></tr></thead><tbody><tr><td>Stocker l'état des tâches en mémoire process</td><td>Perdu au redémarrage</td><td>Redis / DB persistante</td></tr><tr><td>Pas de timeout sur <code>SendMessage</code></td><td>Blocage indéfini</td><td>Timeout HTTP + <code>CancelTask</code> si dépassé</td></tr><tr><td>Agent Card statique en cache illimité</td><td>Capabilities obsolètes</td><td>TTL max 5 min, invalider sur erreur 404/401</td></tr><tr><td>Exposer <code>/.well-known/agent-card.json</code> sans auth</td><td>Enumération par tiers</td><td>Auth optionnelle mais recommandée en prod interne</td></tr><tr><td>Format propriétaire dans les <code>parts</code></td><td>Interop cassée</td><td>Utiliser les champs standard <code>text</code>, <code>url</code> / <code>raw</code>, <code>data</code></td></tr><tr><td>Ignorer les erreurs <code>return_exceptions</code> en gather</td><td>Résultats silencieusement manquants</td><td>Logger chaque exception, circuit breaker si taux &gt; seuil</td></tr></tbody></table>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li>Versionner l'Agent Card (<code>&quot;version&quot;</code>) et gérer la compatibilité ascendante des skills.</li>
-<li>Implémenter idempotency via un <code>taskId</code> côté client — le serveur doit dédupliquer les renvois.</li>
-<li>Limiter la taille des artifacts inline : au-delà de 1 Mo, retourner une URL signée (<code>FilePart</code> avec <code>uri</code>).</li>
+<li>Implémenter l'idempotence via le <code>messageId</code> généré par le client — le serveur déduplique les renvois (le <code>taskId</code>, lui, est toujours généré par le serveur).</li>
+<li>Limiter la taille des artifacts inline : au-delà de 1 Mo, retourner une URL signée (<code>Part</code> avec <code>url</code>).</li>
 <li>Déclarer les <code>inputModes</code> / <code>outputModes</code> MIME précis : facilite la sélection automatique d'agent.</li>
-<li>Tester la conformité avec le SDK officiel Google A2A (<code>pip install a2a-sdk</code> ou <code>npm install @google/a2a</code>).</li>
+<li>Tester la conformité avec le SDK officiel A2A (<code>pip install a2a-sdk</code> ou <code>npm install @a2a-js/sdk</code>).</li>
 </ul>
 </article>
 </main>

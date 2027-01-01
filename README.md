@@ -50,14 +50,14 @@ Sept plugins découpent la collection par domaine. Chacun s'installe seul et ne 
 
 | Plugin | Domaine | Skills | Contexte permanent | Contenu |
 |--------|---------|-------:|-------------------:|---------|
-| `claude-skills-dev` | Développement & tests | 120 | ~18 596 tok | Skills de développement : langages et frameworks, architecture, API, tests, performance, debug, documentation. |
-| `claude-skills-agents` | Agents IA, LLM & prompting | 68 | ~11 599 tok | Conception d’agents et de systèmes multi-agents, serveurs MCP, orchestration LLM, RAG, fine-tuning, ingénierie de prompts. |
+| `claude-skills-dev` | Développement & tests | 120 | ~18 600 tok | Skills de développement : langages et frameworks, architecture, API, tests, performance, debug, documentation. |
+| `claude-skills-agents` | Agents IA, LLM & prompting | 68 | ~11 645 tok | Conception d’agents et de systèmes multi-agents, serveurs MCP, orchestration LLM, RAG, fine-tuning, ingénierie de prompts. |
 | `claude-skills-cloud-ops` | Cloud, DevOps & réseaux | 40 | ~5 858 tok | AWS/Azure/GCP, Kubernetes, Terraform, CI/CD, administration Linux, réseaux, API gateways, automatisation et IoT. |
 | `claude-skills-data` | Data & bases de données | 19 | ~2 721 tok | Modélisation et optimisation de bases (Postgres, SQL Server, MongoDB, Redis…), pipelines ETL, dbt, Kafka, BI et qualité de données. |
 | `claude-skills-security` | Sécurité | 10 | ~1 781 tok | Threat modeling, durcissement d’API, audit de dépendances, réponse à incident, conformité et architecture zero-trust. |
-| `claude-skills-business` | Business, carrière & écriture | 39 | ~6 225 tok | Propositions commerciales, CV et entretiens, freelancing, marketing et SEO, management d’équipe, rédaction et productivité. |
+| `claude-skills-business` | Business, carrière & écriture | 39 | ~6 226 tok | Propositions commerciales, CV et entretiens, freelancing, marketing et SEO, management d’équipe, rédaction et productivité. |
 | `claude-skills-life` | Santé, bien-être & vie quotidienne | 64 | ~11 664 tok | Suivi de santé, bien-être psychologique, parentalité, relations, apprentissage, budget personnel, démarches juridiques et voyage. Accompagnement, jamais un avis professionnel. |
-| `claude-skills-collection` | Tout | 348 | ~56 399 tok | Les 7 bundles réunis |
+| `claude-skills-collection` | Tout | 348 | ~56 449 tok | Les 7 bundles réunis |
 
 <!-- END:BUNDLES -->
 
@@ -80,6 +80,7 @@ iex "& { $(iwr -useb https://raw.githubusercontent.com/vantaflow/claude-skills-c
 ```
 
 > 📖 **Catalogue & manuels en ligne** : [vantaflow.github.io/claude-skills-collection/manuals](https://vantaflow.github.io/claude-skills-collection/manuals/) — un manuel détaillé par skill, recherche instantanée, installation en 1 commande.
+> 🗓️ **Ce qui change à chaque version** : [CHANGELOG](./CHANGELOG.md). Les 348 guides ont été relus et leurs faits vérifiés à la source en janvier 2027 ; une valeur qui bouge porte sa date. Une erreur ? [Signalez-la](https://github.com/vantaflow/claude-skills-collection/issues/new/choose).
 > 🤖 **Index machine-lisible** : [`skills.json`](./skills.json) (nom, catégorie, résumé, déclencheurs, chemins) pour vos propres outils.
 
 ---
@@ -94,6 +95,7 @@ iex "& { $(iwr -useb https://raw.githubusercontent.com/vantaflow/claude-skills-c
 ```bash
 npm run check          # frontmatter strict, collisions, longueurs, liens, compteurs, coût contexte
 npm run check:routing  # deux skills qui se disputent les mêmes déclencheurs
+npm run check:examples # syntaxe des exemples bash, json et python
 npm test               # tests des scripts de build (parsing, nommage, artefacts)
 npm run build          # check + routing + skills/ + manuals/ + catalogue + marketplace
 ```
@@ -104,7 +106,7 @@ npm run build          # check + routing + skills/ + manuals/ + catalogue + mark
 
 > ⚠️ `.claude-plugin/plugin.json` ne doit pas exister : les entrées de `marketplace.json` sont en `strict: false` et portent toutes les métadonnées. Sa seule présence fait échouer le chargement de **tous** les plugins (« conflicting manifests »). Le build s'arrête si le fichier réapparaît.
 
-La CI ([`validate.yml`](./.github/workflows/validate.yml)) rejoue check + routing + tests + build et échoue si un artefact committé n'est pas à jour. Détails : [CONTRIBUTING](./docs/CONTRIBUTING.md).
+La CI ([`validate.yml`](./.github/workflows/validate.yml)) rejoue check + routing + exemples + tests + build et échoue si un artefact committé n'est pas à jour. Détails : [CONTRIBUTING](./docs/CONTRIBUTING.md).
 
 ---
 

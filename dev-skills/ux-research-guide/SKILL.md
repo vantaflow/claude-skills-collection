@@ -1,6 +1,6 @@
 ---
 name: ux-research-guide
-description: Guide de recherche UX : interviews, tests utilisateurs, personas et analyse. Se déclenche avec "UX research", "recherche utilisateur", "interview utilisateur", "test utilisateur", "persona", "user testing", "usability", "parcours utilisateur". Also triggers on "user interviews", "usability testing".
+description: Guide de recherche UX — interviews, tests utilisateurs, personas et analyse. Se déclenche avec "UX research", "recherche utilisateur", "interview utilisateur", "test utilisateur", "persona", "user testing", "usability", "parcours utilisateur". Also triggers on "user interviews", "usability testing".
 ---
 
 # UX Research Guide
@@ -28,10 +28,10 @@ Critères de décision — utiliser un framework **SMART** :
 | Comprendre motivations/contexte | Entretiens semi-directifs | 5–8 | 45–60 min |
 | Valider une interface | Usability test modéré | 5–8 | 30–60 min |
 | Tester à grande échelle | Test non-modéré (Maze, Lookback) | 20–50 | 10–20 min |
-| Valider une arborescence | Tree testing (Treejack) | 50+ | 10 min |
+| Valider une arborescence | Tree testing (Optimal Workshop) | 50+ | 10 min |
 | Organiser le contenu | Card sorting (ouvert/fermé) | 15–30 | 20–30 min |
 | Mesurer un changement | A/B test | 1000+/variante | selon trafic |
-| Détecter des signaux faibles | Analytics + heatmaps (Hotjar) | — | continu |
+| Détecter des signaux faibles | Analytics + heatmaps (Hotjar, intégré à Contentsquare) | — | continu |
 
 **Règle des 5 participants** : pour les tests de facilité d'usage, 5 utilisateurs détectent ~85 % des problèmes. Augmenter l'échantillon si plusieurs segments cibles distincts.
 

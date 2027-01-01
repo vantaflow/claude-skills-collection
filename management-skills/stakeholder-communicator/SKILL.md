@@ -13,17 +13,17 @@ Avant d'écrire quoi que ce soit, remplir la matrice pouvoir/intérêt :
 
 | Partie prenante | Pouvoir (1-5) | Intérêt (1-5) | Stratégie         | Fréquence |
 |----------------|--------------|--------------|-------------------|-----------|
-| DG / sponsor    | 5            | 3            | Garder informé    | Bi-mensuel |
+| DG / sponsor    | 5            | 3            | Satisfaire        | Bi-mensuel |
 | Chef de projet  | 3            | 5            | Collaboration     | Hebdo      |
-| Équipe tech     | 2            | 5            | Consulter         | Quotidien  |
+| Équipe tech     | 2            | 5            | Tenir informé     | Quotidien  |
 | Client métier   | 4            | 4            | Gérer activement  | Hebdo      |
 | DSI             | 4            | 2            | Satisfaire        | Mensuel    |
 
 **Règle de décision :**
 - Pouvoir ≥ 4 ET Intérêt ≥ 4 → gestion active, communication directe
-- Pouvoir ≥ 4 ET Intérêt < 3 → satisfaire sans sur-communiquer
-- Pouvoir < 3 ET Intérêt ≥ 4 → tenir informé, source de feedback
-- Pouvoir < 3 ET Intérêt < 3 → surveiller, communication minimale
+- Pouvoir ≥ 4 ET Intérêt ≤ 3 → satisfaire sans sur-communiquer
+- Pouvoir ≤ 3 ET Intérêt ≥ 4 → tenir informé, source de feedback
+- Pouvoir ≤ 3 ET Intérêt ≤ 3 → surveiller, communication minimale
 
 ---
 

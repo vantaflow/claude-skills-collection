@@ -134,12 +134,13 @@ const Button = ({
 <li>Exposer <code>className</code> / <code>style</code> pour permettre l'extension sans override.</li>
 </ul>
 <h3>3. Choix du pattern d'architecture</h3>
-<table><thead><tr><th>Cas d'usage</th><th>Pattern recommandé</th></tr></thead><tbody><tr><td>Composant simple, état local</td><td>Composant fonctionnel + hooks</td></tr><tr><td>Composant avec sous-parties couplées</td><td>Compound components (<code>&lt;Select&gt;&lt;Option&gt;</code>)</td></tr><tr><td>Logique réutilisable cross-composants</td><td>Custom hook</td></tr><tr><td>Inversion de contrôle sur le rendu</td><td>Render props / slot</td></tr><tr><td>Composant wrapper transparent</td><td><code>forwardRef</code> + <code>useImperativeHandle</code></td></tr></tbody></table>
+<table><thead><tr><th>Cas d'usage</th><th>Pattern recommandé</th></tr></thead><tbody><tr><td>Composant simple, état local</td><td>Composant fonctionnel + hooks</td></tr><tr><td>Composant avec sous-parties couplées</td><td>Compound components (<code>&lt;Select&gt;&lt;Option&gt;</code>)</td></tr><tr><td>Logique réutilisable cross-composants</td><td>Custom hook</td></tr><tr><td>Inversion de contrôle sur le rendu</td><td>Render props / slot</td></tr><tr><td>Composant wrapper transparent</td><td>prop <code>ref</code> (React 19 ; <code>forwardRef</code> avant) + <code>useImperativeHandle</code></td></tr></tbody></table>
 <pre><code class="lang-tsx">// Compound components — exemple Select
 const Select = ({ children, onChange }: SelectProps) =&gt; {
   const [value, setValue] = useState('');
+  const select = (next: string) =&gt; { setValue(next); onChange?.(next); };
   return (
-    &lt;SelectContext.Provider value={{ value, onChange: setValue }}&gt;
+    &lt;SelectContext.Provider value={{ value, onChange: select }}&gt;
       &lt;div role=&quot;listbox&quot;&gt;{children}&lt;/div&gt;
     &lt;/SelectContext.Provider&gt;
   );
@@ -201,7 +202,8 @@ const Dialog = ({ title, onClose, children }: DialogProps) =&gt; {
 };</code></pre>
 <h3>7. Tests avec React Testing Library</h3>
 <pre><code class="lang-tsx">// Tester le comportement, pas l'implémentation
-import { render, screen, userEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 test('appelle onClick avec le bon argument', async () =&gt; {
   const handleClick = vi.fn();
@@ -219,7 +221,7 @@ test('bouton disabled ne déclenche pas onClick', async () =&gt; {
 <p>Sélecteurs par priorité (RTL) : <code>getByRole</code> &gt; <code>getByLabelText</code> &gt; <code>getByText</code> &gt; <code>getByTestId</code> (dernier recours).</p>
 <h3>8. Story Storybook</h3>
 <pre><code class="lang-tsx">// Button.stories.tsx
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite'; // paquet du framework : react-vite, nextjs-vite…
 import { Button } from './Button';
 
 const meta: Meta&lt;typeof Button&gt; = {
@@ -240,7 +242,7 @@ export const Disabled: StoryObj&lt;typeof Button&gt; = { args: { disabled: true 
 <li><strong>Composant &gt; 300 lignes</strong> → signe de violation du SRP, extraire en sous-composants ou hooks.</li>
 <li><strong>Typage <code>any</code> ou <code>object</code></strong> → typer précisément ; utiliser <code>unknown</code> + assertion si nécessaire.</li>
 <li><strong>Logique métier dans le composant</strong> → extraire dans un custom hook ou un service pur.</li>
-<li><strong>forwardRef oublié</strong> → tout composant wrappé par une librairie UI doit exposer <code>forwardRef</code>.</li>
+<li><strong>ref non transmise</strong> → tout composant wrappé par une librairie UI doit transmettre <code>ref</code> : simple prop depuis React 19, <code>forwardRef</code> avant.</li>
 </ul>
 <h2>Bonnes pratiques 2026</h2>
 <ul>

@@ -102,7 +102,9 @@ cp -r claude-skills-collection/skills/dev-express-guide ~/.claude/skills/</div><
 npm init -y
 npm install express helmet cors morgan compression express-rate-limit
 npm install zod jsonwebtoken bcryptjs
-npm install -D typescript ts-node @types/express @types/node nodemon jest supertest</code></pre>
+npm install -D typescript ts-node nodemon jest ts-jest supertest \
+  @types/node @types/express @types/cors @types/morgan @types/compression \
+  @types/jsonwebtoken @types/jest @types/supertest</code></pre>
 <p>Structure recommandée (feature-based) :</p>
 <pre><code>src/
   app.ts          ← config Express, middleware globaux
@@ -162,7 +164,7 @@ router.use('/users', userRouter);
 // router.use('/products', productRouter);
 export { router };</code></pre>
 <h3>4. Pattern controller → service</h3>
-<pre><code class="lang-ts">// middleware/asyncHandler.ts
+<pre><code class="lang-ts">// middleware/asyncHandler.ts — utile avec Express 4 ; Express 5 transmet seul les promesses rejetées à l'error handler
 import { RequestHandler } from 'express';
 export const asyncHandler =
   (fn: RequestHandler): RequestHandler =&gt;
@@ -184,16 +186,17 @@ import bcrypt from 'bcryptjs';
 export const UserService = {
   async create(data: CreateUserDto) {
     const hashed = await bcrypt.hash(data.password, 12);
-    return prisma.user.create({ data: { ...data, password: hashed } });
+    // omit : sans lui, l'API renverrait le mot de passe haché au client
+    return prisma.user.create({ data: { ...data, password: hashed }, omit: { password: true } });
   },
 };</code></pre>
 <h3>5. Validation avec Zod</h3>
-<pre><code class="lang-ts">// middleware/validate.ts
-import { AnyZodObject } from 'zod';
+<pre><code class="lang-ts">// middleware/validate.ts (Zod 4)
+import { flattenError, type ZodObject } from 'zod';
 import { RequestHandler } from 'express';
 
 export const validate =
-  (schema: AnyZodObject): RequestHandler =&gt;
+  (schema: ZodObject): RequestHandler =&gt;
   (req, _res, next) =&gt; {
     const result = schema.safeParse({
       body: req.body,
@@ -201,7 +204,7 @@ export const validate =
       query: req.query,
     });
     if (!result.success) {
-      return next({ status: 422, errors: result.error.flatten() });
+      return next({ status: 422, message: 'Données invalides', errors: flattenError(result.error) });
     }
     req.body = result.data.body;
     next();
@@ -211,7 +214,7 @@ export const validate =
 import { z } from 'zod';
 export const createUserSchema = z.object({
   body: z.object({
-    email: z.string().email(),
+    email: z.email(),
     password: z.string().min(8),
     name: z.string().min(2).max(100),
   }),
@@ -236,14 +239,15 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) =&gt; {
   const status = err instanceof AppError ? err.statusCode : err.status ?? 500;
   res.status(status).json({
     success: false,
-    message: err.message ?? 'Internal Server Error',
+    // Le message d'une erreur 500 peut révéler du SQL ou des chemins : le journaliser, ne pas l'envoyer
+    message: status &lt; 500 ? err.message : 'Internal Server Error',
     errors: err.errors ?? undefined,
     ...(process.env.NODE_ENV === 'development' &amp;&amp; { stack: err.stack }),
   });
 };</code></pre>
 <h3>7. Authentification JWT</h3>
 <pre><code class="lang-ts">// middleware/auth.ts
-import jwt from 'jsonwebtoken';
+import jwt, { type JwtPayload } from 'jsonwebtoken';
 import { RequestHandler } from 'express';
 import { AppError } from '../utils/AppError';
 
@@ -301,10 +305,10 @@ describe('POST /api/v1/users', () =&gt; {
 <table><thead><tr><th>Besoin</th><th>Choix</th></tr></thead><tbody><tr><td>API REST simple</td><td>Express + Zod + Prisma</td></tr><tr><td>Temps réel</td><td>Express + Socket.io ou passer à Fastify</td></tr><tr><td>Auth OAuth2/OIDC</td><td><code>passport.js</code> + stratégies</td></tr><tr><td>Validation complexe</td><td>Zod (TS-first) &gt; Joi</td></tr><tr><td>ORM</td><td>Prisma (TypeScript), Mongoose (MongoDB)</td></tr><tr><td>Logging structuré</td><td><code>pino</code> + <code>pino-http</code> (plus rapide que morgan)</td></tr><tr><td>Haute performance</td><td>Envisager Fastify (3× plus rapide)</td></tr></tbody></table>
 <h2>Anti-patterns / pièges</h2>
 <ul>
-<li><strong>try-catch dans chaque route</strong> — utilise <code>asyncHandler</code>, sinon une exception non catchée crash le process.</li>
+<li><strong>try-catch dans chaque route</strong> — inutile : Express 5 passe les erreurs des handlers async à l'error handler. En Express 4, utilise <code>asyncHandler</code>, sinon une exception non catchée crash le process.</li>
 <li><strong>Logique métier dans les routes</strong> — non testable, non réutilisable ; toujours isoler dans un service.</li>
 <li><strong><code>app.use(express.json())</code> après les routes</strong> — les routes ne verront pas le body parsé. L'ordre des middleware EST la logique.</li>
-<li><strong>Oublier <code>next(err)</code> dans les middleware async</strong> — une <code>Promise</code> rejetée sans <code>.catch(next)</code> ou <code>asyncHandler</code> ne déclenche pas l'error handler.</li>
+<li><strong>Oublier <code>next(err)</code> dans les middleware async (Express 4)</strong> — une <code>Promise</code> rejetée sans <code>.catch(next)</code> ou <code>asyncHandler</code> ne déclenche pas l'error handler.</li>
 <li><strong><code>res.send()</code> après <code>res.json()</code></strong> — double send → crash. Toujours <code>return res.json(...)</code>.</li>
 <li><strong>Variables d'env en dur</strong> — utiliser <code>dotenv</code> + valider avec <code>envalid</code> ou Zod au démarrage.</li>
 <li><strong>Pas de rate limiting</strong> — brute force triviale sans <code>express-rate-limit</code> ou un WAF upstream.</li>
@@ -313,7 +317,7 @@ describe('POST /api/v1/users', () =&gt; {
 </ul>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>TypeScript strict</strong> (<code>&quot;strict&quot;: true</code>) — évite les bugs de runtime sur <code>req.params</code> / <code>req.query</code> (toujours <code>string</code>).</li>
+<li><strong>TypeScript strict</strong> (<code>&quot;strict&quot;: true</code>) — évite les bugs de runtime sur <code>req.params</code> / <code>req.query</code> : jamais de nombre, et <code>req.query.x</code> peut être une chaîne, un tableau ou un objet (valider avec Zod).</li>
 <li><strong>Versioning d'API</strong> — préfixer <code>/api/v1/</code> dès le début, impossible à ajouter proprement après coup.</li>
 <li><strong>Format de réponse uniforme</strong> — <code>{ success, data, error, message, meta }</code> sur toutes les routes, y compris erreurs.</li>
 <li><strong>Health check</strong> — <code>GET /health</code> renvoie <code>{ status: &quot;ok&quot;, uptime, db: &quot;connected&quot; }</code> pour les load balancers / k8s.</li>

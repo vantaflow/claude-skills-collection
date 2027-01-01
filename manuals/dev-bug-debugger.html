@@ -173,19 +173,19 @@ const name = user?.profile?.name ?? 'Inconnu';</code></pre>
 <pre><code class="lang-bash"># Git — trouver le commit qui a introduit le bug
 git bisect start
 git bisect bad HEAD
-git bisect good &lt;commit-ok&gt;
+git bisect good &quot;&lt;commit-ok&gt;&quot;
 
 # Node.js — lancer avec inspect
 node --inspect-brk index.js
 
 # Docker — logs du container
-docker logs --tail=100 -f &lt;container&gt;
+docker logs --tail=100 -f &quot;&lt;container&gt;&quot;
 
 # Linux — tracer les appels système
-strace -p &lt;pid&gt; 2&gt;&amp;1 | grep -v ENOENT
+strace -p &quot;&lt;pid&gt;&quot; 2&gt;&amp;1 | grep -v ENOENT
 
 # .NET — heap dump
-dotnet-dump collect -p &lt;pid&gt;</code></pre>
+dotnet-dump collect -p &quot;&lt;pid&gt;&quot;</code></pre>
 <hr>
 <h2>Critères de décision — quand escalader</h2>
 <ul>

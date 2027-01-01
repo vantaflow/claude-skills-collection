@@ -136,7 +136,7 @@ SI refus total sans contrepartie :
 
 ## Bonnes pratiques 2026
 
-- Les offres avec **fourchette affichée** sont de plus en plus courantes (obligation légale en UE) : positionner sa demande dans le tiers supérieur.
+- Les offres avec **fourchette affichée** sont de plus en plus courantes (directive (UE) 2023/970, à transposer avant le 07/06/2026 ; en France, la loi n'était pas encore adoptée fin 2026 — à revérifier) : positionner sa demande dans le tiers supérieur.
 - Dans les secteurs tech, Levels.fyi et les communautés Slack sectorielles donnent des données peer-to-peer plus précises que les agrégateurs classiques.
 - La **négociation asynchrone** (Slack/email) est normalisée post-pandémie ; adapter le script écrit avec moins de silence et plus de reformulation explicite.
 - En contexte MENA (Tunisie, Maroc, EAU) : la première offre est souvent délibérément basse ; contrer est attendu et non perçu comme agressif.

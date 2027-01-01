@@ -84,7 +84,7 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center;color:v
 <p style="margin-top:.8rem;color:var(--text-muted);font-size:.9rem">Ou tapez <code style="font-family:'JetBrains Mono',monospace;font-size:.82em">/ai-ml-nlp-pipeline-designer</code> dans une session Claude Code, ou décrivez simplement votre besoin — le skill se déclenche automatiquement via le <a href="https://github.com/vantaflow/claude-skills-collection/tree/main/agent-skills/skill-router">skill-router</a>.</p>
 </div>
 
-<div class="panel"><h2>🔑 Déclencheurs automatiques</h2><p style="color:var(--text-muted);font-size:.9rem;margin-bottom:.8rem">Le skill s'active automatiquement quand votre demande contient :</p><div class="triggers"><span class="trigger">NLP\</span><span class="trigger">traitement du langage\</span><span class="trigger">NER\</span><span class="trigger">sentiment analysis\</span><span class="trigger">text classification\</span><span class="trigger">spaCy\</span><span class="trigger">HuggingFace\</span><span class="trigger">NLP</span><span class="trigger">traitement du langage</span><span class="trigger">NER</span><span class="trigger">sentiment analysis</span><span class="trigger">text classification</span></div></div>
+<div class="panel"><h2>🔑 Déclencheurs automatiques</h2><p style="color:var(--text-muted);font-size:.9rem;margin-bottom:.8rem">Le skill s'active automatiquement quand votre demande contient :</p><div class="triggers"><span class="trigger">NLP</span><span class="trigger">traitement du langage</span><span class="trigger">NER</span><span class="trigger">sentiment analysis</span><span class="trigger">text classification</span><span class="trigger">spaCy</span><span class="trigger">HuggingFace</span><span class="trigger">NLP pipeline</span><span class="trigger">named entity recognition</span><span class="trigger">embeddings pipeline</span></div></div>
 
 <div class="panel">
 <h2>📦 Installation manuelle</h2>
@@ -100,15 +100,16 @@ cp -r claude-skills-collection/skills/ai-ml-nlp-pipeline-designer ~/.claude/skil
 <hr>
 <h2>Étape 1 — Cadrer la tâche et choisir l'approche</h2>
 <p><strong>Questions à trancher avant tout code :</strong></p>
-<table><thead><tr><th>Critère</th><th>Approche légère</th><th>Approche Transformer</th></tr></thead><tbody><tr><td>&lt; 10 k exemples annotés</td><td>TF-IDF + sklearn</td><td>SetFit / few-shot</td></tr><tr><td>Latence &lt; 50 ms</td><td>DistilBERT, FastText</td><td>Non</td></tr><tr><td>Corpus français</td><td>CamemBERT, FlauBERT</td><td>XLM-RoBERTa si multilingue</td></tr><tr><td>Généralisation zero-shot</td><td>Non</td><td>NLI (MNLI) ou GPT-4o</td></tr><tr><td>Tâche extractive simple</td><td>regex + spaCy rules</td><td>Rarement utile</td></tr></tbody></table>
+<table><thead><tr><th>Critère</th><th>Approche légère</th><th>Approche Transformer</th></tr></thead><tbody><tr><td>&lt; 10 k exemples annotés</td><td>TF-IDF + sklearn</td><td>SetFit / few-shot</td></tr><tr><td>Latence &lt; 50 ms</td><td>FastText, TF-IDF + sklearn</td><td>DistilBERT / DistilCamemBERT (ONNX)</td></tr><tr><td>Corpus français</td><td>spaCy <code>fr_core_news_lg</code></td><td>CamemBERT, CamemBERTav2 ; XLM-RoBERTa si multilingue</td></tr><tr><td>Généralisation zero-shot</td><td>Non</td><td>NLI multilingue ou LLM (Claude Haiku 5.5, GPT-6 Luna)</td></tr><tr><td>Tâche extractive simple</td><td>regex + spaCy rules</td><td>Rarement utile</td></tr></tbody></table>
 <p><strong>Tâches → modèles recommandés (2026) :</strong></p>
 <ul>
-<li>Classification texte : <code>CamemBERT-base</code> (FR), <code>DeBERTa-v3-base</code> (EN)</li>
+<li>Classification texte : <code>almanach/camembertav2-base</code> ou <code>camembert-base</code> (FR), <code>microsoft/deberta-v3-base</code> (EN)</li>
 <li>NER : <code>spaCy fr_core_news_lg</code> (règles + statistique), <code>bert-base-multilingual-cased</code> fine-tuné</li>
-<li>Sentiment : <code>nlptown/bert-base-multilingual-uncased-sentiment</code>, ou zero-shot <code>facebook/bart-large-mnli</code></li>
-<li>Summarization : <code>facebook/bart-large-cnn</code>, <code>moussaKam/barthez-orangesum-abstract</code> (FR)</li>
-<li>QA extractif : <code>deepset/camembert-base-squad2</code> (FR)</li>
+<li>Sentiment : <code>nlptown/bert-base-multilingual-uncased-sentiment</code> (avis produits, 1 à 5 étoiles), ou zero-shot <code>cmarkea/distilcamembert-base-nli</code> (FR) — <code>facebook/bart-large-mnli</code> est anglais seulement</li>
+<li>Summarization : <code>facebook/bart-large-cnn</code> (EN), <code>moussaKam/barthez-orangesum-abstract</code> (FR), ou un LLM</li>
+<li>QA extractif : <code>AgentPublic/camembert-base-squadFR-fquad-piaf</code> (FR)</li>
 </ul>
+<p>Transformers 5 a retiré les pipelines <code>summarization</code>, <code>translation</code>, <code>question-answering</code> et <code>text2text-generation</code> : charger le modèle avec sa classe (<code>AutoModelForSeq2SeqLM</code>, <code>AutoModelForQuestionAnswering</code>) ou passer par un LLM.</p>
 <hr>
 <h2>Étape 2 — Prétraitement du corpus</h2>
 <pre><code class="lang-python">import re, unicodedata
@@ -121,12 +122,17 @@ def clean_text(text: str) -&gt; str:
     text = re.sub(r&quot;\s+&quot;, &quot; &quot;, text).strip()
     return text
 
-# Chunking pour textes longs (sliding window)
-def chunk_text(text: str, max_tokens: int = 400, overlap: int = 50) -&gt; list[str]:
-    words = text.split()
+# Chunking pour textes longs (sliding window), compté en vrais tokens :
+# 400 mots français font souvent plus de 512 tokens, et le surplus serait coupé en silence
+def chunk_text(text: str, tokenizer, max_tokens: int = 400, overlap: int = 50) -&gt; list[str]:
+    enc = tokenizer(text, add_special_tokens=False, return_offsets_mapping=True, truncation=False)
+    spans = enc[&quot;offset_mapping&quot;]
     chunks = []
-    for i in range(0, len(words), max_tokens - overlap):
-        chunks.append(&quot; &quot;.join(words[i : i + max_tokens]))
+    for i in range(0, len(spans), max_tokens - overlap):
+        window = spans[i : i + max_tokens]
+        chunks.append(text[window[0][0] : window[-1][1]])
+        if i + max_tokens &gt;= len(spans):
+            break
     return chunks</code></pre>
 <p><strong>Points critiques :</strong></p>
 <ul>
@@ -178,9 +184,9 @@ args = TrainingArguments(
     per_device_eval_batch_size=32,
     learning_rate=2e-5,          # 2e-5 à 5e-5 pour BERT-like
     weight_decay=0.01,
-    warmup_ratio=0.1,
-    evaluation_strategy=&quot;epoch&quot;,
-    save_strategy=&quot;best&quot;,
+    warmup_steps=0.1,            # &lt; 1 : fraction des pas (warmup_ratio retiré dans Transformers 5)
+    eval_strategy=&quot;epoch&quot;,       # ex-evaluation_strategy
+    save_strategy=&quot;epoch&quot;,
     load_best_model_at_end=True,
     metric_for_best_model=&quot;f1&quot;,
     fp16=True,                   # activer si GPU CUDA disponible
@@ -194,13 +200,15 @@ def compute_metrics(eval_pred):
 
 trainer = Trainer(model=model, args=args,
                   train_dataset=train_ds, eval_dataset=val_ds,
+                  processing_class=tokenizer,      # enregistré avec le modèle
                   compute_metrics=compute_metrics)
-trainer.train()</code></pre>
+trainer.train()
+trainer.save_model(&quot;./best-model&quot;)                 # le meilleur modèle, chemin utilisé à l'étape 7</code></pre>
 <p><strong>Hyperparamètres clés :</strong></p>
 <ul>
 <li><code>learning_rate</code> : 2e-5 (sûr), 5e-5 si dataset &gt; 10k, 1e-5 si on gèle les couches basses.</li>
-<li><code>warmup_ratio</code> : 0.06–0.1 pour éviter les instabilités en début d'entraînement.</li>
-<li>Geler les 6 premières couches si &lt; 1000 exemples : <code>for p in model.bert.encoder.layer[:6].parameters(): p.requires_grad = False</code></li>
+<li><code>warmup_steps</code> : 0.06–0.1 (fraction des pas) pour éviter les instabilités en début d'entraînement.</li>
+<li>Geler les 6 premières couches si &lt; 1000 exemples : <code>for p in model.base_model.encoder.layer[:6].parameters(): p.requires_grad = False</code> (<code>model.bert</code> n'existe pas sur CamemBERT, dont le corps s'appelle <code>roberta</code>)</li>
 </ul>
 <hr>
 <h2>Étape 5 — Pipeline spaCy (règles + ML, production rapide)</h2>
@@ -243,10 +251,12 @@ from collections import Counter
 Counter((t, p) for _, t, p in errors).most_common(10)</code></pre>
 <hr>
 <h2>Étape 7 — Mise en production</h2>
-<pre><code class="lang-python"># Sérialisation optimisée
+<pre><code class="lang-python"># Sérialisation optimisée : pip install &quot;optimum-onnx[onnxruntime]&quot;
+# Dans un environnement à part : optimum-onnx 0.1.0 (au 01/01/2027) exige transformers &lt; 4.58,
+# incompatible avec l'environnement d'entraînement en Transformers 5
 from optimum.onnxruntime import ORTModelForSequenceClassification
 
-model_ort = ORTModelForSequenceClassification.from_pretrained(&quot;./checkpoints&quot;, export=True)
+model_ort = ORTModelForSequenceClassification.from_pretrained(&quot;./best-model&quot;, export=True)
 model_ort.save_pretrained(&quot;./model_onnx&quot;)
 # Latence divisée par 2–4 vs PyTorch CPU
 
@@ -260,12 +270,12 @@ results = classifier(texts, batch_size=32, truncation=True)</code></pre>
 <li>[ ] Versionner ensemble : <code>tokenizer/</code> + <code>model/</code> + <code>config.json</code> + code de prétraitement.</li>
 <li>[ ] Tester le pipeline sur des textes vides, très longs, avec caractères spéciaux.</li>
 <li>[ ] Ajouter un timeout et un fallback (réponse par défaut) si latence dépassée.</li>
-<li>[ ] Logger les entrées et prédictions (échantillon 1%) pour détecter le drift.</li>
+<li>[ ] Logger les entrées et prédictions (échantillon 1%) pour détecter le drift, données personnelles masquées.</li>
 <li>[ ] Définir un seuil de confiance minimum — rejeter les prédictions &lt; seuil.</li>
 </ul>
 <hr>
 <h2>Anti-patterns et pièges fréquents</h2>
-<table><thead><tr><th>Piège</th><th>Symptôme</th><th>Correction</th></tr></thead><tbody><tr><td>Évaluer sur les données d'entraînement</td><td>F1 = 0.99 en train, 0.60 en test</td><td>Split strict, entity-level pour NER</td></tr><tr><td>Même tokenizer que le pré-entraînement non respecté</td><td>Résultats incohérents</td><td><code>AutoTokenizer.from_pretrained(model_name)</code> toujours</td></tr><tr><td>Textes &gt; 512 tokens tronqués silencieusement</td><td>Perte d'information en fin de doc</td><td>Sliding window ou chunking explicite</td></tr><tr><td>Stopwords supprimés avant Transformer</td><td>Dégradation des performances</td><td>Ne supprimer les stopwords que pour TF-IDF/classiques</td></tr><tr><td>Modèle anglais sur corpus français</td><td>F1 -15 à -30 points vs CamemBERT</td><td>Toujours aligner langue modèle / langue corpus</td></tr><tr><td>Fine-tuning sans warmup</td><td>Loss diverge en début d'entraînement</td><td><code>warmup_ratio=0.1</code> minimum</td></tr><tr><td>Batch trop petit (1-2) avec BN</td><td>Gradients instables</td><td>batch_size &gt;= 8, gradient_accumulation si mémoire limitée</td></tr><tr><td>Label imbalance ignoré</td><td>Modèle prédit toujours la classe majoritaire</td><td><code>class_weight=&quot;balanced&quot;</code> ou oversampling (imbalanced-learn)</td></tr></tbody></table>
+<table><thead><tr><th>Piège</th><th>Symptôme</th><th>Correction</th></tr></thead><tbody><tr><td>Évaluer sur les données d'entraînement</td><td>F1 = 0.99 en train, 0.60 en test</td><td>Split strict, entity-level pour NER</td></tr><tr><td>Même tokenizer que le pré-entraînement non respecté</td><td>Résultats incohérents</td><td><code>AutoTokenizer.from_pretrained(model_name)</code> toujours</td></tr><tr><td>Textes &gt; 512 tokens tronqués silencieusement</td><td>Perte d'information en fin de doc</td><td>Sliding window ou chunking explicite</td></tr><tr><td>Stopwords supprimés avant Transformer</td><td>Dégradation des performances</td><td>Ne supprimer les stopwords que pour TF-IDF/classiques</td></tr><tr><td>Modèle anglais sur corpus français</td><td>F1 -15 à -30 points vs CamemBERT</td><td>Toujours aligner langue modèle / langue corpus</td></tr><tr><td>Fine-tuning sans warmup</td><td>Loss diverge en début d'entraînement</td><td><code>warmup_steps=0.1</code></td></tr><tr><td>Batch trop petit (1-2)</td><td>Gradients bruités</td><td>batch effectif &gt;= 8, <code>gradient_accumulation_steps</code> si mémoire limitée</td></tr><tr><td>Label imbalance ignoré</td><td>Modèle prédit toujours la classe majoritaire</td><td>sklearn : <code>class_weight=&quot;balanced&quot;</code> ; Trainer : <code>CrossEntropyLoss(weight=...)</code> dans <code>compute_loss</code>, ou oversampling</td></tr></tbody></table>
 <hr>
 <h2>Ressources et outils clés (2026)</h2>
 <ul>

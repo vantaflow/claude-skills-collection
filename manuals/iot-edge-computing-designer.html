@@ -106,16 +106,17 @@ cp -r claude-skills-collection/skills/iot-edge-computing-designer ~/.claude/skil
                ↓ filtrage        ↓ buffer         ↓ modèles ML
                local &lt; 10 ms     local &lt; 500 ms   batch</code></pre>
 <ul>
-<li><strong>Edge node</strong> : Raspberry Pi 5, NVIDIA Jetson Orin, Coral Dev Board, PLC industriel</li>
+<li><strong>Edge node</strong> : Raspberry Pi 5, NVIDIA Jetson Orin, PLC industriel</li>
 <li><strong>Fog gateway</strong> : x86 mini-PC, routeur industriel (Moxa, Advantech)</li>
-<li><strong>Cloud</strong> : AWS Greengrass hub, Azure IoT Hub, GCP Cloud IoT (ou on-prem)</li>
+<li><strong>Cloud</strong> : AWS IoT Core + Greengrass, Azure IoT Hub (ou on-prem, broker MQTT). Google Cloud IoT Core est fermé depuis août 2023 : sur GCP, passer par un broker tiers (EMQX, HiveMQ)</li>
 </ul>
 <p><strong>Règle d'affectation</strong> : si la décision doit se prendre en &lt; 100 ms ou si la donnée n'a pas de valeur au-delà du site, elle reste en edge. Tout le reste monte au cloud.</p>
 <h3>3. Sélection matérielle</h3>
-<pre><code>Charge de calcul faible  → Raspberry Pi 5 (8 Go) + Coral USB Accelerator
+<pre><code>Charge de calcul faible  → Raspberry Pi 5 (8 Go), avec AI HAT+ (Hailo) si l'inférence sur CPU ne suffit pas
 Vision par ordinateur    → NVIDIA Jetson Orin NX (16 Go, 100 TOPS)
-Industrie / -40°C/+85°C → Advantech MIC-720AI ou Moxa V2406C
+Industrie / -40 à +70 °C → Moxa V2406C (version « wide temperature ») ; au-delà, vérifier la fiche du fabricant
 Ultra-faible conso       → ESP32-S3 (inférence ML embarquée, ~240 MHz)</code></pre>
+<p>Ne plus partir sur les accélérateurs <strong>Coral Edge TPU</strong> (USB, Dev Board) pour un nouveau projet : dépôts <code>google-coral</code> archivés, runtime sans nouvelle version, produits retirés chez les revendeurs. Un parc existant demande un modèle <code>.tflite</code> entièrement INT8 passé par <code>edgetpu_compiler</code>.</p>
 <p>Checklist matérielle :</p>
 <ul>
 <li>[ ] Température opérationnelle compatible avec le site</li>
@@ -156,20 +157,19 @@ def flush_to_cloud(endpoint: str):
         ids = [r[0] for r in rows]
         batch = [r[1] for r in rows]
         try:
-            requests.post(endpoint, json=batch, timeout=10)
+            # raise_for_status : sans lui, une erreur 500 marquerait les données comme envoyées (perte)
+            requests.post(endpoint, json=batch, timeout=10).raise_for_status()
             cx.execute(f&quot;UPDATE queue SET sent=1 WHERE id IN ({','.join('?'*len(ids))})&quot;, ids)
-        except Exception:
+        except requests.RequestException:
             pass  # retry au prochain cycle</code></pre>
 <p><strong>Gestion des conflits</strong> : utiliser des timestamps logiques (Lamport clock) ou des CRDTs pour les données métriques. Pour les commandes, FIFO strict + idempotency key.</p>
 <h3>5. Synchronisation cloud</h3>
-<pre><code class="lang-bash"># MQTT avec rétention locale — Eclipse Mosquitto + store-and-forward
-mosquitto.conf :
-  persistence true
-  persistence_location /var/lib/mosquitto/
-  queue_qos0_messages true
-  max_queued_messages 10000
-
-# Publier avec QoS 1 (at-least-once) pour garantie de livraison
+<pre><code class="lang-text"># mosquitto.conf — MQTT avec rétention locale (Eclipse Mosquitto + store-and-forward)
+persistence true
+persistence_location /var/lib/mosquitto/
+queue_qos0_messages true
+max_queued_messages 10000</code></pre>
+<pre><code class="lang-bash"># Publier avec QoS 1 (at-least-once) pour garantie de livraison
 mosquitto_pub -h broker -t &quot;site/sensor/temp&quot; -m '{&quot;v&quot;:42.1}' -q 1</code></pre>
 <p>Delta sync : n'envoyer que les changements significatifs (dead-band filtering).</p>
 <pre><code class="lang-python">DEAD_BAND = 0.5  # °C
@@ -182,44 +182,55 @@ def should_send(value):
         return True
     return False</code></pre>
 <h3>6. Déploiement de modèles ML en edge</h3>
-<pre><code class="lang-bash"># Convertir un modèle PyTorch → TFLite optimisé
-python -c &quot;
-import torch, torch.onnx
-model.eval()
-torch.onnx.export(model, dummy_input, 'model.onnx', opset_version=17)
-&quot;
+<p>TensorFlow Lite s'appelle désormais <strong>LiteRT</strong> (le format reste <code>.tflite</code>, le runtime Python est <code>ai-edge-litert</code>). Choisir <strong>une</strong> voie selon le framework d'entraînement et le runtime cible ; elles ne s'enchaînent pas.</p>
+<pre><code class="lang-python"># Voie A — PyTorch → ONNX → ONNX Runtime (edge x86/ARM ; TensorRT sur Jetson)
+import torch
+torch.onnx.export(model.eval(), (dummy_input,), &quot;model.onnx&quot;, input_names=[&quot;input&quot;])
 
-# Quantiser en INT8 pour Coral / Jetson
-tflite_convert \
-  --saved_model_dir=./saved_model \
-  --output_file=model_quant.tflite \
-  --optimizations=DEFAULT \
-  --inference_input_type=INT8 \
-  --inference_output_type=INT8
-
-# Inférence ONNX Runtime (edge x86/ARM)
 import onnxruntime as ort
 sess = ort.InferenceSession(&quot;model.onnx&quot;, providers=[&quot;CPUExecutionProvider&quot;])
 result = sess.run(None, {&quot;input&quot;: data})</code></pre>
+<pre><code class="lang-python"># Voie B — PyTorch → .tflite, sans passer par ONNX (pip install litert-torch, Linux)
+import litert_torch
+edge_model = litert_torch.convert(model.eval(), (dummy_input,))
+edge_model.export(&quot;model.tflite&quot;)</code></pre>
+<pre><code class="lang-python"># Voie C — TensorFlow SavedModel → .tflite quantisé INT8
+import tensorflow as tf
+
+def representative_data_gen():
+    for x in calibration_samples[:200]:  # vraies entrées, float32, avec la dimension de lot
+        yield [x]
+
+converter = tf.lite.TFLiteConverter.from_saved_model(&quot;./saved_model&quot;)
+converter.optimizations = [tf.lite.Optimize.DEFAULT]
+converter.representative_dataset = representative_data_gen  # obligatoire pour du tout INT8
+converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
+converter.inference_input_type = tf.int8
+converter.inference_output_type = tf.int8
+with open(&quot;model_int8.tflite&quot;, &quot;wb&quot;) as f:
+    f.write(converter.convert())</code></pre>
+<p>Toujours comparer la précision du modèle quantisé à celle de l'original sur un jeu de test avant de déployer.</p>
 <p>Cible : modèle &lt; 5 MB, inférence &lt; 20 ms sur CPU ARM Cortex-A55.</p>
 <h3>7. OTA et orchestration de flotte</h3>
 <pre><code class="lang-bash"># Mender.io — déploiement OTA signé avec rollback automatique
 mender-artifact write rootfs-image \
-  --device-type raspberry-pi-5 \
+  --device-type raspberrypi5 \
   --artifact-name firmware-2.4.1 \
   --file rootfs.img \
   --output-path firmware-2.4.1.mender
 
-# Vérification d'intégrité post-déploiement (health check)
-mender install firmware-2.4.1.mender &amp;&amp; mender commit || mender rollback</code></pre>
+# Installation manuelle sur l'appareil (client Mender 4+ : mender-update ; avant : mender)
+mender-update install firmware-2.4.1.mender   # écrit la partition inactive
+reboot                                         # démarre dessus</code></pre>
+<pre><code class="lang-bash"># APRÈS le redémarrage : contrôle de santé, puis validation.
+# Sans commit, le redémarrage suivant revient à l'ancienne version.
+if /usr/local/bin/health-check.sh; then mender-update commit; else mender-update rollback; reboot; fi</code></pre>
+<p><code>--device-type</code> doit être exactement celui déclaré par l'appareil.</p>
 <p>Alternatives : Balena Fleet (containers), AWS Greengrass v2, Azure IoT Edge modules.</p>
 <p><strong>Règle OTA</strong> : déployer en canary (5 % de la flotte → 48 h de monitoring → 100 %). Ne jamais mettre à jour bootloader et application en même artefact.</p>
 <h3>8. Sécurité edge</h3>
-<pre><code class="lang-bash"># Boot sécurisé Raspberry Pi (config.txt)
-program_usb_boot_mode=0
-# + HAT TPM2.0 pour stockage de clés
-
-# Chiffrement partition données
+<p>Boot sécurisé Raspberry Pi 4/5 : il se configure avec les outils du dépôt <code>raspberrypi/usbboot</code> (image de boot et EEPROM signées, clé publique gravée en OTP via <code>program_pubkey=1</code>). <strong>Irréversible</strong> : sans la clé privée, la carte ne démarrera plus jamais une autre image — essayer sur une carte sacrifiable. Aucune option du <code>config.txt</code> habituel ne suffit. Ajouter un HAT TPM 2.0 pour stocker les clés.</p>
+<pre><code class="lang-bash"># Chiffrement partition données — luksFormat EFFACE la partition : vérifier avant avec lsblk -f
 cryptsetup luksFormat /dev/mmcblk0p3
 cryptsetup open /dev/mmcblk0p3 data_enc
 mkfs.ext4 /dev/mapper/data_enc
@@ -241,23 +252,25 @@ scrape_configs:
   - job_name: 'edge_nodes'
     static_configs:
       - targets: ['192.168.1.10:9100', '192.168.1.11:9100']
-    scrape_interval: 30s
-
-# Alerte Grafana : nœud silencieux depuis &gt; 5 min
-alert: EdgeNodeDown
-expr: up{job=&quot;edge_nodes&quot;} == 0
-for: 5m</code></pre>
+    scrape_interval: 30s</code></pre>
+<pre><code class="lang-yaml"># alerts.yml (déclaré dans rule_files) — nœud silencieux depuis &gt; 5 min
+groups:
+  - name: edge
+    rules:
+      - alert: EdgeNodeDown
+        expr: up{job=&quot;edge_nodes&quot;} == 0
+        for: 5m</code></pre>
 <p>Métriques indispensables : CPU/mémoire/température, taille de la queue locale, latence d'inférence, dernière synchronisation réussie.</p>
 <hr>
 <h2>Anti-patterns et pièges</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Correctif</th></tr></thead><tbody><tr><td>Tout envoyer au cloud brut</td><td>Saturation bande passante, coût x10</td><td>Dead-band filtering + agrégation locale</td></tr><tr><td>Pas de buffer offline</td><td>Perte de données à la moindre coupure</td><td>Store-and-forward systématique</td></tr><tr><td>Mise à jour sans rollback</td><td>Flotte brickée à distance</td><td>Mender/Balena avec commit/rollback</td></tr><tr><td>Certificat partagé entre nodes</td><td>Compromission = toute la flotte</td><td>Un certificat x.509 par appareil</td></tr><tr><td>Modèle ML non quantisé</td><td>Inférence &gt; 500 ms, impossible temps-réel</td><td>TFLite INT8 ou ONNX avec optimisations</td></tr><tr><td>Logs en mémoire seule</td><td>Perte au reboot, diagnostic impossible</td><td>Écriture sur stockage persistant</td></tr><tr><td>NTP absent sur edge</td><td>Timestamps incohérents, conflits de sync</td><td><code>chrony</code> ou PTP obligatoire sur chaque node</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Correctif</th></tr></thead><tbody><tr><td>Tout envoyer au cloud brut</td><td>Saturation bande passante, coût x10</td><td>Dead-band filtering + agrégation locale</td></tr><tr><td>Pas de buffer offline</td><td>Perte de données à la moindre coupure</td><td>Store-and-forward systématique</td></tr><tr><td>Mise à jour sans rollback</td><td>Flotte brickée à distance</td><td>Mender/Balena avec commit/rollback</td></tr><tr><td>Certificat partagé entre nodes</td><td>Compromission = toute la flotte</td><td>Un certificat x.509 par appareil</td></tr><tr><td>Modèle ML non quantisé</td><td>Inférence &gt; 500 ms, impossible temps-réel</td><td>LiteRT INT8 ou ONNX avec optimisations</td></tr><tr><td>Logs en mémoire seule</td><td>Perte au reboot, diagnostic impossible</td><td>Écriture sur stockage persistant</td></tr><tr><td>NTP absent sur edge</td><td>Timestamps incohérents, conflits de sync</td><td><code>chrony</code> ou PTP obligatoire sur chaque node</td></tr></tbody></table>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>WebAssembly en edge</strong> : WASM + WASI pour déployer du code portable sur n'importe quel runtime edge (Wasmtime, WasmEdge) — isolation sandbox sans conteneur lourd.</li>
-<li><strong>tinyML</strong> : modèles &lt; 256 KB pour microcontrôleurs (TensorFlow Micro, Edge Impulse) — inférence sur ESP32 sans OS.</li>
-<li><strong>Matter / Thread</strong> : protocole standard pour la couche réseau IoT locale (2026) — préférer à Zigbee propriétaire pour l'interopérabilité.</li>
+<li><strong>tinyML</strong> : modèles &lt; 256 KB pour microcontrôleurs (LiteRT for Microcontrollers, Edge Impulse) — inférence sur ESP32 sans OS.</li>
+<li><strong>Matter / Thread</strong> : Matter est la couche applicative, Thread le réseau maillé IPv6 dessous — à préférer pour l'interopérabilité entre marques ; Zigbee (standard ouvert lui aussi) reste courant et se relie à Matter par un pont.</li>
 <li><strong>Edge AI lifecycle</strong> : versionner les modèles edge comme du code (DVC + MLflow) et tracer chaque version déployée par appareil.</li>
-<li><strong>eBPF sur gateway Linux</strong> : filtrage de paquets et observabilité réseau sans overhead kernel pour les passerelles Fog.</li>
+<li><strong>eBPF sur gateway Linux</strong> : filtrage de paquets et observabilité réseau à faible surcoût pour les passerelles Fog.</li>
 </ul>
 </article>
 </main>

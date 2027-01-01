@@ -107,7 +107,9 @@ cp -r claude-skills-collection/skills/agent-coding-agent-builder ~/.claude/skill
 
 def read_file(path: str) -&gt; dict:
     p = pathlib.Path(path)
-    return {&quot;content&quot;: p.read_text(encoding=&quot;utf-8&quot;), &quot;exists&quot;: p.exists()}
+    if not p.exists():
+        return {&quot;content&quot;: None, &quot;exists&quot;: False}
+    return {&quot;content&quot;: p.read_text(encoding=&quot;utf-8&quot;), &quot;exists&quot;: True}
 
 def write_file(path: str, content: str) -&gt; dict:
     pathlib.Path(path).write_text(content, encoding=&quot;utf-8&quot;)
@@ -122,8 +124,9 @@ def run_tests(suite: str = &quot;.&quot;) -&gt; dict:
 <p>Outils minimaux requis : <code>read_file</code>, <code>write_file</code>, <code>run_command</code>, <code>search_code</code>, <code>git_diff</code>, <code>run_tests</code>.</p>
 <h3>2. Sandbox d'exécution (obligatoire en production)</h3>
 <p><strong>Docker</strong> (auto-hébergé) :</p>
-<pre><code class="lang-bash">docker run --rm \
-  --network=none \          # pas d'accès réseau
+<pre><code class="lang-bash"># --network=none : pas d'accès réseau
+docker run --rm \
+  --network=none \
   --memory=512m \
   --cpus=1 \
   --read-only \
@@ -132,7 +135,7 @@ def run_tests(suite: str = &quot;.&quot;) -&gt; dict:
   bash -c &quot;cd /workspace &amp;&amp; python agent_task.py&quot;</code></pre>
 <p><strong>E2B</strong> (sandbox managé, plus simple) :</p>
 <pre><code class="lang-python">from e2b_code_interpreter import Sandbox
-with Sandbox() as sbx:
+with Sandbox.create() as sbx:
     result = sbx.run_code(&quot;print('hello')&quot;)
     print(result.text)</code></pre>
 <p>Choix : E2B si tu veux du managed sans infra ; Docker si tu veux le contrôle total et l'air-gap réseau.</p>
@@ -157,7 +160,7 @@ def index_repo(root: str) -&gt; dict[str, list[str]]:
 3. Tests à écrire : [liste]
 4. Ordre d'exécution : [séquence]
 5. Risques identifiés : [liste]</code></pre>
-<p>Utilise un modèle fort (Claude Opus / GPT-4o) pour la planification, un modèle plus rapide pour l'exécution. Sépare les deux appels.</p>
+<p>Utilise un modèle fort (Claude Opus 5.6 / GPT-6.3 Astra) pour la planification, un modèle plus rapide pour l'exécution. Sépare les deux appels.</p>
 <h3>5. Génération de code contextualisée</h3>
 <pre><code class="lang-python">system_prompt = &quot;&quot;&quot;
 Tu es un agent développeur expert. Règles strictes :
@@ -180,7 +183,7 @@ for attempt in range(MAX_ITER):
     result = run_tests(&quot;tests/&quot;)
     if result[&quot;returncode&quot;] == 0:
         break
-    context += f&quot;\n## Erreur tentative {attempt+1}\n{result['stderr']}&quot;
+    context += f&quot;\n## Erreur tentative {attempt+1}\n{result['stdout']}\n{result['stderr']}&quot;  # pytest écrit ses échecs sur stdout
 else:
     raise RuntimeError(&quot;Agent bloqué après 8 tentatives — escalade manuelle requise&quot;)</code></pre>
 <h3>7. Code review automatique avant commit</h3>
@@ -188,7 +191,7 @@ else:
 ruff check . --select=E,W,F          # lint Python
 bandit -r . -ll                       # sécurité (low severity ignorée)
 semgrep --config=auto .               # patterns de vulnérabilité</code></pre>
-<pre><code class="lang-python">def auto_review(files: list[str]) -&gt; bool:
+<pre><code class="lang-python">def auto_review(files: list[str]) -&gt; tuple[bool, list[str]]:
     critical_issues = []
     for tool, cmd in [(&quot;ruff&quot;, &quot;ruff check {f}&quot;), (&quot;bandit&quot;, &quot;bandit {f} -ll&quot;)]:
         for f in files:
@@ -222,21 +225,21 @@ def traced_tool_call(tool_name: str, fn, *args, **kwargs):
 <p>Métriques clés : task completion rate, taux de vert au 1er essai, nb d'itérations moyen, taux de régression introduit.</p>
 <h3>10. Benchmark et évaluation</h3>
 <ul>
-<li><strong>SWE-bench</strong> : résolution de vraies issues GitHub — référence du secteur.</li>
+<li><strong>SWE-bench</strong> : résolution de vraies issues GitHub. À lire avec prudence : OpenAI n'utilise plus la variante <em>Verified</em> (contaminée par l'entraînement des modèles) et a retiré sa recommandation de <em>Pro</em> en juillet 2026 (environ 30 % de tâches défectueuses, <a href="https://openai.com/index/separating-signal-from-noise-coding-evaluations/" target="_blank" rel="noopener">source</a>).</li>
 <li><strong>HumanEval / MBPP</strong> : génération de fonctions isolées.</li>
 <li><strong>Tests internes</strong> : crée un jeu de 20 tâches représentatives de ton domaine, rejoue-les à chaque release.</li>
 </ul>
-<p>Seuils cibles pour un agent production-ready : &gt;40% SWE-bench verified, &gt;85% tests verts au 1er essai, &lt;5 itérations en moyenne.</p>
+<p>Seuils cibles pour un agent production-ready, mesurés sur tes tests internes et non sur un score SWE-bench : &gt;85% tests verts au 1er essai, &lt;5 itérations en moyenne.</p>
 <h2>Garde-fous et anti-patterns</h2>
 <table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Remède</th></tr></thead><tbody><tr><td>Exécuter du code généré sans sandbox</td><td>RCE, destruction de données</td><td>Docker / E2B obligatoire</td></tr><tr><td>Contexte trop large (&gt;100 fichiers)</td><td>Hallucinations, lenteur</td><td>Retrieval + top-5 fichiers max</td></tr><tr><td>Pas de plan structuré</td><td>Code incohérent, régression</td><td>Étape plan non négociable</td></tr><tr><td>Boucle sans limite d'itérations</td><td>Coût infini, blocage</td><td>MAX_ITER=8 + escalade</td></tr><tr><td>Commit multi-tâches</td><td>Diff illisible, rollback impossible</td><td>Un commit = une tâche atomique</td></tr><tr><td>Review LLM-only (pas d'outil statique)</td><td>Bugs et vulnérabilités passent</td><td>ruff + bandit + semgrep en pipeline</td></tr><tr><td>Modèle unique pour plan + exécution</td><td>Gaspillage de tokens</td><td>Plan=modèle fort, exec=modèle rapide</td></tr></tbody></table>
 <h2>Frameworks recommandés (2026)</h2>
 <ul>
-<li><strong>SWE-agent</strong> : référence open-source pour agents SWE-bench.</li>
+<li><strong>mini-SWE-agent</strong> : open source, remplace SWE-agent (recommandé par la même équipe).</li>
 <li><strong>Aider</strong> : CLI mature, intègre git nativement, support multi-modèle.</li>
-<li><strong>AutoGen</strong> : multi-agents, bonne orchestration planner/executor.</li>
+<li><strong>Microsoft Agent Framework</strong> : multi-agents, orchestration planner/executor (successeur d'AutoGen, archivé par Microsoft).</li>
 <li><strong>E2B</strong> : sandboxing managé, prêt en 5 min, facturation à l'usage.</li>
 <li><strong>LangChain Agents</strong> : si tu as déjà l'écosystème LangChain.</li>
-<li><strong>Claude Code SDK</strong> (Anthropic) : pour intégrer directement dans des pipelines Claude.</li>
+<li><strong>Claude Agent SDK</strong> (Anthropic, ex-Claude Code SDK ; <code>claude-agent-sdk</code>) : pour intégrer directement dans des pipelines Claude.</li>
 </ul>
 <p>Priorise <strong>fiabilité</strong> (sandbox, tests, limites d'itérations) avant performance brute.</p>
 </article>

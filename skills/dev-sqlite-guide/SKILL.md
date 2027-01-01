@@ -135,8 +135,10 @@ limit 20;
 
 ```sql
 -- Création de l'index virtuel
+-- content_rowid doit désigner un entier : avec une clé `id text`, utiliser rowid
+-- (content_rowid=id ne lèverait pas d'erreur, mais la jointure ne trouverait rien)
 create virtual table posts_fts using fts5(
-  title, body, content=posts, content_rowid=id
+  title, body, content=posts, content_rowid=rowid
 );
 
 -- Indexation initiale
@@ -145,10 +147,12 @@ insert into posts_fts(posts_fts) values('rebuild');
 -- Requête
 select p.id, p.title, rank
 from posts_fts
-join posts p on p.id = posts_fts.rowid
+join posts p on p.rowid = posts_fts.rowid
 where posts_fts match 'sqlite AND performance'
 order by rank;
 ```
+
+Avec `content=`, l'index ne suit pas la table tout seul : ajouter des triggers `after insert/update/delete`, et relancer `rebuild` après un `vacuum` (il peut renuméroter les `rowid` d'une table sans `integer primary key`).
 
 ### JSON (SQLite ≥ 3.38)
 
@@ -181,18 +185,19 @@ select * from posts where author_id = 'u_abc' order by created desc;
 -- Index simple
 create index idx_posts_author on posts(author_id);
 
--- Index composite (ordre = sélectivité décroissante)
+-- Index composite (colonnes d'égalité d'abord, puis celle de l'intervalle ou du tri)
 create index idx_posts_author_created on posts(author_id, created desc);
 
 -- Index partiel (réduit la taille de l'index)
 create index idx_active_users on users(email) where active = 1;
 ```
 
-### WAL mode (performances en écriture concurrente)
+### WAL mode (lectures pendant une écriture ; toujours un seul écrivain à la fois)
 
 ```sql
 pragma journal_mode = wal;
 pragma synchronous = normal;  -- sécurité acceptable, perf ++
+pragma busy_timeout = 5000;   -- attendre le verrou d'écriture au lieu d'échouer (SQLITE_BUSY)
 ```
 
 ### Statistiques
@@ -231,12 +236,12 @@ sqlite3 mydb.db < schema.sql
 | Anti-pattern | Problème | Solution |
 |---|---|---|
 | `select *` en production | Casse si colonnes ajoutées, lisibilité zéro | Nommer explicitement les colonnes |
-| Table sans `strict` | SQLite accepte n'importe quel type — bugs silencieux | Toujours `strict` |
+| Table sans `strict` | SQLite accepte n'importe quel type — bugs silencieux | Toujours `strict` (SQLite ≥ 3.37) |
 | `offset` sur grande table | O(n) — ralentit proportionnellement | Keyset pagination |
 | `like '%terme%'` sur gros volumes | Full scan | FTS5 |
 | FK sans `pragma foreign_keys = on` | Contraintes ignorées silencieusement | Activer à chaque connexion |
 | Timestamps avec `datetime()` | Moins précis que `strftime` (pas de ms) | `strftime('%Y-%m-%dT%H:%M:%fZ')` |
-| Connexions multiples en écriture sans WAL | Contention — `SQLITE_BUSY` fréquents | `pragma journal_mode = wal` |
+| Connexions multiples en écriture sans WAL | Contention — `SQLITE_BUSY` fréquents | `pragma journal_mode = wal` + `busy_timeout` |
 | Migrations manuelles non versionnées | Impossible de rejouer ou auditer | Table `migrations` + transactions |
 | Booléens en `text` (`'true'`/`'false'`) | Comparaisons cassées | `integer` 0/1 |
 
@@ -247,7 +252,7 @@ sqlite3 mydb.db < schema.sql
 - **SQLite ou autre SGBD ?** — SQLite est idéal pour : applications embarquées, mobile, desktop, prototypes, fichiers de données locaux, tests. Passer à Postgres/MySQL si : accès concurrent massif en écriture, réseau multi-clients, réplication, extensions spécialisées.
 - **FTS5 ou `like` ?** — Dès que la table dépasse ~10k lignes ou que la recherche est fonctionnelle, FTS5.
 - **WAL ou DELETE mode ?** — WAL par défaut pour toute app avec lectures et écritures simultanées.
-- **Index composite ou multiple ?** — Composite si la requête filtre sur plusieurs colonnes ensemble (respecter l'ordre de la clause `where`).
+- **Index composite ou multiple ?** — Composite si la requête filtre sur plusieurs colonnes ensemble (égalités d'abord ; l'ordre d'écriture dans le `where` ne compte pas, celui des colonnes de l'index oui).
 
 
 ## Communication Rules — MANDATORY

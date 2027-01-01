@@ -98,24 +98,27 @@ cp -r claude-skills-collection/skills/automation-make-scenario-builder ~/.claude
 <h1>Make Scenario Builder</h1>
 <h2>Étape 1 — Cadrage du scénario</h2>
 <p><strong>Questions à poser avant de toucher l'éditeur :</strong></p>
-<table><thead><tr><th>Question</th><th>Décision</th></tr></thead><tbody><tr><td>Délai acceptable entre événement et action ?</td><td>&lt; 1 min → webhook instant ; sinon polling</td></tr><tr><td>Volume mensuel d'opérations estimé ?</td><td>&lt; 10 k → Free ; &lt; 150 k → Core ; au-delà → Pro/Teams</td></tr><tr><td>Les deux apps sont-elles dans le catalogue Make ?</td><td>Oui → module natif ; Non → HTTP / Webhook générique</td></tr><tr><td>Données à stocker entre exécutions ?</td><td>Oui → Data Store ; Non → traitement stateless</td></tr></tbody></table>
-<p><strong>Estimation rapide des opérations :</strong></p>
-<pre><code>opérations = nb_exécutions × nb_modules_actifs × taille_collection_moyenne
-Exemple : 500 leads/jour × 6 modules × 1 = 3 000 ops/jour → ~90 k/mois (plan Core suffit)</code></pre>
+<table><thead><tr><th>Question</th><th>Décision</th></tr></thead><tbody><tr><td>Délai acceptable entre événement et action ?</td><td>&lt; 1 min → webhook instant ; sinon polling</td></tr><tr><td>Volume mensuel de crédits estimé ?</td><td>≤ 1 000 → Free (2 scénarios actifs, 15 min d'intervalle) ; au-delà → plan payant (Core, Pro, Teams), au palier de crédits voulu ; les plans diffèrent par les fonctions, pas par le volume</td></tr><tr><td>Les deux apps sont-elles dans le catalogue Make ?</td><td>Oui → module natif ; Non → HTTP / Webhook générique</td></tr><tr><td>Données à stocker entre exécutions ?</td><td>Oui → Data Store ; Non → traitement stateless</td></tr></tbody></table>
+<p><strong>Estimation rapide des crédits</strong> (en général 1 action de module = 1 crédit ; les modules IA et Make Code en coûtent plus ; Router et gestionnaires d'erreurs, 0) :</p>
+<pre><code>crédits = nb_exécutions × nb_modules_actifs × taille_collection_moyenne
+Exemple : 500 leads/jour × 6 modules × 1 = 3 000 crédits/jour → ~90 k/mois</code></pre>
+<p>Le prix de base des plans payants couvre 10 000 crédits par mois : pour 90 k, chiffrer le palier correspondant (au 01/01/2027 — à revérifier sur <a href="https://www.make.com/en/pricing" target="_blank" rel="noopener">make.com/en/pricing</a>). Un scénario s'arrête quand les crédits sont épuisés.</p>
 <hr>
 <h2>Étape 2 — Trigger</h2>
 <h3>Polling (Watch)</h3>
 <ul>
 <li>Intervalle minimum : 1 min (plan payant), 15 min (Free).</li>
 <li>Configurer <strong>Max results</strong> : commencer à 10, augmenter en production.</li>
-<li>Cocher <strong>Process all cycles</strong> pour ne pas sauter de lots en cas de retard.</li>
+<li>Régler <strong>Cycles per run</strong> (réglages du scénario) au-dessus de 1 pour traiter plusieurs lots par exécution et rattraper un retard.</li>
 </ul>
 <h3>Webhook instant</h3>
 <pre><code>URL générée : https://hook.eu2.make.com/xxxxxxxxxxxx
 Header recommandé : X-Secret-Token: &lt;votre_token&gt;</code></pre>
 <ul>
+<li>L'URL est publique : vérifier ce token par un filtre juste après le webhook, sinon n'importe qui peut lancer le scénario.</li>
 <li>Cliquer <strong>Redéfinir la structure de données</strong> après le premier appel test pour inférer automatiquement le schéma.</li>
-<li>Toujours répondre avec un <strong>Webhook Response</strong> (200 + corps JSON) sinon l'appelant retente.</li>
+<li>Sans module <strong>Webhook Response</strong>, Make répond tout de suite <code>200 Accepted</code>. N'ajouter ce module que si l'appelant attend une réponse précise (statut, corps JSON, challenge).</li>
+<li>Un scénario à déclencheur instantané est désactivé <strong>dès la première erreur</strong> : poser des gestionnaires d'erreurs et activer les exécutions incomplètes (étape 7).</li>
 </ul>
 <pre><code class="lang-json">{ &quot;status&quot;: &quot;ok&quot;, &quot;received&quot;: true }</code></pre>
 <hr>
@@ -145,9 +148,9 @@ Header recommandé : X-Secret-Token: &lt;votre_token&gt;</code></pre>
          ├── Route B  (filtre : 1.status = &quot;updated&quot;)   → mettre à jour CRM
          └── Route C  (fallback — aucun filtre)          → log dans Slack #alertes</code></pre>
 <ul>
-<li><strong>Ordre des routes</strong> : la plus restrictive en premier, fallback en dernier.</li>
+<li><strong>Ordre des routes</strong> : la plus restrictive en premier, fallback en dernier (clic droit sur le Router → <strong>Order routes</strong>).</li>
 <li><strong>Opérateurs disponibles</strong> : Equal, Contains, Matches pattern (regex), Exists.</li>
-<li>Activer <strong>Stop processing routes after first match</strong> si les routes sont mutuellement exclusives (économise des opérations).</li>
+<li>Le Router exécute, l'une après l'autre, <strong>toutes</strong> les routes dont le filtre est vrai ; il n'y a pas d'option « arrêter à la première ». Pour des routes exclusives, écrire des filtres qui s'excluent.</li>
 </ul>
 <hr>
 <h2>Étape 5 — Iterator / Aggregator</h2>
@@ -175,15 +178,16 @@ Champ : processed_at  (Date)
 [Search a record] → existe ?
     Oui → skip (Router vers rien)
     Non → [traitement] → [Add/Replace a record]</code></pre>
-<p>Quota : 1 Data Store par scénario sur Free, illimité sur payant. Taille max : 1 MB (Free) / variable (payant).</p>
+<p>Quota : stockage total de 1 MB par tranche de 1 000 crédits mensuels, chaque Data Store occupant au moins 1 MB : un seul sur Free, 10 pour 10 000 crédits (au 01/01/2027 — à revérifier sur <a href="https://www.make.com/en/pricing" target="_blank" rel="noopener">make.com/en/pricing</a>). Un Data Store appartient à l'équipe et peut servir à plusieurs scénarios.</p>
 <hr>
 <h2>Étape 7 — Gestion des erreurs</h2>
 <table><thead><tr><th>Handler</th><th>Comportement</th><th>Quand l'utiliser</th></tr></thead><tbody><tr><td><strong>Ignore</strong></td><td>Continue malgré l'erreur</td><td>Données non critiques</td></tr><tr><td><strong>Resume</strong></td><td>Continue avec valeur de remplacement</td><td>Champ optionnel manquant</td></tr><tr><td><strong>Break</strong></td><td>Met en file d'attente pour retry</td><td>API tierce instable</td></tr><tr><td><strong>Rollback</strong></td><td>Annule toute l'exécution</td><td>Transaction multi-apps</td></tr><tr><td><strong>Commit</strong></td><td>Valide les opérations précédentes puis arrête</td><td>Étape partielle acceptable</td></tr></tbody></table>
 <p><strong>Notification d'erreur standard (Slack) :</strong></p>
-<pre><code>Message : ⚠️ Scénario {{scenarioName}} — erreur module {{moduleName}}
-Détail : {{error.message}}
-Lien : https://www.make.com/en/dashboard</code></pre>
-<p>Activer <strong>Incomplete executions</strong> dans les paramètres du scénario → les exécutions échouées sont rejouables manuellement depuis l'onglet dédié.</p>
+<pre><code>Message : ⚠️ Scénario [Scenario name] — erreur
+Détail : [message d'erreur, à mapper depuis la route du gestionnaire d'erreurs]
+Lien : [Scenario URL]</code></pre>
+<p><code>Scenario name</code>, <code>Scenario URL</code> et <code>Operations left</code> s'insèrent depuis l'onglet <strong>Custom and system variables</strong> du panneau de mapping.</p>
+<p>Activer <strong>Store incomplete executions</strong> dans les paramètres du scénario → les exécutions échouées sont rejouables manuellement depuis l'onglet dédié.</p>
 <hr>
 <h2>Étape 8 — Déploiement et monitoring</h2>
 <p><strong>Checklist avant activation :</strong></p>
@@ -198,14 +202,14 @@ Lien : https://www.make.com/en/dashboard</code></pre>
 <p><strong>Surveillance opérations :</strong></p>
 <pre><code>Dashboard → Organization → Usage
 Alerte recommandée : poser un scénario de monitoring qui envoie un email
-si ops restantes &lt; 20% du quota mensuel.</code></pre>
+si la variable système Operations left &lt; 20% du quota mensuel.</code></pre>
 <hr>
 <h2>Anti-patterns et pièges fréquents</h2>
-<table><thead><tr><th>Piège</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td>Filtrer tard dans le flux</td><td>Consommation d'ops inutile</td><td>Filtrer dès le module Trigger ou juste après</td></tr><tr><td>Aucun Error Handler sur HTTP</td><td>Scénario bloqué silencieusement</td><td>Handler Break + Incomplete executions activé</td></tr><tr><td>Mapping hardcodé (texte fixe)</td><td>Régression si schéma change</td><td>Toujours mapper depuis les sorties de module</td></tr><tr><td>Iterator sans Aggregator</td><td>Modules suivants reçoivent un seul élément</td><td>Toujours clore la boucle avec un Aggregator</td></tr><tr><td>Webhook sans réponse immédiate</td><td>L'appelant retente → doublons</td><td>Webhook Response avant les traitements longs</td></tr><tr><td>Clé d'API en clair dans un champ texte</td><td>Fuite de secret</td><td>Utiliser les Connections Make ou un Data Store chiffré</td></tr><tr><td>Scénario actif sans nom clair</td><td>Impossible à maintenir en équipe</td><td>Convention de nommage systématique</td></tr></tbody></table>
+<table><thead><tr><th>Piège</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td>Filtrer tard dans le flux</td><td>Consommation d'ops inutile</td><td>Filtrer dès le module Trigger ou juste après</td></tr><tr><td>Aucun Error Handler sur HTTP</td><td>Scénario bloqué silencieusement</td><td>Handler Break + Incomplete executions activé</td></tr><tr><td>Mapping hardcodé (texte fixe)</td><td>Régression si schéma change</td><td>Toujours mapper depuis les sorties de module</td></tr><tr><td>Iterator sans Aggregator</td><td>Modules suivants reçoivent un seul élément</td><td>Toujours clore la boucle avec un Aggregator</td></tr><tr><td>Webhook Response placé au milieu</td><td>Une erreur survenue après ne désactive pas le scénario et n'est pas notifiée</td><td>Le mettre en dernier ; traitement long → pas de module (réponse <code>200</code> immédiate)</td></tr><tr><td>Aucune déduplication</td><td>L'appelant retente → doublons</td><td>Mémoriser l'ID de l'événement dans un Data Store (étape 6)</td></tr><tr><td>Clé d'API en clair dans un champ texte</td><td>Fuite de secret</td><td>Utiliser les Connections ou le Keychain de Make ; jamais un Data Store, lisible par toute l'équipe</td></tr><tr><td>Scénario actif sans nom clair</td><td>Impossible à maintenir en équipe</td><td>Convention de nommage systématique</td></tr></tbody></table>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>Blueprints</strong> : exporter chaque scénario en JSON (trois points → Export Blueprint) et le versionner dans git — Make ne versionne pas nativement.</li>
+<li><strong>Blueprints</strong> : exporter chaque scénario en JSON (trois points → Export Blueprint) et le versionner dans git — l'historique de Make (<strong>Version history</strong>) ne garde les versions enregistrées que 60 jours.</li>
 <li><strong>Environnements</strong> : utiliser des équipes séparées (ou des connexions nommées <code>prod</code> / <code>staging</code>) pour isoler les environnements.</li>
 <li><strong>Rate limiting API</strong> : ajouter un module <strong>Sleep</strong> (Tools → Sleep, 1-2 s) dans les boucles qui appellent des API avec quotas stricts.</li>
 <li><strong>Sous-scénarios</strong> : découper les scénarios &gt; 20 modules en sous-scénarios appelés via <strong>Run a scenario</strong> — gain en lisibilité et réutilisabilité.</li>

@@ -1,6 +1,6 @@
 ---
 name: management-retro-facilitator
-description: Facilite les rétrospectives agile avec différents formats, génère des actions concrètes et assure le suivi des améliorations. Se déclenche avec "rétrospective", "retro", "sprint review", "amélioration continue", "what went well". Also triggers on "run a retrospective", "sprint retro format", "retro action items".
+description: Facilite les rétrospectives agile avec différents formats, génère des actions concrètes et assure le suivi des améliorations. Se déclenche avec "rétrospective", "retro", "rétro de sprint", "amélioration continue", "what went well". Also triggers on "run a retrospective", "sprint retro format", "retro action items".
 ---
 
 # Retro Facilitator
@@ -106,10 +106,11 @@ Mesure  : 0 PR > 24h en attente au prochain sprint
 
 Saisir les actions dans l'outil de suivi de l'équipe immédiatement :
 ```bash
-# Exemple Jira CLI (go-jira)
+# Exemple Jira CLI (ankitpokhrel/jira-cli) ; pas d'option d'échéance : la mettre dans la description
 jira issue create --project TEAM --type Task \
   --summary "Retro action: slot review PRs quotidien" \
-  --assignee alice --due 2026-07-01
+  --body "Échéance : lundi prochain. Mesure : 0 PR > 24h." \
+  --assignee alice --no-input
 
 # Exemple GitHub Issues
 gh issue create --title "Retro action: slot review PRs" \

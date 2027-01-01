@@ -39,7 +39,7 @@ Critères de décision — intervenir si :
 - Même mot répété dans la même phrase ou paragraphe adjacent → synonyme ou reformulation
 - Forme passive systématique quand le sujet est connu → préférer l'actif
 - Nominalisation inutile : "faire l'analyse de" → "analyser"
-- Faux ami ou calque anglais : "suite" (bureau) au lieu de "logiciel", "implémentation" quand "mise en œuvre" est plus naturel
+- Faux ami ou calque anglais : "adresser un problème" au lieu de "traiter un problème", "implémentation" quand "mise en œuvre" est plus naturel
 
 #### Passe 3 — Clarté & cohérence
 - Logique : chaque paragraphe a une idée principale, les transitions sont explicites

@@ -12,7 +12,7 @@ description: Guide Rust pour ownership, lifetimes et patterns systèmes. Se déc
 Trois règles fondamentales :
 - Une valeur = un seul owner.
 - L'owner drop la valeur à la fin de son scope.
-- Passer une valeur = move (le transfert invalide la source).
+- Passer une valeur = move (le transfert invalide la source), sauf pour les types `Copy` (entiers, `bool`, `&T`…).
 
 ```rust
 let s1 = String::from("hello");
@@ -156,13 +156,15 @@ Points d'attention :
 ### 7. Unsafe & FFI
 
 ```rust
-// SAFETY: le pointeur est valide et exclusif pour toute la durée de l'appel.
+/// # Safety
+/// `ptr` doit être valide, aligné et exclusif pour toute la durée de l'appel.
 unsafe fn raw_write(ptr: *mut u8, val: u8) {
-    *ptr = val;
+    // SAFETY: garanti par l'appelant (contrat ci-dessus).
+    unsafe { *ptr = val; }
 }
 
-// Binding C
-extern "C" {
+// Binding C (édition 2024 : `unsafe extern` obligatoire)
+unsafe extern "C" {
     fn strlen(s: *const std::ffi::c_char) -> usize;
 }
 ```
@@ -183,14 +185,14 @@ cargo fmt --check            # vérification style (CI)
 cargo test                   # tests unitaires + intégration
 cargo bench                  # benchmarks (criterion)
 cargo doc --open             # documentation locale
-cargo audit                  # audit sécurité dépendances
+cargo audit                  # audit sécurité dépendances (cargo install cargo-audit)
 ```
 
 Crates incontournables :
 
 | Domaine | Crate |
 |---|---|
-| Sérialisation | `serde` + `serde_json` / `serde_yaml` |
+| Sérialisation | `serde` + `serde_json` (`serde_yaml` est abandonné ; pour du YAML : `serde-saphyr`) |
 | CLI | `clap` v4 (derive) |
 | Web async | `axum` (Tower ecosystem) |
 | HTTP client | `reqwest` |
@@ -211,12 +213,12 @@ Crates incontournables :
 | `Arc<Mutex<T>>` sur tout | Contention, deadlocks | Passer la donnée par canal (`tokio::sync::mpsc`) quand possible |
 | `unsafe` sans commentaire SAFETY | Undefined behavior silencieux | Toujours justifier l'invariant |
 | Ignorer `clippy` | Code non-idiomatique, bugs latents | CI bloquante sur `cargo clippy -- -D warnings` |
-| Spawner des threads OS pour I/O async | Bloque le runtime tokio | Utiliser les primitives `tokio::` |
-| Édition `2018` ou absente | Manque les améliorations récentes | `edition = "2021"` dans `Cargo.toml` |
+| Spawner un thread OS par I/O | Mémoire et changements de contexte pour rien | Utiliser les primitives `tokio::` ; `spawn_blocking` pour du code bloquant |
+| Édition absente (= 2015) ou ancienne | Manque les améliorations récentes | `edition = "2024"` dans `Cargo.toml` (Rust 1.85+) |
 
 ## Bonnes pratiques 2026
 
-- Toujours spécifier `edition = "2021"` dans `Cargo.toml`.
+- Toujours spécifier `edition = "2024"` dans `Cargo.toml` (`cargo fix --edition` pour migrer un projet existant).
 - Activer `#![deny(missing_docs)]` sur les bibliothèques publiques.
 - Utiliser `#[non_exhaustive]` sur les enums publics pour la compatibilité ascendante.
 - Préférer les itérateurs aux boucles `for` avec index (`iter().enumerate()`, `map`, `filter`, `flat_map`).

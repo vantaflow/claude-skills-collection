@@ -97,13 +97,14 @@ cp -r claude-skills-collection/skills/dev-react-native-guide ~/.claude/skills/</
 <h1 style="margin-top:2.5rem">📖 Manuel</h1>
 <h1>React Native Guide</h1>
 <h2>1. Choix du workflow — critères de décision</h2>
-<table><thead><tr><th>Critère</th><th>Expo Managed</th><th>Expo Bare</th><th>RN CLI pur</th></tr></thead><tbody><tr><td>Démarrage rapide</td><td>✅</td><td>✅</td><td>❌</td></tr><tr><td>Accès natif complet</td><td>❌</td><td>✅</td><td>✅</td></tr><tr><td>EAS Build/Update</td><td>✅</td><td>✅</td><td>❌</td></tr><tr><td>SDK Expo prêt à l'emploi</td><td>✅</td><td>Partiel</td><td>❌</td></tr><tr><td>Maintenance long terme</td><td>Facile</td><td>Moyenne</td><td>Élevée</td></tr></tbody></table>
-<p>Règle : commencer <strong>Expo Managed</strong>, migrer en Bare uniquement si un module natif custom est indispensable.</p>
-<pre><code class="lang-bash"># Expo SDK 52 (LTS 2026), TypeScript, file-based routing
-npx create-expo-app@latest MyApp --template blank-typescript
-cd MyApp &amp;&amp; npx expo install expo-router react-native-safe-area-context react-native-screens</code></pre>
+<table><thead><tr><th>Critère</th><th>Expo avec CNG (<code>android/</code> et <code>ios/</code> générés)</th><th>Expo, dossiers natifs versionnés</th><th>RN CLI pur</th></tr></thead><tbody><tr><td>Démarrage rapide</td><td>✅</td><td>✅</td><td>❌</td></tr><tr><td>Accès natif complet</td><td>✅ via development build + config plugins</td><td>✅</td><td>✅</td></tr><tr><td>EAS Build/Update</td><td>✅</td><td>✅</td><td>✅ (Update : installer les modules Expo)</td></tr><tr><td>SDK Expo prêt à l'emploi</td><td>✅</td><td>✅</td><td>Après installation des modules Expo</td></tr><tr><td>Maintenance long terme</td><td>Facile</td><td>Moyenne</td><td>Élevée</td></tr></tbody></table>
+<p>Règle : commencer avec <strong>Expo et CNG</strong> (<code>npx expo prebuild</code> régénère les dossiers natifs). Un module natif custom n'oblige pas à en sortir : config plugin ou Expo Modules API. Expo Go ne charge que les modules du SDK ; pour les autres, faire un development build.</p>
+<pre><code class="lang-bash"># Expo SDK 58 (React Native 0.88, Node 22.13+) : TypeScript et Expo Router déjà configurés
+npx create-expo-app@latest MyApp
+cd MyApp &amp;&amp; npx expo start</code></pre>
+<p>Il n'existe pas de SDK Expo à support long (LTS) : trois SDK sortent par an, chacun lié à une version de React Native. Prévoir une mise à jour régulière (<code>npx expo install expo@latest</code>, <code>npx expo install --fix</code>, puis <code>npx expo-doctor</code>).</p>
 <h2>2. Navigation — Expo Router (recommandé 2026)</h2>
-<p>Expo Router v3+ : routing basé sur les fichiers, deep linking automatique, typages TypeScript natifs.</p>
+<p>Expo Router (même numéro de version que le SDK) : routing basé sur les fichiers, deep linking automatique, typages TypeScript natifs.</p>
 <pre><code>app/
   _layout.tsx        ← root layout (Stack ou Tabs)
   index.tsx          ← écran &quot;/&quot;
@@ -122,7 +123,7 @@ export default function RootLayout() {
 import { router } from 'expo-router';
 router.push('/profile');
 router.push({ pathname: '/[id]', params: { id: '42' } });</code></pre>
-<p>Si React Navigation v6 standalone : préférer <code>createNativeStackNavigator</code> (performances natives) sur <code>createStackNavigator</code> (JS pur).</p>
+<p>Si React Navigation v7 standalone : préférer <code>createNativeStackNavigator</code> (performances natives) sur <code>createStackNavigator</code> (JS pur).</p>
 <h2>3. State management — arbre de décision</h2>
 <pre><code>Données locales à un composant  →  useState / useReducer
 Partage entre quelques écrans   →  Context + useReducer
@@ -147,7 +148,7 @@ const { data, isLoading, error } = useQuery({
 <ul>
 <li><strong>StyleSheet natif</strong> : seule option garantissant les perfs sur les deux plateformes.</li>
 <li><strong>NativeWind v4</strong> : Tailwind CSS → StyleSheet, sans overhead runtime.</li>
-<li><strong>Animations</strong> : toujours <code>react-native-reanimated</code> v3 (thread UI) ; éviter <code>Animated</code> de RN core pour tout ce qui dépasse un simple fade.</li>
+<li><strong>Animations</strong> : toujours <code>react-native-reanimated</code> v4 (thread UI, nouvelle architecture seulement ; <code>npx expo install react-native-reanimated react-native-worklets</code>) ; éviter <code>Animated</code> de RN core pour tout ce qui dépasse un simple fade.</li>
 </ul>
 <pre><code class="lang-tsx">// Reanimated — animation sur le thread UI
 import Animated, { useSharedValue, withSpring, useAnimatedStyle } from 'react-native-reanimated';
@@ -163,20 +164,21 @@ const style = useAnimatedStyle(() =&gt; ({ transform: [{ translateX: offset.valu
 &lt;FlashList
   data={items}
   renderItem={({ item }) =&gt; &lt;ItemCard item={item} /&gt;}
-  estimatedItemSize={80}   // ← obligatoire, détermine les perfs
   keyExtractor={(item) =&gt; item.id}
 /&gt;</code></pre>
+<p>FlashList v2 (nouvelle architecture seulement) ne demande plus <code>estimatedItemSize</code>, obligatoire en v1.</p>
 <h2>6. Stockage local</h2>
 <table><thead><tr><th>Besoin</th><th>Solution</th></tr></thead><tbody><tr><td>Simple clé-valeur async</td><td><code>@react-native-async-storage/async-storage</code></td></tr><tr><td>Haute perf synchrone</td><td><code>react-native-mmkv</code></td></tr><tr><td>SQLite relationnel</td><td><code>expo-sqlite</code> (Expo) ou <code>op-sqlite</code> (Bare/RN CLI)</td></tr><tr><td>Sécurisé (tokens)</td><td><code>expo-secure-store</code></td></tr></tbody></table>
-<pre><code class="lang-ts">// MMKV — synchrone, 10x plus rapide qu'AsyncStorage
-import { MMKV } from 'react-native-mmkv';
-const storage = new MMKV();
-storage.set('token', 'abc123');
-const token = storage.getString('token'); // synchrone</code></pre>
+<pre><code class="lang-ts">// MMKV v4 — synchrone (npx expo install react-native-mmkv react-native-nitro-modules)
+import { createMMKV } from 'react-native-mmkv';
+const storage = createMMKV(); // avant la v4 : new MMKV()
+storage.set('theme', 'dark');
+const theme = storage.getString('theme'); // synchrone
+// Jamais un token ici : non chiffré par défaut → expo-secure-store</code></pre>
 <h2>7. Modules natifs et nouvelle architecture</h2>
-<p>React Native 0.74+ : nouvelle architecture activée par défaut (JSI, Fabric, TurboModules).</p>
-<pre><code class="lang-bash"># Vérifier la compatibilité d'un package
-npx react-native-new-architecture-check</code></pre>
+<p>Nouvelle architecture (JSI, Fabric, TurboModules) activée par défaut depuis React Native 0.76, et seule possible depuis la 0.82 (Expo SDK 55).</p>
+<pre><code class="lang-bash"># Vérifier la compatibilité des dépendances (données de reactnative.directory)
+npx expo-doctor@latest</code></pre>
 <p>Ordre de priorité pour les modules natifs :</p>
 <ol>
 <li><strong>Expo SDK</strong> (caméra, notifications, biométrie, localisation) — zéro config</li>
@@ -198,8 +200,9 @@ eas login &amp;&amp; eas build:configure
 eas build --platform ios --profile production
 eas build --platform android --profile production
 
-# OTA update (sans passer par le store)
-eas update --branch production --message &quot;fix: crash liste&quot;
+# OTA update (sans passer par le store) : JS et assets seulement, tout changement natif exige un build
+eas update:configure                     # une fois : runtimeVersion + updates.url
+eas update --channel production --environment production --message &quot;fix: crash liste&quot;
 
 # Soumettre au store
 eas submit --platform ios
@@ -214,13 +217,13 @@ eas submit --platform android</code></pre>
 }</code></pre>
 <h2>9. Performance — checklist</h2>
 <ul>
-<li>[ ] Hermes activé (<code>&quot;jsEngine&quot;: &quot;hermes&quot;</code> dans app.json)</li>
+<li>[ ] Hermes actif (moteur par défaut : ne pas le remplacer)</li>
 <li>[ ] FlashList à la place de FlatList pour listes &gt; 20 items</li>
 <li>[ ] <code>React.memo</code> sur les composants pures de liste</li>
 <li>[ ] <code>useCallback</code> sur les handlers passés en props</li>
 <li>[ ] Animations sur thread UI via Reanimated (jamais <code>Animated.event</code> JS-driven)</li>
 <li>[ ] Images : <code>expo-image</code> (cache LRU, formats WebP/AVIF, placeholder blurhash)</li>
-<li>[ ] Lazy loading des écrans : <code>React.lazy</code> + <code>Suspense</code> ou <code>lazyComponent</code> d'Expo Router</li>
+<li>[ ] Composants lourds chargés à la demande : <code>React.lazy</code> + <code>Suspense</code> (les routes asynchrones d'Expo Router ne servent qu'au web en production)</li>
 </ul>
 <h2>10. Garde-fous et anti-patterns</h2>
 <p><strong>Ne pas faire :</strong></p>
@@ -249,14 +252,14 @@ useEffect(() =&gt; { const sub = subscribe(); return () =&gt; sub.remove(); }, [
 <li>Permissions (caméra, localisation) : demander au runtime, jamais assumer l'accord.</li>
 <li>SafeAreaView : utiliser <code>react-native-safe-area-context</code> (pas le composant RN core) pour un comportement cohérent sur les notches et Dynamic Island.</li>
 <li>Metro bundler cache corrompu : <code>npx expo start --clear</code> ou <code>npx react-native start --reset-cache</code>.</li>
-<li>Nouvelle architecture : certains packages populaires restent incompatibles — vérifier <code>reactnative.directory</code> avant toute installation.</li>
+<li>Nouvelle architecture : un package non maintenu peut rester incompatible, sans retour possible à l'ancienne — vérifier <code>reactnative.directory</code> avant toute installation.</li>
 </ul>
 <h2>Références rapides</h2>
 <ul>
 <li><a href="https://expo.dev/changelog" target="_blank" rel="noopener">expo.dev/changelog</a> — SDK changelog</li>
 <li><a href="https://reactnative.directory" target="_blank" rel="noopener">reactnative.directory</a> — compatibilité nouvelle architecture</li>
 <li><a href="https://docs.expo.dev/router/introduction/" target="_blank" rel="noopener">docs.expo.dev/router</a> — Expo Router</li>
-<li><a href="https://rnr.io" target="_blank" rel="noopener">rnr.io</a> — React Native Reusables (composants accessibles + NativeWind)</li>
+<li><a href="https://reactnativereusables.com" target="_blank" rel="noopener">reactnativereusables.com</a> — React Native Reusables (composants accessibles + NativeWind)</li>
 </ul>
 </article>
 </main>

@@ -101,9 +101,9 @@ cp -r claude-skills-collection/skills/dev-security-auditor ~/.claude/skills/</di
 <table><thead><tr><th>Dimension</th><th>Questions clés</th></tr></thead><tbody><tr><td>Type d'app</td><td>Web SPA, API REST/GraphQL, mobile, desktop, micro-services ?</td></tr><tr><td>Stack</td><td>Langages, frameworks, BDD, cloud provider</td></tr><tr><td>Surface d'attaque</td><td>Endpoints exposés, jobs batch, websockets, webhooks, S3 public ?</td></tr><tr><td>Assets critiques</td><td>PII, données bancaires, tokens, secrets, configs infra</td></tr><tr><td>Contexte réglementaire</td><td>PCI-DSS, RGPD, HIPAA, ISO 27001 ?</td></tr></tbody></table>
 <h2>2. Authentification &amp; Sessions</h2>
 <p><strong>JWT — vérifications immédiates :</strong></p>
-<pre><code class="lang-bash"># Décoder un JWT sans vérifier la signature
-echo &quot;eyJ...&quot; | cut -d. -f2 | base64 -d 2&gt;/dev/null | jq .
-# Vérifier alg: jamais &quot;none&quot;, préférer RS256/ES256 à HS256 sur API publique</code></pre>
+<pre><code class="lang-bash"># Décoder l'en-tête (-f1) puis le contenu (-f2) d'un JWT, sans vérifier la signature
+for i in 1 2; do echo &quot;eyJ...&quot; | cut -d. -f$i | tr '_-' '/+' | base64 -d 2&gt;/dev/null | jq .; done
+# Vérifier alg (dans l'en-tête) : jamais &quot;none&quot;, préférer RS256/ES256 à HS256 sur API publique</code></pre>
 <p>Checklist :</p>
 <ul>
 <li><code>alg</code> != <code>none</code> ; signature vérifiée côté serveur</li>
@@ -161,7 +161,7 @@ element.textContent = userInput;
 <h2>5. Headers HTTP &amp; Configuration TLS</h2>
 <p><strong>Headers à vérifier (réponse serveur) :</strong></p>
 <pre><code class="lang-bash">curl -sI https://example.com | grep -iE &quot;strict|content-security|x-frame|x-content|referrer|permissions&quot;</code></pre>
-<table><thead><tr><th>Header</th><th>Valeur recommandée</th></tr></thead><tbody><tr><td><code>Strict-Transport-Security</code></td><td><code>max-age=31536000; includeSubDomains; preload</code></td></tr><tr><td><code>Content-Security-Policy</code></td><td>policy stricte, pas de <code>unsafe-inline</code></td></tr><tr><td><code>X-Frame-Options</code></td><td><code>DENY</code> ou <code>SAMEORIGIN</code></td></tr><tr><td><code>X-Content-Type-Options</code></td><td><code>nosniff</code></td></tr><tr><td><code>Referrer-Policy</code></td><td><code>strict-origin-when-cross-origin</code></td></tr><tr><td><code>Permissions-Policy</code></td><td>désactiver caméra/micro si non nécessaire</td></tr></tbody></table>
+<table><thead><tr><th>Header</th><th>Valeur recommandée</th></tr></thead><tbody><tr><td><code>Strict-Transport-Security</code></td><td><code>max-age=31536000; includeSubDomains</code> (<code>preload</code> seulement si tous les sous-domaines sont en HTTPS : retrait de la liste très long)</td></tr><tr><td><code>Content-Security-Policy</code></td><td>policy stricte, pas de <code>unsafe-inline</code></td></tr><tr><td><code>X-Frame-Options</code></td><td><code>DENY</code> ou <code>SAMEORIGIN</code></td></tr><tr><td><code>X-Content-Type-Options</code></td><td><code>nosniff</code></td></tr><tr><td><code>Referrer-Policy</code></td><td><code>strict-origin-when-cross-origin</code></td></tr><tr><td><code>Permissions-Policy</code></td><td>désactiver caméra/micro si non nécessaire</td></tr></tbody></table>
 <p><strong>TLS :</strong></p>
 <pre><code class="lang-bash"># Tester avec ssllabs CLI ou nmap
 nmap --script ssl-enum-ciphers -p 443 example.com
@@ -173,11 +173,11 @@ app.use(cors({ origin: '*', credentials: true }));
 // Toujours whitelister les origines explicitement</code></pre>
 <h2>6. Secrets &amp; Configuration</h2>
 <pre><code class="lang-bash"># Scan de secrets dans le dépôt (à lancer en local ou CI)
-trufflehog git file://. --only-verified
-gitleaks detect --source . --verbose
+trufflehog git file://. --results=verified,unknown
+gitleaks git . --verbose
 
-# Vérifier l'historique git aussi
-git log --all --full-history -- &quot;**/*.env&quot; &quot;**/*secret*&quot; &quot;**/*key*&quot;</code></pre>
+# Vérifier l'historique git aussi (&quot;**/*.env&quot; oublierait le .env à la racine)
+git log --all --full-history -- &quot;*.env*&quot; &quot;*secret*&quot; &quot;*key*&quot;</code></pre>
 <p>Pièges fréquents :</p>
 <ul>
 <li><code>.env</code> committé (vérifier <code>.gitignore</code>)</li>
@@ -192,16 +192,16 @@ npx snyk test
 
 # Python
 pip-audit
-safety check -r requirements.txt
+safety scan                     # remplace « safety check » ; compte Safety requis
 
 # .NET
-dotnet list package --vulnerable
+dotnet list package --vulnerable --include-transitive
 
-# Java / Maven
-mvn dependency-check:check
+# Java / Maven (clé API NVD conseillée : sans elle, le premier téléchargement est très lent)
+mvn org.owasp:dependency-check-maven:check
 
-# Multi-langages
-docker run --rm -v $(pwd):/app aquasec/trivy fs /app</code></pre>
+# Multi-langages — version figée : des images trivy piégées (0.69.4 à 0.69.6) ont été publiées en mars 2026
+docker run --rm -v &quot;$(pwd)&quot;:/app aquasec/trivy:0.77.0 fs /app</code></pre>
 <p>Critères de décision :</p>
 <ul>
 <li>CVE CVSS ≥ 9.0 → bloquer le merge immédiatement</li>

@@ -113,7 +113,7 @@ Utiliser **Typesense** (léger) ou **Elasticsearch** (scalable) pour l'index.
 
 **Filtres clés à exposer :**
 - Catégorie (data, code, communication, productivité, sécurité)
-- Modèle requis (claude, gpt-4, gemini…)
+- Modèle requis (claude, gpt, gemini…)
 - Permissions réseau (réseau autorisé / sandbox strict)
 - Licence (open-source / commercial)
 - Tier (gratuit / pro)
@@ -217,14 +217,28 @@ Content-Type: application/json
 **Intégration Stripe :**
 
 ```python
-# Webhook Stripe pour crediter le créateur
+# Webhook Stripe pour créditer le créateur
+import stripe
+from fastapi import HTTPException, Request
+
+client = stripe.StripeClient(STRIPE_API_KEY)
+
 @app.post("/webhooks/stripe")
-async def stripe_webhook(event: StripeEvent):
+async def stripe_webhook(request: Request):
+    # Vérifier la signature : sans elle, n'importe qui peut créditer un compte
+    try:
+        event = client.construct_event(
+            await request.body(), request.headers.get("stripe-signature"), STRIPE_WEBHOOK_SECRET
+        )
+    except (ValueError, stripe.SignatureVerificationError):
+        raise HTTPException(status_code=400)
     if event.type == "invoice.payment_succeeded":
-        agent_id = event.metadata["agent_id"]
-        creator_id = get_agent_creator(agent_id)
-        amount = event.amount_paid * 0.70  # 70% pour le créateur
-        credit_creator_wallet(creator_id, amount)
+        invoice = event.data.object
+        agent_id = invoice.metadata["agent_id"]    # à poser sur la facture à sa création
+        amount = invoice.amount_paid * 70 // 100   # 70 %, en centimes entiers (pas de float)
+        # event.id = clé d'idempotence : Stripe peut livrer deux fois le même événement
+        credit_creator_wallet(get_agent_creator(agent_id), amount, idempotency_key=event.id)
+    return {"received": True}
 ```
 
 Afficher **coût estimé par invocation** sur la fiche agent (inclure coût LLM sous-jacent + frais marketplace).

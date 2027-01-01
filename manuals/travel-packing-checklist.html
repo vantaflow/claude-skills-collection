@@ -101,7 +101,7 @@ cp -r claude-skills-collection/skills/travel-packing-checklist ~/.claude/skills/
 <table><thead><tr><th>Info</th><th>Exemples / options</th></tr></thead><tbody><tr><td><strong>Destination</strong></td><td>Pays, zone climatique (tropical, alpin, désert, Europe tempérée)</td></tr><tr><td><strong>Durée</strong></td><td>Nombre de nuits (&lt; 3 nuits = bagage cabine possible)</td></tr><tr><td><strong>Saison / Météo</strong></td><td>Températures min/max attendues, risque de pluie</td></tr><tr><td><strong>Type de voyage</strong></td><td>Affaires, aventure/trek, plage, ville culturelle, road-trip</td></tr><tr><td><strong>Transport</strong></td><td>Avion low-cost / compagnie régulière / train / voiture (règles bagages)</td></tr></tbody></table>
 <p><strong>Règle de décision bagages :</strong></p>
 <ul>
-<li>Avion low-cost + ≤ 4 nuits → viser bagage cabine (max 10 kg / 55×40×20 cm selon Ryanair/easyJet)</li>
+<li>Avion low-cost + ≤ 4 nuits → viser bagage cabine. Gratuit, sous le siège : 40×30×20 cm chez Ryanair, 45×36×20 cm (15 kg) chez easyJet. Le bagage de 55×40×20 cm et 10 kg (Ryanair) est <strong>payant</strong>. Au 01/01/2027, à revérifier sur le site de la compagnie</li>
 <li>Avion régulier soute → 23 kg en général, liquides ≤ 100 ml en cabine</li>
 <li>Train ou voiture → pas de limite stricte, mais poids = confort</li>
 </ul>
@@ -131,12 +131,14 @@ cp -r claude-skills-collection/skills/travel-packing-checklist ~/.claude/skills/
 <li>[ ] Ceinture / ceinture de voyage cachée (zones à risque)</li>
 </ul>
 <h3>2.3 Hygiène &amp; Santé</h3>
-<p><strong>Règle cabine :</strong> tous les liquides ≤ 100 ml dans un sac ZIP 20×20 cm (max 1 L total).</p>
+<p><strong>Règle cabine :</strong> tous les liquides ≤ 100 ml dans un sac ZIP 20×20 cm (max 1 L total). Quelques aéroports équipés de nouveaux scanners acceptent jusqu'à 2 L : vérifier l'aéroport de départ <strong>et</strong> celui du retour. Médicaments liquides et aliments pour bébé : admis au-delà, à présenter au contrôle.</p>
 <ul>
-<li>[ ] ⚠️ Médicaments sur ordonnance (quantité + ordonnance + lettre médicale en anglais si pays strict)</li>
+<li>[ ] ⚠️ Médicaments sur ordonnance (quantité + quelques jours de réserve, <strong>en cabine</strong>, dans leur boîte, avec l'ordonnance en DCI et si possible en anglais)</li>
+<li>[ ] ⚠️ Morphiniques, méthylphénidate, somnifères, anxiolytiques : attestation de transport à demander au moins 10 jours avant (ARS pour Schengen ; ANSM si le pays hors Schengen l'exige). Certains pays interdisent des médicaments courants en France : vérifier auprès de l'ambassade</li>
+<li>[ ] ⚠️ Zone à paludisme : le répulsif ne suffit pas. Consulter 1 à 2 mois avant pour le traitement préventif et les vaccins (fièvre jaune : au moins 10 jours avant l'arrivée). <strong>Toute fièvre pendant le voyage ou dans les 3 mois après le retour = urgence</strong>, en signalant le voyage</li>
 <li>[ ] Trousse de premiers secours : antidouleur, antidiarrhéique, antihistaminique, désinfectant</li>
 <li>[ ] Crème solaire indice adapté (SPF 50 si tropical)</li>
-<li>[ ] Répulsif anti-moustiques (DEET ≥ 30 % pour zones à dengue/paludisme)</li>
+<li>[ ] Répulsif anti-moustiques (DEET 30 à 50 % pour zones à dengue/paludisme, adulte et enfant de plus de 2 ans ; avant 2 ans, demander au pharmacien ou au médecin)</li>
 <li>[ ] Shampooing/après-shampooing solide (pas de limite liquide, gain de poids)</li>
 <li>[ ] Brosse à dents + dentifrice voyage</li>
 <li>[ ] Déodorant solide ou stick (&lt; 100 ml si gel)</li>
@@ -148,7 +150,7 @@ cp -r claude-skills-collection/skills/travel-packing-checklist ~/.claude/skills/
 <ul>
 <li>[ ] ⚠️ Adaptateur secteur universel (ou adaptateur spécifique pays — ex. UK Type G, US Type A)</li>
 <li>[ ] Chargeur téléphone + câble USB-C/Lightning</li>
-<li>[ ] Powerbank ≤ 100 Wh (max cabine IATA) — vérifier Wh = mAh × V / 1000</li>
+<li>[ ] ⚠️ Powerbank : <strong>2 au maximum par personne, 100 Wh chacun, en cabine uniquement, jamais en soute</strong> (IATA, 01/01/2027). Ne pas la recharger à bord ; ne pas l'utiliser en vol si la compagnie l'interdit. Certaines n'en acceptent qu'une. Vérifier Wh = mAh × V / 1000</li>
 <li>[ ] Écouteurs / casque antibruit (avion long-courrier)</li>
 <li>[ ] Appareil photo ou gimbal si besoin</li>
 <li>[ ] Cadenas TSA (si valise avec serrure, destinations USA)</li>
@@ -180,7 +182,7 @@ cp -r claude-skills-collection/skills/travel-packing-checklist ~/.claude/skills/
 </ul>
 <p><strong>Road-trip :</strong></p>
 <ul>
-<li>[ ] Brassard pour téléphone au volant + câble de charge voiture</li>
+<li>[ ] Support de téléphone fixé au tableau de bord (GPS réglé à l'arrêt) + câble de charge voiture</li>
 <li>[ ] Oreiller de voyage gonflable</li>
 <li>[ ] Snacks de route</li>
 </ul>
@@ -202,11 +204,11 @@ Utiliser cubes de rangement (packing cubes) : 1 cube = 1 catégorie</code></pre>
 <ul>
 <li>[ ] Valise fermée et pesée</li>
 <li>[ ] Documents rassemblés au même endroit (sac à main / bagage cabine)</li>
-<li>[ ] Réveil programmé (+ 2 heures avant départ recommandé pour vols internationaux)</li>
+<li>[ ] Réveil programmé (à l'aéroport 2 h avant un vol Schengen, 3 h avant un vol international ; vérifier la consigne de la compagnie)</li>
 </ul>
 <hr>
 <h2>Anti-patterns / Pièges fréquents</h2>
-<table><thead><tr><th>Piège</th><th>Solution</th></tr></thead><tbody><tr><td>Sur-emballer &quot;au cas où&quot;</td><td>Règle : si tu hésites 30 secondes → tu le laisses</td></tr><tr><td>Liquides &gt; 100 ml en cabine</td><td>Cosmétiques solides ou transfert en flacons rechargeables</td></tr><tr><td>Valise trop lourde retour (achats)</td><td>Prévoir espace ou envisager envoi colis depuis destination</td></tr><tr><td>Powerbank &gt; 100 Wh confisqué</td><td>Vérifier Wh : ex. 20 000 mAh × 3,7 V / 1 000 = 74 Wh ✅</td></tr><tr><td>Documents uniquement sur téléphone</td><td>Toujours une copie papier + scan cloud (Google Drive, iCloud)</td></tr><tr><td>Médicaments en soute (vol &gt; 8 h)</td><td>Médicaments essentiels toujours en bagage cabine</td></tr><tr><td>Adaptateur oublié</td><td>Acheter au départ ou noter le type de prise (TypeC=Inde, TypeG=UK…)</td></tr><tr><td>Carte bancaire bloquée à l'étranger</td><td>Prévenir la banque + avoir 2 cartes de réseaux différents</td></tr></tbody></table>
+<table><thead><tr><th>Piège</th><th>Solution</th></tr></thead><tbody><tr><td>Sur-emballer &quot;au cas où&quot;</td><td>Règle : si tu hésites 30 secondes → tu le laisses</td></tr><tr><td>Liquides &gt; 100 ml en cabine</td><td>Cosmétiques solides ou transfert en flacons rechargeables</td></tr><tr><td>Valise trop lourde retour (achats)</td><td>Prévoir espace ou envisager envoi colis depuis destination</td></tr><tr><td>Powerbank &gt; 100 Wh confisqué</td><td>Vérifier Wh : ex. 20 000 mAh × 3,7 V / 1 000 = 74 Wh ✅</td></tr><tr><td>Documents uniquement sur téléphone</td><td>Toujours une copie papier + scan cloud (Google Drive, iCloud)</td></tr><tr><td>Médicaments en soute</td><td>Médicaments essentiels toujours en bagage cabine, quelle que soit la durée du vol</td></tr><tr><td>Powerbank ou batterie de rechange en soute</td><td>Interdit (risque d'incendie) : toujours en cabine, contacts protégés</td></tr><tr><td>Adaptateur oublié</td><td>Acheter au départ ou noter le type de prise (TypeC=Inde, TypeG=UK…)</td></tr><tr><td>Carte bancaire bloquée à l'étranger</td><td>Prévenir la banque + avoir 2 cartes de réseaux différents</td></tr></tbody></table>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>

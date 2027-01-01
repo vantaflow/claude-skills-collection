@@ -58,7 +58,7 @@ Pour chaque flux/composant, passe en revue les 6 catégories.
 
 Score ≥ 7 → **critique**, corriger avant release. Score 4-6 → **moyen**, sprint suivant. Score < 4 → **faible**, backlog.
 
-**Quand utiliser CVSS plutôt que DREAD** : si tu dois communiquer avec des équipes sécurité externes, CVSSv3.1 est le standard. DREAD reste plus rapide pour les revues internes.
+**Quand utiliser CVSS plutôt que DREAD** : si tu dois communiquer avec des équipes sécurité externes, CVSS est le standard (v4.0, la v3.1 restant très répandue : toujours indiquer la version). DREAD reste plus rapide pour les revues internes.
 
 ---
 
@@ -173,7 +173,7 @@ DoS              → Prefetch limité, consumer circuit-breaker, TTL sur les mes
 
 ```bash
 # Détection de secrets dans le dépôt
-gitleaks detect --source . --report-format json --report-path gitleaks-report.json
+gitleaks git . --report-format json --report-path gitleaks-report.json
 
 # Audit des dépendances npm
 npm audit --audit-level=high

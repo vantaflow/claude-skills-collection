@@ -28,13 +28,13 @@ Requête utilisateur
 [Browser cache]          ← Cache-Control, ETag, Last-Modified
       │
       ▼
-[CDN / Edge cache]       ← Cloudflare, Azure CDN, AWS CloudFront
+[CDN / Edge cache]       ← Cloudflare, Azure Front Door, AWS CloudFront
       │
       ▼
 [Application cache]      ← In-process (MemoryCache) ou distributed (Redis)
       │
       ▼
-[Database query cache]   ← pg_bouncer result cache, MySQL query cache (désactivé > MySQL 8)
+[Database cache]         ← vues matérialisées, buffer pool (MySQL 8.0 a supprimé son query cache ; PgBouncer ne met aucun résultat en cache)
       │
       ▼
 [Source of truth]        ← Base de données / API tierce
@@ -50,7 +50,7 @@ Requête utilisateur
 
 | Pattern | Quand l'utiliser | Trade-off |
 |---|---|---|
-| **Cache-aside** (lazy) | Contrôle maximal, données hétérogènes | Double aller DB au premier miss |
+| **Cache-aside** (lazy) | Contrôle maximal, données hétérogènes | Premier accès plus lent (miss, puis DB, puis écriture du cache) |
 | **Read-through** | Simplification du code applicatif | Complexité déportée vers le cache |
 | **Write-through** | Cohérence forte (lecture après écriture) | Latence d'écriture augmentée |
 | **Write-behind** | Throughput d'écriture maximal | Risque de perte de données si crash |
@@ -112,7 +112,7 @@ def update_product(product_id: int, data: dict):
     r.delete(f"catalog:product:{product_id}")  # invalidation active
 ```
 
-**IDistributedCache — .NET 8**
+**IDistributedCache — .NET** (.NET 9+ : `HybridCache` ajoute un cache local et la protection anti-stampede par instance)
 ```csharp
 public async Task<UserProfile?> GetProfileAsync(int userId, CancellationToken ct)
 {
@@ -121,7 +121,7 @@ public async Task<UserProfile?> GetProfileAsync(int userId, CancellationToken ct
     if (cached is not null)
         return JsonSerializer.Deserialize<UserProfile>(cached);
 
-    var profile = await _db.Users.FindAsync(userId, ct);
+    var profile = await _db.Users.FindAsync([userId], ct); // FindAsync(userId, ct) prendrait ct pour une clé
     if (profile is not null)
         await _cache.SetStringAsync(key, JsonSerializer.Serialize(profile),
             new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5) }, ct);
@@ -136,7 +136,7 @@ ETag: "abc123"
 Vary: Accept-Language, Accept-Encoding
 ```
 
-**Output caching — ASP.NET Core 8**
+**Output caching — ASP.NET Core 7+**
 ```csharp
 app.MapGet("/products/{id}", async (int id, IProductService svc) =>
     await svc.GetAsync(id))
@@ -173,14 +173,18 @@ Alternative Redis native : `SET key value NX EX 300` (SET if Not eXists).
 
 ```conf
 # redis.conf — points critiques
+# (un commentaire en fin de ligne n'est pas permis : il serait lu comme un argument)
 maxmemory 2gb
 maxmemory-policy allkeys-lru
-save ""                        # désactiver AOF/RDB si cache pur (pas de persistance)
+# Cache pur, sans persistance : couper RDB (save) et AOF (appendonly)
+save ""
+appendonly no
 requirepass <password>
-bind 127.0.0.1                 # ne jamais exposer Redis sans auth sur réseau public
+# Ne jamais exposer Redis sans auth sur un réseau public
+bind 127.0.0.1
 ```
 
-Cluster Redis (≥ 3 nœuds) pour HA ; Redis Sentinel pour failover automatique sans cluster.
+Cluster Redis pour HA (3 masters et une réplique chacun, soit 6 nœuds) ; Redis Sentinel pour failover automatique sans cluster.
 
 ### 9. Monitorer
 
@@ -210,7 +214,7 @@ redis-cli --latency -h localhost
 | **Cache sans namespace** | Invalidation impossible sans flush total | Convention de keys dès le départ |
 | **Cacher des données PII sans chiffrement** | RGPD / fuite de données | Chiffrer ou ne pas cacher |
 | **Redis exposé sans auth** | Vecteur d'attaque critique | `requirepass` + TLS + bind local |
-| **Oublier Vary sur le CDN** | Cache non segmenté par langue/device | Ajouter `Vary: Accept-Language` |
+| **Oublier Vary sur le CDN** | Cache non segmenté par langue/device | Ajouter `Vary: Accept-Language` (Cloudflare l'ignore par défaut : l'activer dans les Cache Rules) |
 | **Write-behind sans WAL** | Perte de données au crash | Préférer write-through pour les données critiques |
 
 ## Bonnes pratiques 2026
@@ -219,7 +223,7 @@ redis-cli --latency -h localhost
 - **Cache warming** : préremplir au démarrage les données les plus chaudes pour éviter le cold start.
 - **Valkey** (fork Redis open-source, 2024) : alternative à considérer si licence Redis Stack est un frein.
 - **Dragonfly / Garnet** : alternatives Redis-compatibles à très haute performance pour charges extrêmes.
-- **Edge caching (Workers KV, Cloudflare D1)** : cacher au plus près de l'utilisateur pour les lectures globales.
+- **Edge caching (Cloudflare Workers KV, Cache API)** : cacher au plus près de l'utilisateur pour les lectures globales.
 - **Observabilité first** : instrumenter le hit/miss rate dès le début, pas après coup.
 
 

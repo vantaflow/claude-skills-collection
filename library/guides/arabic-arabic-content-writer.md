@@ -31,7 +31,7 @@ Type de contenu          → Registre recommandé
 Article de fond / presse → MSA formelle (فصحى)
 Page web produit / SaaS  → MSA simplifiée (accessible)
 Post Instagram/TikTok    → Dialecte local OU MSA légère + emojis
-Email marketing Golfe    → MSA + quelques formules locales (جزاكم الله)
+Email marketing Golfe    → MSA + quelques formules locales (جزاكم الله خيرًا)
 Documentation technique  → MSA + termes EN entre parenthèses
 Contrat / juridique      → MSA formelle stricte, zéro dialecte
 ```
@@ -50,7 +50,8 @@ Virgule arabe    : ، (U+060C) — pas la virgule latine ,
 Point-virgule    : ؛ (U+061B)
 Point            : . ou . selon le style choisi (cohérence obligatoire)
 Pourcentage      : ٪ (U+066A) dans contexte formel, % acceptable en web
-Chiffres         : arabes-orientaux (١٢٣) pour texte formel ; indo-arabes (123) pour web/tech
+Chiffres         : arabes orientaux (١٢٣) pour texte formel au Machrek et dans le Golfe ;
+                   arabes occidentaux (123) pour web/tech, et partout au Maghreb
 ```
 
 **Tachkil (voyelles diacritiques)**

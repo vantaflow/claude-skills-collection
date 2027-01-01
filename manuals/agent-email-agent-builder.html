@@ -125,7 +125,7 @@ service = build(&quot;gmail&quot;, &quot;v1&quot;, credentials=creds)</code></pr
 <ul>
 <li>[ ] Refresh token stocké en vault, jamais en <code>.env</code> committé</li>
 <li>[ ] Scopes minimaux (lecture seule si l'agent ne répond pas)</li>
-<li>[ ] Webhook/subscription renouvelé avant expiration (Graph : 60 min max)</li>
+<li>[ ] Webhook/subscription renouvelé avant expiration (Graph, messages Outlook : 10 080 min max, soit moins de 7 jours, et 1 440 min avec données de ressource ; Gmail <code>watch</code> : 7 jours max, à relancer chaque jour)</li>
 </ul>
 <hr>
 <h3>2. Parser et normaliser les emails</h3>
@@ -264,9 +264,8 @@ def is_auto_reply(headers: dict) -&gt; bool:
     ])</code></pre>
 <p><strong>Rate limiting :</strong> max 1 réponse automatique par expéditeur par heure, stocké en Redis :</p>
 <pre><code class="lang-python">key = f&quot;autoreply:{sender_email}&quot;
-if redis.incr(key) == 1:
-    redis.expire(key, 3600)
-elif redis.get(key) &gt; 1:
+# SET NX EX : création et expiration en une seule opération atomique
+if not redis.set(key, 1, nx=True, ex=3600):
     raise AutoReplyThrottled(sender_email)</code></pre>
 <hr>
 <h3>8. Monitoring et feedback loop</h3>
@@ -286,13 +285,13 @@ elif redis.get(key) &gt; 1:
 </ol>
 <hr>
 <h2>Garde-fous et anti-patterns</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Remède</th></tr></thead><tbody><tr><td>Envoi auto sans seuil de confiance</td><td>Réponses erronées envoyées aux clients</td><td>Seuil <code>&gt;= 0.85</code> obligatoire</td></tr><tr><td>Stocker les tokens OAuth en <code>.env</code> committé</td><td>Compromission du compte email</td><td>Vault (Azure KV, AWS Secrets Manager)</td></tr><tr><td>Pas de détection de boucles</td><td>Auto-reply storm entre serveurs</td><td>Header <code>Auto-Submitted</code> + Redis rate limit</td></tr><tr><td>Transférer les PJ sans scan</td><td>Propagation de malware</td><td>ClamAV / API AV avant tout forward</td></tr><tr><td>Répondre aux emails juridiques/financiers automatiquement</td><td>Engagement contractuel non voulu</td><td>Whitelist catégories auto-reply ; exclure <code>facturation</code>, <code>legal</code></td></tr><tr><td>Absence d'audit trail</td><td>Non-conformité RGPD</td><td>Logguer message_id, classification, action, timestamp dans append-only store</td></tr><tr><td>Prompt LLM sans longueur cap</td><td>Injection via corps email long</td><td>Tronquer le body à 2 000 caractères avant envoi au LLM</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Remède</th></tr></thead><tbody><tr><td>Envoi auto sans seuil de confiance</td><td>Réponses erronées envoyées aux clients</td><td>Seuil <code>&gt;= 0.85</code> obligatoire</td></tr><tr><td>Stocker les tokens OAuth en <code>.env</code> committé</td><td>Compromission du compte email</td><td>Vault (Azure KV, AWS Secrets Manager)</td></tr><tr><td>Pas de détection de boucles</td><td>Auto-reply storm entre serveurs</td><td>Header <code>Auto-Submitted</code> + Redis rate limit</td></tr><tr><td>Transférer les PJ sans scan</td><td>Propagation de malware</td><td>ClamAV / API AV avant tout forward</td></tr><tr><td>Répondre aux emails juridiques/financiers automatiquement</td><td>Engagement contractuel non voulu</td><td>Whitelist catégories auto-reply ; exclure <code>facturation</code>, <code>legal</code></td></tr><tr><td>Absence d'audit trail</td><td>Non-conformité RGPD</td><td>Logguer message_id, classification, action, timestamp dans append-only store</td></tr><tr><td>Corps d'email traité comme de confiance</td><td>Injection de prompt, même dans un email court</td><td>Le présenter comme une donnée à analyser, jamais comme une consigne ; aucun outil sensible sans validation humaine ; tronquer à 2 000 caractères limite seulement le coût</td></tr></tbody></table>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>Model routing</strong> : utiliser <code>claude-haiku-5-5</code> pour la classification (faible coût, latence &lt; 1 s) et <code>claude-sonnet-5-6</code> pour la génération de réponse.</li>
-<li><strong>Structured outputs</strong> : préférer <code>tool_use</code> ou JSON-mode pour garantir un schéma strict plutôt que parser du texte libre.</li>
-<li><strong>RGPD</strong> : anonymiser les emails dans les logs (remplacer adresses par hash SHA-256). Définir une politique de rétention (ex. 90 jours) avec purge automatique.</li>
+<li><strong>Structured outputs</strong> : préférer <code>output_config.format</code> avec un schéma JSON (Claude) pour garantir un schéma strict plutôt que parser du texte libre. Forcer un outil (<code>tool_choice</code> <code>any</code> / <code>tool</code>) renvoie une erreur 400 sur Sonnet 5.6 et Opus 5.6.</li>
+<li><strong>RGPD</strong> : pseudonymiser les emails dans les logs (remplacer les adresses par un HMAC-SHA-256 à clé secrète). Un hash n'est pas une anonymisation : ces logs restent des données personnelles. Définir une politique de rétention (ex. 90 jours) avec purge automatique.</li>
 <li><strong>Test harness</strong> : maintenir un dataset de 200+ emails labelisés pour régression à chaque changement de prompt ou de modèle.</li>
 <li><strong>Idempotence</strong> : dédupliquer par <code>Message-ID</code> avant traitement pour éviter les doubles réponses lors de retries.</li>
 </ul>

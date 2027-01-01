@@ -98,13 +98,13 @@ cp -r claude-skills-collection/skills/arabic-morocco-admin-guide ~/.claude/skill
 <h1>Morocco Admin Guide</h1>
 <h2>1. Identification du besoin</h2>
 <p>Avant toute réponse, qualifier précisément la demande :</p>
-<table><thead><tr><th>Type de demande</th><th>Organisme principal</th><th>Délai moyen</th></tr></thead><tbody><tr><td>Création auto-entrepreneur</td><td>ae.gov.ma / CRI</td><td>24-48 h</td></tr><tr><td>Création SARL</td><td>CRI / Tribunal</td><td>3-5 jours ouvrés</td></tr><tr><td>Affiliation CNSS (société)</td><td>damancom.ma</td><td>5-7 jours</td></tr><tr><td>Déclaration IS / IR</td><td>simpl.tax.gov.ma</td><td>Selon échéance</td></tr><tr><td>Immatriculation registre de commerce</td><td>Tribunal de commerce</td><td>2-3 jours</td></tr></tbody></table>
+<table><thead><tr><th>Type de demande</th><th>Organisme principal</th><th>Délai moyen</th></tr></thead><tbody><tr><td>Création auto-entrepreneur</td><td>ae.gov.ma / CRI</td><td>24-48 h</td></tr><tr><td>Création SARL</td><td>CRI / Tribunal</td><td>3-5 jours ouvrés</td></tr><tr><td>Affiliation CNSS (société)</td><td>damancom.ma</td><td>5-7 jours</td></tr><tr><td>Déclaration IS / IR</td><td>SIMPL (tax.gov.ma)</td><td>Selon échéance</td></tr><tr><td>Immatriculation registre de commerce</td><td>Tribunal de commerce</td><td>2-3 jours</td></tr></tbody></table>
 <h2>2. Choix du statut juridique</h2>
 <p><strong>Critères de décision :</strong></p>
 <ul>
-<li><strong>Auto-entrepreneur</strong> → CA annuel &lt; 500 000 MAD (commerce/industrie) ou &lt; 200 000 MAD (services). Pas de comptabilité formelle. Pas de salariés. Impôt libératoire : 1 % (achat/revente), 2 % (services). Inscription en ligne sur <code>ae.gov.ma</code>.</li>
-<li><strong>Personne physique commerçante (PPC)</strong> → activité artisanale ou commerciale simple, RCS obligatoire, IR sur bénéfice net réel.</li>
-<li><strong>SARL</strong> → 1 associé minimum (SARL-AU), capital minimum 1 MAD (librement fixé), responsabilité limitée, IS.</li>
+<li><strong>Auto-entrepreneur</strong> → CA annuel &lt; 500 000 MAD (commerce/industrie) ou &lt; 200 000 MAD (services). Pas de comptabilité formelle. Pas de salariés. Impôt libératoire : 0,5 % (commerce, industrie, artisanat), 1 % (services). Services : au-delà de 100 000 MAD de CA annuel avec un même client, l'excédent subit une retenue à la source de 20 % (LF 2027 ; 30 % au-delà de 80 000 MAD avant 2027). Inscription en ligne sur <code>ae.gov.ma</code>.</li>
+<li><strong>Personne physique commerçante (PPC)</strong> → activité artisanale ou commerciale simple, RC obligatoire, IR sur bénéfice net réel.</li>
+<li><strong>SARL</strong> → 1 associé minimum (SARL-AU), capital librement fixé, responsabilité limitée, IS.</li>
 <li><strong>SA</strong> → 5 actionnaires minimum, capital ≥ 300 000 MAD (non coté). Gouvernance lourde. Réservé aux projets à financement externe.</li>
 </ul>
 <p><strong>Anti-pattern</strong> : choisir la SARL uniquement pour l'image sans évaluer les charges (expert-comptable obligatoire, tenue de comptabilité). Pour un freelance solo &lt; 200 K MAD/an, auto-entrepreneur est souvent suffisant.</p>
@@ -114,13 +114,14 @@ cp -r claude-skills-collection/skills/arabic-morocco-admin-guide ~/.claude/skill
 2. Recevoir attestation d'inscription (email + espace perso)
 3. Ouvrir compte bancaire professionnel (optionnel mais recommandé)
 4. Déclarer le CA mensuellement ou trimestriellement sur ae.gov.ma
-   → Paiement impôt libératoire automatique à la déclaration</code></pre>
+   → Paiement impôt libératoire automatique à la déclaration
+5. Cotiser à la CNSS comme travailleur non salarié (AMO obligatoire)</code></pre>
 <h3>3b. SARL / SARL-AU</h3>
-<pre><code>1. Certificat négatif         → OMPIC (ompic.ma) | ~170 MAD | 24 h en ligne
+<pre><code>1. Certificat négatif         → OMPIC (ompic.ma) | ~230 MAD (à vérifier) | 24-48 h en ligne
 2. Rédaction des statuts      → notaire ou fiduciaire | ~2 000-5 000 MAD
-3. Dépôt du capital           → banque (attestation de blocage)
-4. Publication au BO + JAL    → bulletin officiel (bo.gov.ma) + journal annonces légales
-5. Immatriculation au RCS     → Tribunal de commerce | ~500-1 500 MAD
+3. Dépôt du capital           → banque (blocage obligatoire si capital &gt; 100 000 MAD)
+4. Immatriculation au RC      → Tribunal de commerce | ~500-1 500 MAD
+5. Publication au BO + JAL    → bulletin officiel (sgg.gov.ma) + journal annonces légales
 6. Identifiant fiscal (IF)    → DGI, automatique via CRI
 7. Affiliation CNSS           → damancom.ma (dès le 1er salarié ou gérant associé)
 8. Patente / Taxe prof.       → DGI, déclaration dans les 30 j de démarrage</code></pre>
@@ -128,21 +129,21 @@ cp -r claude-skills-collection/skills/arabic-morocco-admin-guide ~/.claude/skill
 <h2>4. Obligations fiscales</h2>
 <h3>Impôt sur les Sociétés (IS)</h3>
 <ul>
-<li>Taux progressif (LF 2023→2026) : 20 % (&lt; 1 M MAD), 22,75 % (1-5 M), 26,5 % (5-10 M), 31 % (&gt; 10 M MAD)</li>
-<li>Cotisation minimale (CM) : 0,5 % du CA HT, minimum 3 000 MAD</li>
-<li><strong>Acomptes provisionnels</strong> : 4 versements trimestriels (mars, juin, sept, déc) sur simpl.tax.gov.ma</li>
+<li>Taux (réforme LF 2023, achevée en 2026) : 20 % si bénéfice net &lt; 100 M MAD, 35 % à partir de 100 M MAD, 40 % pour banques et assurances (et, selon la LF 2027, ciment et certains distributeurs d'hydrocarbures) — à revérifier sur tax.gov.ma</li>
+<li>Cotisation minimale (CM) : 0,25 % du CA HT (taux 2026), minimum 3 000 MAD, non due les 36 premiers mois d'activité</li>
+<li><strong>Acomptes provisionnels</strong> : 4 versements trimestriels (mars, juin, sept, déc) sur SIMPL</li>
 <li>Déclaration annuelle IS : avant le 31 mars (clôture 31/12)</li>
 </ul>
 <h3>Impôt sur le Revenu (IR)</h3>
 <ul>
-<li>Barème progressif 0-38 % sur salaires/bénéfices professionnels</li>
-<li>Déclaration annuelle IR : avant le 30 avril</li>
+<li>Barème progressif 0-37 % en 2027 (LF 2027 : tranche exonérée portée de 40 000 à 60 000 MAD/an, taux maximal abaissé par étapes jusqu'en 2031 — à revérifier sur tax.gov.ma)</li>
+<li>Déclaration annuelle IR : avant le 1er mai (revenus professionnels RNR/RNS), avant le 1er avril (CPU), avant le 1er mars (revenus fonciers, salariés à plusieurs revenus)</li>
 </ul>
 <h3>TVA</h3>
-<table><thead><tr><th>Seuil</th><th>Régime</th></tr></thead><tbody><tr><td>CA &lt; 500 K MAD</td><td>Exonération ou franchise</td></tr><tr><td>CA ≥ 500 K MAD</td><td>TVA de droit commun (20 % / 14 % / 10 % / 7 %)</td></tr></tbody></table>
+<table><thead><tr><th>Situation</th><th>Régime</th></tr></thead><tbody><tr><td>Personne physique, services ou fabrication, CA ≤ 500 K MAD</td><td>Exonération sans droit à déduction</td></tr><tr><td>Personne physique, commerce de détail, CA &lt; 2 M MAD</td><td>Non assujetti</td></tr><tr><td>Au-delà de ces seuils, et sociétés</td><td>TVA de droit commun (20 % / 10 % ; 14 % et 7 % supprimés au 01/01/2026)</td></tr></tbody></table>
 <ul>
-<li>Déclaration mensuelle (CA &gt; 1 M MAD) ou trimestrielle</li>
-<li>Plateforme : <code>simpl.tax.gov.ma</code></li>
+<li>Déclaration mensuelle (CA ≥ 1 M MAD) ou trimestrielle</li>
+<li>Plateforme : SIMPL-TVA, via <code>tax.gov.ma</code></li>
 </ul>
 <h3>Taxe Professionnelle</h3>
 <ul>
@@ -152,7 +153,8 @@ cp -r claude-skills-collection/skills/arabic-morocco-admin-guide ~/.claude/skill
 </ul>
 <h3>Pénalités clés</h3>
 <ul>
-<li>Retard déclaration IS/IR : 5 % du montant dû + 0,5 % par mois de retard</li>
+<li>Retard de déclaration IS/IR : 5 % (dépôt dans les 30 jours), 15 % au-delà, 20 % en cas de taxation d'office</li>
+<li>Retard de paiement : pénalité de 5 % (dans les 30 jours) ou 10 %, plus 5 % le premier mois et 0,5 % par mois suivant</li>
 <li>Défaut de facturation TVA : amende 2 000-50 000 MAD par infraction</li>
 <li>Non-paiement CNSS : majoration 3 % + frais de recouvrement</li>
 </ul>
@@ -161,15 +163,16 @@ cp -r claude-skills-collection/skills/arabic-morocco-admin-guide ~/.claude/skill
 <pre><code>1. Créer compte employeur sur damancom.ma
 2. Uploader : statuts ou RC, CIN du gérant, formulaire d'affiliation
 3. Obtenir numéro d'affilié (5-7 jours)</code></pre>
-<h3>Taux de cotisations 2025-2026</h3>
-<table><thead><tr><th>Branche</th><th>Part patronale</th><th>Part salariale</th></tr></thead><tbody><tr><td>Prestations courtes (chômage, etc.)</td><td>1,05 %</td><td>0,52 %</td></tr><tr><td>Prestations longues (retraite)</td><td>7,93 %</td><td>3,96 %</td></tr><tr><td>AMO (maladie)</td><td>2,26 %</td><td>2,26 %</td></tr><tr><td><strong>Total</strong></td><td><strong>~23,98 %</strong></td><td><strong>~6,74 %</strong></td></tr></tbody></table>
+<h3>Taux de cotisations (au 01/01/2026 — à revérifier sur cnss.ma)</h3>
+<table><thead><tr><th>Branche</th><th>Part patronale</th><th>Part salariale</th></tr></thead><tbody><tr><td>Prestations familiales</td><td>6,40 %</td><td>—</td></tr><tr><td>Prestations courtes (maladie, perte d'emploi) — plafond 6 000 MAD/mois</td><td>1,05 %</td><td>0,52 %</td></tr><tr><td>Prestations longues (retraite) — plafond 6 000 MAD/mois</td><td>7,93 %</td><td>3,96 %</td></tr><tr><td>AMO (base + solidarité)</td><td>4,11 %</td><td>2,26 %</td></tr><tr><td>Taxe de formation professionnelle</td><td>1,60 %</td><td>—</td></tr><tr><td><strong>Total</strong> (hors accidents du travail, 0,5 à 5 %)</td><td><strong>21,09 %</strong></td><td><strong>6,74 %</strong></td></tr></tbody></table>
 <ul>
 <li>Déclaration mensuelle : avant le 10 du mois suivant sur <code>damancom.ma</code></li>
 <li>Paiement en ligne (virement ou CMI)</li>
 <li><strong>Anti-pattern</strong> : déclarer le gérant majoritaire associé comme salarié CNSS — il cotise en tant que gérant (régime indépendant) sauf si minoritaire ou tiers.</li>
 </ul>
 <h2>6. Plateformes officielles (2026)</h2>
-<table><thead><tr><th>Plateforme</th><th>Usage</th><th>URL</th></tr></thead><tbody><tr><td>simpl.tax.gov.ma</td><td>IS, IR, TVA, taxe prof.</td><td>https://simpl.tax.gov.ma</td></tr><tr><td>damancom.ma</td><td>CNSS déclarations, AMO</td><td>https://www.damancom.ma</td></tr><tr><td>ae.gov.ma</td><td>Auto-entrepreneur</td><td>https://www.ae.gov.ma</td></tr><tr><td>ompic.ma</td><td>Certificat négatif, marques</td><td>https://www.ompic.ma</td></tr><tr><td>cri.gov.ma (CRI local)</td><td>Création société en ligne</td><td>https://www.cri.gov.ma</td></tr><tr><td>bo.gov.ma</td><td>Publication légale (BO)</td><td>https://www.bo.gov.ma</td></tr></tbody></table>
+<table><thead><tr><th>Plateforme</th><th>Usage</th><th>URL</th></tr></thead><tbody><tr><td>SIMPL (DGI)</td><td>IS, IR, TVA, taxe prof.</td><td>https://www.tax.gov.ma (rubrique téléservices SIMPL)</td></tr><tr><td>damancom.ma</td><td>CNSS déclarations, AMO</td><td>https://www.damancom.ma</td></tr><tr><td>ae.gov.ma</td><td>Auto-entrepreneur</td><td>https://www.ae.gov.ma</td></tr><tr><td>ompic.ma</td><td>Certificat négatif, marques</td><td>https://www.ompic.ma</td></tr><tr><td>directentreprise.ma (OMPIC)</td><td>Certificat négatif, création en ligne</td><td>https://www.directentreprise.ma</td></tr><tr><td>CRI-Invest (CRI)</td><td>Dossiers d'investissement</td><td>https://www.cri-invest.ma</td></tr><tr><td>sgg.gov.ma</td><td>Bulletin officiel (BO)</td><td>https://www.sgg.gov.ma</td></tr></tbody></table>
+<blockquote>Plusieurs de ces sites (CNSS, auto-entrepreneur, SGG) ne répondent pas toujours depuis l'étranger : réessayer depuis le Maroc avant de conclure qu'une adresse est morte.</blockquote>
 <h2>7. Garde-fous et pièges fréquents</h2>
 <ul>
 <li><strong>Domiciliation fictive</strong> : adresse non occupée → risque redressement fiscal + refus ouverture compte bancaire. Utiliser un centre de gestion agréé si pas de local.</li>
@@ -184,8 +187,8 @@ cp -r claude-skills-collection/skills/arabic-morocco-admin-guide ~/.claude/skill
 <li>Toujours mentionner la source réglementaire (numéro d'article LF ou circulaire DGI).</li>
 <li>Pour toute simulation fiscale, indiquer explicitement l'année de référence de la LF utilisée.</li>
 <li>Recommander un expert-comptable agréé (OEC Maroc) dès qu'il y a des salariés ou un CA &gt; 500 K MAD.</li>
-<li>Orienter vers le CRI local (17 CRIs régionaux) pour les questions spécifiques à une wilaya ou un secteur réglementé (BTP, santé, éducation).</li>
-<li>Pour les non-résidents marocains souhaitant créer : vérifier les règles d'investissement étranger (Office des Changes, formulaire IS 19).</li>
+<li>Orienter vers le CRI local (12 CRI, un par région) pour les questions spécifiques à une wilaya ou un secteur réglementé (BTP, santé, éducation).</li>
+<li>Pour les non-résidents marocains souhaitant créer : vérifier les règles d'investissement en devises auprès de l'Office des Changes (oc.gov.ma) : financement, déclaration de l'investissement ou dispense, justificatifs à garder pour pouvoir retransférer les fonds.</li>
 </ul>
 </article>
 </main>

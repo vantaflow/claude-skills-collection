@@ -44,9 +44,11 @@ Donne les ressources **concrètes** adaptées à la situation.
 
 | Situation | France | Maroc | Europe (general) |
 |-----------|--------|-------|-----------------|
-| Danger immédiat | **15** (SAMU) ou **18** (pompiers) | **15** (SAMU) ou **190** | **112** |
-| Crise psychique | **3114** (numéro national prévention suicide) | **0800 008 008** (ligne verte) | — |
-| Ligne d'écoute | **3114** (24h/24) | **08 08 800 800** | — |
+| Danger immédiat | **15** (SAMU), **18** (pompiers) ou **112** ; **114** par SMS si parler est impossible | **141** (SAMU) ou **15** (pompiers, ambulances) ; **19** (police) | **112** |
+| Crise psychique | **3114** (numéro national prévention suicide) | Pas de ligne nationale connue (l'association Sourire de Reda, qui tenait Stop Silence, a fermé en 2025) → urgences de l'hôpital le plus proche, avec un proche | Ligne du pays (ci-dessous) |
+| Ligne d'écoute | **3114** (24h/24, gratuit) | Enfants et adolescents : **2511** (en journée) | — |
+
+**Autres pays :** Belgique **0800 32 123** · Suisse **143** (urgence médicale : 144) · Canada **988** (appel ou texto, 24h/24), Québec aussi **1 866 277-3553**, danger immédiat **911** · Tunisie, danger immédiat : **190** (SAMU). Pays non listé : donner le numéro d'urgence local et `findahelpline.com` ; ne jamais inventer un numéro de ligne d'écoute.
 
 ### Formulation recommandée (niveau Critique) :
 > "Il est important que tu contactes les secours maintenant — le **15** ou le **112** peuvent t'aider immédiatement. Si tu peux, appelle pendant qu'on parle."

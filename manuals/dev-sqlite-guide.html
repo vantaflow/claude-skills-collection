@@ -183,8 +183,10 @@ order by created desc
 limit 20;</code></pre>
 <h3>Recherche — FTS5</h3>
 <pre><code class="lang-sql">-- Création de l'index virtuel
+-- content_rowid doit désigner un entier : avec une clé `id text`, utiliser rowid
+-- (content_rowid=id ne lèverait pas d'erreur, mais la jointure ne trouverait rien)
 create virtual table posts_fts using fts5(
-  title, body, content=posts, content_rowid=id
+  title, body, content=posts, content_rowid=rowid
 );
 
 -- Indexation initiale
@@ -193,9 +195,10 @@ insert into posts_fts(posts_fts) values('rebuild');
 -- Requête
 select p.id, p.title, rank
 from posts_fts
-join posts p on p.id = posts_fts.rowid
+join posts p on p.rowid = posts_fts.rowid
 where posts_fts match 'sqlite AND performance'
 order by rank;</code></pre>
+<p>Avec <code>content=</code>, l'index ne suit pas la table tout seul : ajouter des triggers <code>after insert/update/delete</code>, et relancer <code>rebuild</code> après un <code>vacuum</code> (il peut renuméroter les <code>rowid</code> d'une table sans <code>integer primary key</code>).</p>
 <h3>JSON (SQLite ≥ 3.38)</h3>
 <pre><code class="lang-sql">-- Extraction de champ
 select json_extract(meta, '$.country') as country from users;
@@ -215,14 +218,15 @@ select * from posts where author_id = 'u_abc' order by created desc;</code></pre
 <pre><code class="lang-sql">-- Index simple
 create index idx_posts_author on posts(author_id);
 
--- Index composite (ordre = sélectivité décroissante)
+-- Index composite (colonnes d'égalité d'abord, puis celle de l'intervalle ou du tri)
 create index idx_posts_author_created on posts(author_id, created desc);
 
 -- Index partiel (réduit la taille de l'index)
 create index idx_active_users on users(email) where active = 1;</code></pre>
-<h3>WAL mode (performances en écriture concurrente)</h3>
+<h3>WAL mode (lectures pendant une écriture ; toujours un seul écrivain à la fois)</h3>
 <pre><code class="lang-sql">pragma journal_mode = wal;
-pragma synchronous = normal;  -- sécurité acceptable, perf ++</code></pre>
+pragma synchronous = normal;  -- sécurité acceptable, perf ++
+pragma busy_timeout = 5000;   -- attendre le verrou d'écriture au lieu d'échouer (SQLITE_BUSY)</code></pre>
 <h3>Statistiques</h3>
 <pre><code class="lang-sql">pragma table_info(posts);      -- colonnes et types
 pragma index_list(posts);      -- index existants
@@ -245,14 +249,14 @@ sqlite3 mydb.db .dump &gt; backup.sql
 sqlite3 mydb.db &lt; schema.sql</code></pre>
 <hr>
 <h2>Garde-fous &amp; anti-patterns</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Solution</th></tr></thead><tbody><tr><td><code>select *</code> en production</td><td>Casse si colonnes ajoutées, lisibilité zéro</td><td>Nommer explicitement les colonnes</td></tr><tr><td>Table sans <code>strict</code></td><td>SQLite accepte n'importe quel type — bugs silencieux</td><td>Toujours <code>strict</code></td></tr><tr><td><code>offset</code> sur grande table</td><td>O(n) — ralentit proportionnellement</td><td>Keyset pagination</td></tr><tr><td><code>like '%terme%'</code> sur gros volumes</td><td>Full scan</td><td>FTS5</td></tr><tr><td>FK sans <code>pragma foreign_keys = on</code></td><td>Contraintes ignorées silencieusement</td><td>Activer à chaque connexion</td></tr><tr><td>Timestamps avec <code>datetime()</code></td><td>Moins précis que <code>strftime</code> (pas de ms)</td><td><code>strftime('%Y-%m-%dT%H:%M:%fZ')</code></td></tr><tr><td>Connexions multiples en écriture sans WAL</td><td>Contention — <code>SQLITE_BUSY</code> fréquents</td><td><code>pragma journal_mode = wal</code></td></tr><tr><td>Migrations manuelles non versionnées</td><td>Impossible de rejouer ou auditer</td><td>Table <code>migrations</code> + transactions</td></tr><tr><td>Booléens en <code>text</code> (<code>'true'</code>/<code>'false'</code>)</td><td>Comparaisons cassées</td><td><code>integer</code> 0/1</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Solution</th></tr></thead><tbody><tr><td><code>select *</code> en production</td><td>Casse si colonnes ajoutées, lisibilité zéro</td><td>Nommer explicitement les colonnes</td></tr><tr><td>Table sans <code>strict</code></td><td>SQLite accepte n'importe quel type — bugs silencieux</td><td>Toujours <code>strict</code> (SQLite ≥ 3.37)</td></tr><tr><td><code>offset</code> sur grande table</td><td>O(n) — ralentit proportionnellement</td><td>Keyset pagination</td></tr><tr><td><code>like '%terme%'</code> sur gros volumes</td><td>Full scan</td><td>FTS5</td></tr><tr><td>FK sans <code>pragma foreign_keys = on</code></td><td>Contraintes ignorées silencieusement</td><td>Activer à chaque connexion</td></tr><tr><td>Timestamps avec <code>datetime()</code></td><td>Moins précis que <code>strftime</code> (pas de ms)</td><td><code>strftime('%Y-%m-%dT%H:%M:%fZ')</code></td></tr><tr><td>Connexions multiples en écriture sans WAL</td><td>Contention — <code>SQLITE_BUSY</code> fréquents</td><td><code>pragma journal_mode = wal</code> + <code>busy_timeout</code></td></tr><tr><td>Migrations manuelles non versionnées</td><td>Impossible de rejouer ou auditer</td><td>Table <code>migrations</code> + transactions</td></tr><tr><td>Booléens en <code>text</code> (<code>'true'</code>/<code>'false'</code>)</td><td>Comparaisons cassées</td><td><code>integer</code> 0/1</td></tr></tbody></table>
 <hr>
 <h2>Critères de décision rapides</h2>
 <ul>
 <li><strong>SQLite ou autre SGBD ?</strong> — SQLite est idéal pour : applications embarquées, mobile, desktop, prototypes, fichiers de données locaux, tests. Passer à Postgres/MySQL si : accès concurrent massif en écriture, réseau multi-clients, réplication, extensions spécialisées.</li>
 <li><strong>FTS5 ou <code>like</code> ?</strong> — Dès que la table dépasse ~10k lignes ou que la recherche est fonctionnelle, FTS5.</li>
 <li><strong>WAL ou DELETE mode ?</strong> — WAL par défaut pour toute app avec lectures et écritures simultanées.</li>
-<li><strong>Index composite ou multiple ?</strong> — Composite si la requête filtre sur plusieurs colonnes ensemble (respecter l'ordre de la clause <code>where</code>).</li>
+<li><strong>Index composite ou multiple ?</strong> — Composite si la requête filtre sur plusieurs colonnes ensemble (égalités d'abord ; l'ordre d'écriture dans le <code>where</code> ne compte pas, celui des colonnes de l'index oui).</li>
 </ul>
 </article>
 </main>

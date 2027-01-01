@@ -33,17 +33,24 @@ Signaux de sur-découpage : appels synchrones en chaîne > 3 sauts, transactions
 - **Events** : AsyncAPI 3.0, schema registry (Confluent, AWS Glue)
 
 ```yaml
-# asyncapi snippet — OrderCreated
+# asyncapi snippet — OrderCreated (AsyncAPI 3 : « operations » remplace publish/subscribe)
+asyncapi: 3.0.0
+info: { title: Order Service, version: 1.0.0 }
 channels:
-  order.created:
-    publish:
-      message:
+  orderCreated:
+    address: order.created
+    messages:
+      OrderCreated:
         payload:
           type: object
           properties:
             orderId: { type: string, format: uuid }
             total:   { type: number }
           required: [orderId, total]
+operations:
+  publishOrderCreated:
+    action: send
+    channel: { $ref: '#/channels/orderCreated' }
 ```
 
 ### 4. Choisir le pattern de communication
@@ -52,7 +59,7 @@ channels:
 |---|---|---|
 | Requête/réponse immédiate | REST / gRPC | Axios, Feign, grpc-go |
 | Faible couplage, tolérance à la latence | Message async | Kafka, RabbitMQ, Azure SB |
-| Workflow long multi-services | Saga orchestrée | Temporal, MassTransit Saga |
+| Workflow long multi-services | Saga orchestrée | Temporal, MassTransit Saga (licence payante à partir de la v9) |
 | Cohérence éventuelle acceptable | Saga chorégraphiée | Events Kafka + handlers |
 | Agrégation de données cross-services | GraphQL federation | Apollo Federation v2 |
 
@@ -72,7 +79,7 @@ channels:
 
 Patterns avancés :
 - **CQRS** : séparer Command model (write) et Query model (read-optimized, répliqué via events)
-- **Event Sourcing** : stocker les events bruts (EventStoreDB, Kafka compacted topic) ; reconstruire l'état à la demande
+- **Event Sourcing** : stocker les events bruts (KurrentDB, ex-EventStoreDB ; ou un topic Kafka à rétention illimitée et **sans** compaction, qui ne garderait que le dernier event par clé) ; reconstruire l'état à la demande
 - **Saga** : chaque step publie un event de succès ou compensation en cas d'échec
 
 ### 6. Résilience — checklist obligatoire
@@ -82,11 +89,15 @@ Patterns avancés :
 services.AddHttpClient<IOrderClient, OrderClient>()
     .AddResilienceHandler("order-pipeline", builder =>
     {
-        builder.AddRetry(new HttpRetryStrategyOptions
+        var retry = new HttpRetryStrategyOptions
         {
             MaxRetryAttempts = 3,
             BackoffType = DelayBackoffType.Exponential
-        });
+        };
+        // Sans cette ligne, un POST est rejoué aussi : commande ou paiement en double
+        // (à retirer seulement si l'API appelée exige une Idempotency-Key)
+        retry.DisableForUnsafeHttpMethods();
+        builder.AddRetry(retry);
         builder.AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions
         {
             SamplingDuration = TimeSpan.FromSeconds(30),
@@ -164,7 +175,7 @@ Sinon : Modulith d'abord (modules bien isolés dans un monolithe),
 
 ## Bonnes pratiques 2026
 
-- **Service mesh** (Istio, Linkerd, Dapr) : mTLS automatique, observabilité L7, traffic management sans code applicatif.
+- **Service mesh** (Istio, Linkerd, Cilium) : mTLS automatique, observabilité L7, traffic management sans code applicatif.
 - **GitOps** : un repo par service, ArgoCD/Flux pour les déploiements Kubernetes.
 - **Contract testing** avec Pact en CI : valider que producer et consumer restent compatibles avant merge.
 - **Platform engineering** : fournir un Internal Developer Portal (Backstage) avec templates de service pré-configurés (OTel, health, Dockerfile, CI).

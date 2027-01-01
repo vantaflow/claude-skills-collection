@@ -28,25 +28,25 @@ hostnamectl                   # résumé complet (distro, kernel, arch)
 ## 2. Gestion des utilisateurs et groupes
 
 ```bash
-# Créer un utilisateur avec home + shell + groupe primaire
-useradd -m -s /bin/bash -G sudo khalil
-passwd khalil
+# Créer un utilisateur avec home + shell + groupe secondaire sudo (RHEL : wheel)
+useradd -m -s /bin/bash -G sudo alice
+passwd alice
 
 # Modifier un utilisateur existant (ajouter un groupe secondaire)
-usermod -aG docker khalil          # -a crucial : append, pas remplace
+usermod -aG docker alice          # -a crucial : append, pas remplace
 
 # Supprimer sans effacer le home (safer)
-userdel khalil
+userdel alice
 # Supprimer avec home
-userdel -r khalil
+userdel -r alice
 
 # Inspecter
-id khalil                          # uid, gid, groupes
-getent passwd khalil               # entrée dans /etc/passwd
-chage -l khalil                    # expiration du mot de passe
+id alice                          # uid, gid, groupes
+getent passwd alice               # entrée dans /etc/passwd
+chage -l alice                    # expiration du mot de passe
 ```
 
-**Piège** : `usermod -G docker khalil` SANS `-a` remplace tous les groupes secondaires — préférer toujours `-aG`.
+**Piège** : `usermod -G docker alice` SANS `-a` remplace tous les groupes secondaires — préférer toujours `-aG`.
 
 ---
 
@@ -62,7 +62,7 @@ chmod u+x,g-w fichier
 chmod o= fichier       # retire tout accès aux autres
 
 # Changement de propriétaire
-chown khalil:devteam fichier
+chown alice:devteam fichier
 chown -R www-data:www-data /var/www/   # récursif
 
 # Bits spéciaux
@@ -84,7 +84,7 @@ getfacl /deploy/
 
 ```bash
 systemctl status nginx
-systemctl start | stop | restart | reload nginx
+systemctl restart nginx         # ou start, stop, reload
 
 # Activer au démarrage
 systemctl enable nginx
@@ -109,22 +109,26 @@ systemctl daemon-reload         # après tout changement de unit file
 ```bash
 # Éditer la crontab de l'utilisateur courant
 crontab -e
-# Syntaxe : min heure jour_mois mois jour_semaine commande
-0 2 * * *  /opt/scripts/backup.sh >> /var/log/backup.log 2>&1
-*/5 * * * * /usr/bin/check-health.sh   # toutes les 5 min
 
 # Cron système
 ls /etc/cron.{d,daily,weekly,monthly}/
 
 # Vérifier les logs cron
-grep CRON /var/log/syslog | tail -20
 journalctl -t CRON -n 50
+grep CRON /var/log/syslog | tail -20   # seulement si rsyslog est installé
+```
+
+```text
+# Syntaxe : min heure jour_mois mois jour_semaine commande
+0 2 * * *  /opt/scripts/backup.sh >> /var/log/backup.log 2>&1
+# toutes les 5 min
+*/5 * * * * /usr/bin/check-health.sh
 ```
 
 **Alternative moderne** — systemd timer (plus flexible, logs dans journald) :
 
 ```ini
-# /etc/systemd/system/backup.timer
+# /etc/systemd/system/backup.timer — lance backup.service (même nom, à créer aussi)
 [Timer]
 OnCalendar=*-*-* 02:00:00
 Persistent=true
@@ -173,10 +177,12 @@ journalctl -p err -n 50             # erreurs uniquement
 journalctl --since "2026-06-24 08:00"
 journalctl -k                        # messages kernel (dmesg via journald)
 
-# Logs fichiers classiques
+# Logs fichiers classiques (absents si rsyslog n'est pas installé, cas de Debian 12+ ; RHEL : /var/log/messages et /var/log/secure)
 tail -f /var/log/syslog
 tail -f /var/log/auth.log            # tentatives SSH, sudo
-grep "Failed password" /var/log/auth.log | awk '{print $11}' | sort | uniq -c | sort -rn
+
+# Échecs SSH par IP (unité ssh sur Debian/Ubuntu, sshd sur RHEL)
+journalctl -u ssh -u sshd --no-pager | grep "Failed password" | grep -oE 'from [0-9a-fA-F.:]+' | sort | uniq -c | sort -rn
 
 # Rotation des logs — forcer un cycle
 logrotate -f /etc/logrotate.d/nginx
@@ -191,14 +197,15 @@ df -hT                              # espace + type FS
 du -sh /var/log/* | sort -rh | head -10   # top gros répertoires
 lsblk -f                            # disques, partitions, FS, UUID
 
-# Monter un disque
-blkid /dev/sdb1                     # obtenir UUID
-echo "UUID=xxxx /data ext4 defaults,nofail 0 2" >> /etc/fstab
-mount -a                            # tester le fstab
-
-# Créer un FS et monter
+# 1. Disque NEUF seulement : créer le système de fichiers
+#    (mkfs EFFACE tout ; vérifier avant avec lsblk -f que la partition est bien vide)
 mkfs.ext4 /dev/sdb1
-mkdir /data && mount /dev/sdb1 /data
+
+# 2. Monter au démarrage
+blkid /dev/sdb1                     # obtenir UUID
+mkdir -p /data
+echo "UUID=xxxx /data ext4 defaults,nofail 0 2" >> /etc/fstab
+findmnt --verify && mount -a        # tester le fstab
 
 # Santé disque
 smartctl -a /dev/sda                # SMART complet
@@ -213,7 +220,7 @@ smartctl -t short /dev/sda          # lancer un test rapide
 |------------------------------------|-------------------------------------|---------------------------------------------------|
 | Destruction de permissions         | `chmod -R 777 /`                    | Tester sur un sous-dossier, vérifier avec `namei` |
 | Perte de groupes secondaires       | `usermod -G groupe user`            | Toujours `usermod -aG groupe user`                |
-| Coupure SSH                        | Modifier `/etc/ssh/sshd_config` sans `sshd -t` | `sshd -t && systemctl reload sshd`      |
+| Coupure SSH                        | Modifier `/etc/ssh/sshd_config` sans `sshd -t` | `sshd -t && systemctl reload ssh` (RHEL : `sshd`), session ouverte gardée |
 | Fstab cassé au reboot              | Ajouter une entrée sans tester      | `mount -a` avant de rebooter                      |
 | Suppression paquet système         | `apt remove --purge systemd`        | `apt-get --simulate remove paquet` d'abord        |
 | Root direct                        | `su -` en routine                   | `sudo -i` ou `sudo commande` — auditabilité       |
@@ -224,7 +231,7 @@ smartctl -t short /dev/sda          # lancer un test rapide
 ## Bonnes pratiques 2026
 
 - **Sauvegarde avant modif** : `cp /etc/nginx/nginx.conf{,.bak-$(date +%F)}` — pattern idempotent.
-- **Sudo minimal** : configurer `/etc/sudoers.d/khalil` avec `NOPASSWD` uniquement sur les commandes explicites, pas `ALL`.
+- **Sudo minimal** : configurer `/etc/sudoers.d/alice` (via `visudo -f`) avec `NOPASSWD` uniquement sur les commandes explicites, pas `ALL`.
 - **Auditd** : activer `auditd` sur les serveurs de production (`apt install auditd`), écrire des règles sur `/etc/shadow`, `/etc/passwd`, exécutions `sudo`.
 - **Gestion de configuration** : toute modification manuelle doit être rejouable via Ansible/Puppet — traiter le serveur comme immutable.
 - **Mises à jour de sécurité automatiques** : activer `unattended-upgrades` (Debian) ou `dnf-automatic` (RHEL) en mode security-only.

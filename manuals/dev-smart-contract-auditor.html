@@ -160,14 +160,15 @@ forge test --match-contract ERC20Compliance -vvv
 
 # OpenZeppelin Wizard — base safe à utiliser comme référence
 # https://wizard.openzeppelin.com/</code></pre>
-<p>Points de contrôle ERC-20 : <code>transfer</code> retourne <code>bool</code>, <code>approve</code> + <code>transferFrom</code> atomique, events <code>Transfer</code>/<code>Approval</code> émis. ERC-721 : <code>safeTransferFrom</code> gère <code>IERC721Receiver</code>, <code>tokenURI</code> ne doit pas revert sur token inexistant.</p>
+<p>Points de contrôle ERC-20 : <code>transfer</code> retourne <code>bool</code> (certains tokens ne retournent rien → <code>SafeERC20</code>), course possible entre <code>approve</code> et <code>transferFrom</code> quand on modifie une allocation non nulle, events <code>Transfer</code>/<code>Approval</code> émis. ERC-721 : <code>safeTransferFrom</code> gère <code>IERC721Receiver</code>, <code>tokenURI</code> doit revert sur token inexistant (exigé par l'ERC-721).</p>
 <h3>5. Tests et fuzzing avec Foundry</h3>
 <pre><code class="lang-bash"># Lancer les tests en mode fork mainnet
-forge test --fork-url $ETH_RPC_URL --fork-block-number 20000000 -vvv
-
-# Fuzzing d'une fonction critique (définir un invariant)
-# Dans le fichier de test Foundry :</code></pre>
+forge test --fork-url $ETH_RPC_URL --fork-block-number 20000000 -vvv</code></pre>
+<p>Fuzzing d'une fonction critique — définir un invariant dans le fichier de test Foundry :</p>
 <pre><code class="lang-solidity">// test/VaultFuzz.t.sol
+import {Test} from &quot;forge-std/Test.sol&quot;;
+import {Vault} from &quot;../src/Vault.sol&quot;;
+
 contract VaultFuzzTest is Test {
     Vault vault;
 
@@ -178,7 +179,8 @@ contract VaultFuzzTest is Test {
         assertGe(address(vault).balance, vault.totalDeposits());
     }
 }</code></pre>
-<pre><code class="lang-bash">forge test --match-contract VaultFuzzTest --fuzz-runs 10000</code></pre>
+<pre><code class="lang-bash"># --fuzz-runs ne règle que les tests à paramètres ; les invariants ont leur propre réglage
+FOUNDRY_INVARIANT_RUNS=1000 FOUNDRY_INVARIANT_DEPTH=100 forge test --match-contract VaultFuzzTest</code></pre>
 <h3>6. Vérification gas et storage</h3>
 <pre><code class="lang-bash">forge snapshot --diff                    # comparer avant/après optimisation
 forge test --gas-report                  # rapport détaillé par fonction</code></pre>
@@ -213,16 +215,16 @@ Appliquer le pattern CEI + modificateur `nonReentrant` d'OpenZeppelin.
 <h2>Garde-fous et anti-patterns</h2>
 <ul>
 <li><strong>Ne jamais utiliser <code>tx.origin</code></strong> pour l'authentification — utiliser <code>msg.sender</code></li>
-<li><strong><code>block.timestamp</code></strong> manipulable par les mineurs à ±15s — ne pas baser de logique critique dessus</li>
+<li><strong><code>block.timestamp</code></strong> : fixé par le créneau de 12 s sur Ethereum depuis le passage en preuve d'enjeu, mais choisi par le séquenceur ou le validateur sur d'autres chaînes — ne pas baser de logique critique à quelques secondes près, ni d'aléa, dessus</li>
 <li><strong><code>delegatecall</code> vers une adresse contrôlable</strong> → takeover de storage immédiat</li>
-<li><strong><code>selfdestruct</code></strong> suivi d'un <code>CREATE2</code> au même address → contournement de whitelist</li>
-<li><strong>Proxies upgradeable</strong> : vérifier que l'implémentation n'a pas de constructeur avec état, et que <code>initialize()</code> est protégé contre double-appel (<code>initializer</code> modifier)</li>
-<li><strong>Randomness on-chain</strong> (<code>blockhash</code>, <code>block.difficulty</code>) : trivialmente manipulable — utiliser Chainlink VRF</li>
+<li><strong><code>selfdestruct</code></strong> suivi d'un <code>CREATE2</code> à la même adresse → contournement de whitelist ; depuis l'EIP-6780 (Dencun, mars 2024), possible seulement si création et destruction ont lieu dans la même transaction. Vérifier la règle appliquée par la chaîne cible</li>
+<li><strong>Proxies upgradeable</strong> : vérifier que l'implémentation n'a pas de constructeur avec état, que <code>initialize()</code> est protégé contre double-appel (<code>initializer</code> modifier) et que le constructeur de l'implémentation appelle <code>_disableInitializers()</code></li>
+<li><strong>Randomness on-chain</strong> (<code>blockhash</code>, <code>block.prevrandao</code>, ex-<code>block.difficulty</code>) : prévisible ou influençable par le proposeur de bloc — utiliser Chainlink VRF</li>
 <li><strong>Boucles sur des arrays dynamiques</strong> sans borne maximale → DoS par gas limit</li>
 <li><strong>Retour de <code>call()</code> non vérifié</strong> : toujours <code>require(ok, &quot;call failed&quot;)</code></li>
 </ul>
 <h2>Outils de référence (2026)</h2>
-<table><thead><tr><th>Outil</th><th>Usage</th><th>Commande rapide</th></tr></thead><tbody><tr><td>Slither</td><td>Analyse statique</td><td><code>slither . --checklist</code></td></tr><tr><td>Foundry</td><td>Tests + fuzzing</td><td><code>forge test --fuzz-runs 5000</code></td></tr><tr><td>Aderyn</td><td>Analyse statique Rust</td><td><code>aderyn .</code></td></tr><tr><td>Echidna</td><td>Fuzzing basé propriétés</td><td><code>echidna-test . --contract MyContract</code></td></tr><tr><td>Mythril</td><td>Analyse symbolique</td><td><code>myth analyze file.sol</code></td></tr><tr><td>Certora</td><td>Vérification formelle</td><td><code>certoraRun spec.conf</code></td></tr><tr><td>Tenderly</td><td>Simulation fork + debug</td><td>UI + CLI</td></tr></tbody></table>
+<table><thead><tr><th>Outil</th><th>Usage</th><th>Commande rapide</th></tr></thead><tbody><tr><td>Slither</td><td>Analyse statique</td><td><code>slither . --checklist</code></td></tr><tr><td>Foundry</td><td>Tests + fuzzing</td><td><code>forge test --fuzz-runs 5000</code></td></tr><tr><td>Aderyn</td><td>Analyse statique Rust</td><td><code>aderyn .</code></td></tr><tr><td>Echidna</td><td>Fuzzing basé propriétés</td><td><code>echidna . --contract MyContract</code></td></tr><tr><td>Mythril</td><td>Analyse symbolique</td><td><code>myth analyze file.sol</code></td></tr><tr><td>Certora</td><td>Vérification formelle</td><td><code>certoraRun spec.conf</code></td></tr><tr><td>Tenderly</td><td>Simulation fork + debug</td><td>UI + CLI</td></tr></tbody></table>
 <h2>Cadre de l'audit</h2>
 <ul>
 <li>Auditer uniquement du code qu'on est autorisé à examiner ; un contrat déployé est public, pas son exploitation.</li>

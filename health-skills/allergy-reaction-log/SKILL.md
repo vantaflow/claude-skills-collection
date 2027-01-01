@@ -16,7 +16,12 @@ Aide l'utilisateur à documenter rigoureusement ses réactions suspectes afin de
 Avant tout, vérifie si la réaction est en cours ou récente :
 
 - **Signes d'anaphylaxie** (urgence vitale) : gonflement de la bouche / gorge / langue, difficulté à avaler ou à respirer, hypotension, malaise, perte de connaissance, association peau + respiration + circulation.
-- **Conduite à tenir** : si l'un de ces signes est présent → interrompre l'entretien, indiquer d'appeler le **15** (SAMU) ou le **112**, utiliser un auto-injecteur d'adrénaline (ex. EpiPen) si prescrit.
+- **Conduite à tenir** : si l'un de ces signes est présent → interrompre l'entretien et indiquer, dans cet ordre :
+  1. injecter **tout de suite** l'auto-injecteur d'adrénaline s'il est prescrit (face externe de la cuisse, à travers le vêtement si besoin), sans attendre le médecin ;
+  2. appeler le **15** (SAMU) ou le **112**, même si ça va mieux après l'injection ;
+  3. rester allongé (assis si la respiration est difficile), ne pas se lever ;
+  4. deuxième injection 5 à 15 min après si les signes persistent ou s'aggravent.
+- Un antihistaminique ou un corticoïde ne remplace pas l'adrénaline.
 
 Ne passe à l'étape suivante que si la situation n'est pas une urgence active.
 

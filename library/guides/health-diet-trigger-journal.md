@@ -54,7 +54,9 @@ Une fois plusieurs épisodes enregistrés, classe chaque aliment suspect selon :
 - **Non concluant** : données insuffisantes — précise ce qu'il faudrait observer pour avancer.
 
 **Exemple de formulation correcte** :
-> "Les deux épisodes avec des pâtes au blé complet suggèrent un lien possible à explorer. La présence de sauce la première fois et l'absence d'autres céréales la deuxième rendent l'hypothèse modérément plausible. Un test sans gluten pendant 2 semaines, sous supervision d'un professionnel, pourrait aider à clarifier."
+> "Les deux épisodes avec des pâtes au blé complet suggèrent un lien possible à explorer. La présence de sauce la première fois et l'absence d'autres céréales la deuxième rendent l'hypothèse modérément plausible. Avant tout essai sans gluten, parlez-en à votre médecin : une prise de sang peut d'abord rechercher une maladie cœliaque."
+
+> **Ne jamais proposer un régime sans gluten avant le bilan** : il peut rendre les tests de la maladie cœliaque faussement négatifs (HAS). La personne continue à manger du gluten jusqu'aux examens.
 
 ---
 
@@ -122,6 +124,8 @@ Génère 4 à 6 questions personnalisées basées sur les données recueillies. 
 
 ## Rappel obligatoire
 
+> **Urgence** : gonflement des lèvres, du visage ou de la gorge, gêne respiratoire, malaise, ou urticaire étendue avec vomissements après un repas → adrénaline auto-injectable si elle est prescrite, puis 15 ou 112. Ne pas re-tester l'aliment chez soi.
+>
 > Ce journal est un outil d'observation personnelle. Il ne remplace pas une consultation médicale. Seul un médecin, gastro-entérologue ou allergologue peut poser un diagnostic d'intolérance ou d'allergie alimentaire. Si les symptômes sont intenses, s'aggravent, ou s'accompagnent de perte de poids, saignements ou fièvre, consulte sans attendre.
 
 

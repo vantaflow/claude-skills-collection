@@ -156,13 +156,13 @@ dig -x 93.184.216.34
 nslookup 93.184.216.34
 
 # Vider le cache DNS
-sudo systemd-resolve --flush-caches    # Linux systemd
+sudo resolvectl flush-caches           # Linux systemd
 ipconfig /flushdns                     # Windows</code></pre>
 <p>Pièges DNS courants :</p>
 <ul>
-<li>TTL élevé après changement d'IP → attendre ou forcer <code>dig +nocache</code></li>
+<li>TTL élevé après changement d'IP → attendre, ou interroger directement le serveur autoritaire (<code>dig @ns1.example.com</code>)</li>
 <li>Split-horizon DNS : réponse différente interne/externe → tester depuis les deux zones</li>
-<li>DNSSEC invalide → <code>dig +dnssec</code> montre <code>SERVFAIL</code></li>
+<li>DNSSEC invalide → <code>dig</code> répond <code>SERVFAIL</code> alors que <code>dig +cd</code> (validation désactivée) répond normalement</li>
 </ul>
 <hr>
 <h3>5. Interfaces et table de routage</h3>
@@ -188,10 +188,10 @@ netstat -ano | findstr LISTEN</code></pre>
 <pre><code class="lang-bash"># Capturer le trafic vers une IP/port cible
 sudo tcpdump -i eth0 -nn host 93.184.216.34 and port 443 -w /tmp/cap.pcap
 
-# Afficher en direct les retransmissions TCP
+# Afficher en direct les ouvertures (SYN) et coupures (RST) TCP
 sudo tcpdump -i eth0 'tcp[tcpflags] &amp; (tcp-rst|tcp-syn) != 0' -nn
 
-# Statistiques de retransmission sans capture complète
+# Retransmissions, sans capture complète (dans Wireshark : tcp.analysis.retransmission)
 ss -ti dst 93.184.216.34       # retrans, rtt, cwnd</code></pre>
 <p>Indicateurs critiques dans Wireshark/tcpdump :</p>
 <ul>
@@ -211,7 +211,7 @@ ss -tlnp | grep :443           # Linux
 netstat -ano | findstr :443    # Windows
 
 # Tracer une connexion applicative avec strace (Linux)
-strace -e trace=network -p &lt;pid&gt;</code></pre>
+strace -e trace=network -p &quot;&lt;pid&gt;&quot;</code></pre>
 <p>Critère : si <code>nc</code> KO depuis client mais <code>ss</code> montre le port ouvert → firewall intermédiaire ou binding incorrect (écoute sur 127.0.0.1 au lieu de 0.0.0.0).</p>
 <hr>
 <h3>8. Remédiation et validation</h3>
@@ -219,7 +219,7 @@ strace -e trace=network -p &lt;pid&gt;</code></pre>
 <li>Documenter l'état avant modification (snapshots <code>ip route</code>, <code>iptables -L</code>, etc.)</li>
 <li>Appliquer <strong>un seul changement à la fois</strong> et tester immédiatement</li>
 <li>Valider end-to-end avec le même chemin que l'utilisateur final</li>
-<li>Pour un rollback réseau Linux : <code>ip route replace</code> / <code>ip addr replace</code> ou redémarrage interface <code>ip link set eth0 down &amp;&amp; ip link set eth0 up</code></li>
+<li>Pour un rollback réseau Linux : <code>ip route replace</code> / <code>ip addr replace</code> ou <code>networkctl reconfigure eth0</code> / <code>nmcli device reapply eth0</code>. Ne pas faire <code>ip link set eth0 down</code> à distance : la session SSH coupe et les routes de l'interface sont perdues — seulement depuis une console hors bande</li>
 </ol>
 <hr>
 <h2>Garde-fous et anti-patterns</h2>

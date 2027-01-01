@@ -101,9 +101,9 @@ cp -r claude-skills-collection/skills/cloud-cloud-migration-planner ~/.claude/sk
 <p>Cartographier chaque application : stack technique, dépendances inter-services, flux réseau, volumes de données, SLAs.</p>
 <p>Outils recommandés :</p>
 <ul>
-<li><strong>AWS</strong> : AWS Application Discovery Service (<code>aws discovery start-import-task</code>)</li>
-<li><strong>Azure</strong> : Azure Migrate (<code>az migrate project create</code>)</li>
-<li><strong>GCP</strong> : Migrate to Virtual Machines + Service Catalog</li>
+<li><strong>AWS</strong> : AWS Transform (Application Discovery Service n'accepte plus de nouveaux clients)</li>
+<li><strong>Azure</strong> : Azure Migrate (projet créé dans le portail, puis <code>az migrate get-discovered-server</code>)</li>
+<li><strong>GCP</strong> : Migration Center (inventaire, estimation), puis Migrate to Virtual Machines</li>
 </ul>
 <p>Livrable minimal : tableur avec colonnes <code>App | Stack | Deps | Trafic (Go/mois) | RTO | RPO | Owner</code>.</p>
 <hr>
@@ -129,7 +129,7 @@ cp -r claude-skills-collection/skills/cloud-cloud-migration-planner ~/.claude/sk
 <li>Chiffrement at-rest (KMS/CMK) et in-transit (TLS 1.2+)</li>
 <li>WAF + DDoS protection dès la 1ère vague</li>
 </ul>
-<p><strong>Conformité RGPD</strong> : choisir une région EU (<code>eu-west-*</code>, <code>westeurope</code>, <code>europe-west1</code>). Activer audit logs.</p>
+<p><strong>Conformité RGPD</strong> : choisir une région de l'UE (<code>eu-west-1</code>, <code>eu-west-3</code>, <code>eu-central-1</code>, <code>westeurope</code>, <code>europe-west1</code>) — <code>eu-west-2</code> est à Londres, hors UE. Activer audit logs.</p>
 <hr>
 <h3>5. Planification des vagues</h3>
 <p>Critères de priorisation d'une vague :</p>
@@ -156,11 +156,11 @@ Vague 3 (semaines 11+)  : apps Refactor, services critiques</code></pre>
   --resource-group rg-migration \
   --vnet-gateway1 vgw-prod \
   --local-gateway2 lng-onprem \
-  --shared-key &quot;ChangeMe!2026&quot;</code></pre>
+  --shared-key &quot;$VPN_SHARED_KEY&quot;   # clé longue et aléatoire, lue depuis un coffre</code></pre>
 <p><strong>GCP</strong> :</p>
 <pre><code class="lang-bash">gcloud compute vpn-tunnels create onprem-tunnel \
   --peer-address=&lt;IP_ONPREM&gt; \
-  --shared-secret=&lt;SECRET&gt; \
+  --shared-secret=&quot;$VPN_SHARED_KEY&quot; \
   --target-vpn-gateway=vpn-gw-prod \
   --region=europe-west1</code></pre>
 <p>Valider avec un ping entre sous-réseaux avant toute migration de données.</p>
@@ -187,7 +187,7 @@ Vague 3 (semaines 11+)  : apps Refactor, services critiques</code></pre>
 </ul>
 <pre><code class="lang-bash"># AWS — rapport de recommandations de sizing
 aws compute-optimizer get-ec2-instance-recommendations \
-  --filters Name=Finding,Values=OVER_PROVISIONED</code></pre>
+  --filters name=Finding,values=Overprovisioned</code></pre>
 <hr>
 <h2>Garde-fous / Anti-patterns</h2>
 <table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Correction</th></tr></thead><tbody><tr><td>Migration big-bang de tout le SI</td><td>Incident majeur, rollback impossible</td><td>Toujours par vagues</td></tr><tr><td>Lift-and-shift d'une DB Oracle sans license check</td><td>Facture x10</td><td>Vérifier BYOL vs License Included avant</td></tr><tr><td>Ouvrir les security groups trop large (<code>0.0.0.0/0</code>)</td><td>Exposition critique</td><td>Principe du moindre privilège dès le départ</td></tr><tr><td>Ignorer les egress costs</td><td>Surprise de facturation</td><td>Chiffrer les flux inter-régions/inter-clouds</td></tr><tr><td>Migrer sans monitoring</td><td>Impossible de détecter régressions</td><td>Observability stack AVANT la 1ère vague</td></tr><tr><td>Oublier les secrets dans le code (env vars hardcodées)</td><td>Fuite de credentials</td><td>Scan automatique (GitGuardian, truffleHog) + Secrets Manager</td></tr><tr><td>Négliger la formation des équipes</td><td>Dette opérationnelle</td><td>FinOps + CloudOps training dès la vague 1</td></tr></tbody></table>

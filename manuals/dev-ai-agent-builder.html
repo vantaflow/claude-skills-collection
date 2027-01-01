@@ -97,7 +97,7 @@ cp -r claude-skills-collection/skills/dev-ai-agent-builder ~/.claude/skills/</di
 <h1 style="margin-top:2.5rem">📖 Manuel</h1>
 <h1>AI Agent Builder</h1>
 <h2>Critères de choix du pattern</h2>
-<table><thead><tr><th>Complexité</th><th>Pattern recommandé</th><th>Framework</th></tr></thead><tbody><tr><td>Tâche unique, 1-5 outils</td><td>ReAct (Reasoning + Acting)</td><td>LangChain, SDK natif</td></tr><tr><td>Tâche longue multi-étapes</td><td>Plan-and-Execute</td><td>LangGraph</td></tr><tr><td>Exploration de solutions alternatives</td><td>Tree of Thoughts</td><td>LangGraph + custom</td></tr><tr><td>Équipe de spécialistes</td><td>Multi-agent orchestré</td><td>CrewAI, AutoGen, LangGraph</td></tr><tr><td>Workflow avec état persistant et branchements</td><td>Stateful graph</td><td>LangGraph</td></tr></tbody></table>
+<table><thead><tr><th>Complexité</th><th>Pattern recommandé</th><th>Framework</th></tr></thead><tbody><tr><td>Tâche unique, 1-5 outils</td><td>ReAct (Reasoning + Acting)</td><td>LangChain, SDK natif</td></tr><tr><td>Tâche longue multi-étapes</td><td>Plan-and-Execute</td><td>LangGraph</td></tr><tr><td>Exploration de solutions alternatives</td><td>Tree of Thoughts</td><td>LangGraph + custom</td></tr><tr><td>Équipe de spécialistes</td><td>Multi-agent orchestré</td><td>CrewAI, LangGraph, Microsoft Agent Framework (successeur d'AutoGen, archivé)</td></tr><tr><td>Workflow avec état persistant et branchements</td><td>Stateful graph</td><td>LangGraph</td></tr></tbody></table>
 <p>Règle de base : commencer par ReAct. Passer à Plan-and-Execute si l'agent doit coordonner plus de 5 étapes séquentielles. Passer au multi-agent si les domaines de compétence sont orthogonaux (ex : code + recherche + rédaction).</p>
 <h2>Workflow en étapes</h2>
 <h3>1. Rédiger le system prompt de l'agent</h3>
@@ -146,22 +146,22 @@ Finalisation : quand tu as la réponse, utilise l'outil `final_answer`.</code></
 <p>Boucle ReAct minimaliste avec Anthropic SDK :</p>
 <pre><code class="lang-python">import anthropic
 
-client = anthropic.Anthropic()
+client = anthropic.AsyncAnthropic()
 
 async def agent_loop(task: str, tools: list, max_iter: int = 15) -&gt; str:
     messages = [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: task}]
 
     for iteration in range(max_iter):
-        response = client.messages.create(
+        response = await client.messages.create(
             model=&quot;claude-sonnet-5-6&quot;,
-            max_tokens=4096,
+            max_tokens=16000,   # le raisonnement du modèle compte dans ce plafond
             tools=tools,
             messages=messages
         )
 
         # Arrêt naturel
         if response.stop_reason == &quot;end_turn&quot;:
-            return next(b.text for b in response.content if hasattr(b, &quot;text&quot;))
+            return next((b.text for b in response.content if b.type == &quot;text&quot;), &quot;&quot;)
 
         # Exécution des outils
         if response.stop_reason == &quot;tool_use&quot;:
@@ -176,6 +176,10 @@ async def agent_loop(task: str, tools: list, max_iter: int = 15) -&gt; str:
                         &quot;content&quot;: str(result)
                     })
             messages.append({&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: tool_results})
+            continue
+
+        # max_tokens, refusal… : renvoyer la même requête bouclerait pour rien
+        raise RuntimeError(f&quot;Arrêt inattendu : {response.stop_reason}&quot;)
 
     return f&quot;[TIMEOUT] Max itérations ({max_iter}) atteintes sans réponse finale.&quot;
 
@@ -186,19 +190,24 @@ async def execute_tool(name: str, args: dict) -&gt; dict:
     except Exception as e:
         return {&quot;success&quot;: False, &quot;result&quot;: None, &quot;error&quot;: str(e)}</code></pre>
 <h3>4. Mémoire — choisir la couche adaptée</h3>
-<table><thead><tr><th>Besoin</th><th>Solution</th></tr></thead><tbody><tr><td>Contexte de session (&lt; 200k tokens)</td><td>Passer tout le fil dans <code>messages</code></td></tr><tr><td>Historique long / multi-session</td><td>Résumé LLM + vector store (pgvector, Chroma)</td></tr><tr><td>Faits persistants sur l'utilisateur/projet</td><td>mem0, Zep, ou table SQL simple</td></tr><tr><td>Cache de résultats d'outils</td><td>Redis avec TTL</td></tr></tbody></table>
-<p>Mémoire avec résumé automatique (LangChain) :</p>
-<pre><code class="lang-python">from langchain.memory import ConversationSummaryBufferMemory
-from langchain_anthropic import ChatAnthropic
+<table><thead><tr><th>Besoin</th><th>Solution</th></tr></thead><tbody><tr><td>Contexte de session (sous la fenêtre du modèle : 1M tokens pour Claude Opus 5.6, Sonnet 5.6 et Haiku 5.5)</td><td>Passer tout le fil dans <code>messages</code></td></tr><tr><td>Historique long / multi-session</td><td>Résumé LLM + vector store (pgvector, Chroma)</td></tr><tr><td>Faits persistants sur l'utilisateur/projet</td><td>mem0, Zep, ou table SQL simple</td></tr><tr><td>Cache de résultats d'outils</td><td>Redis avec TTL</td></tr></tbody></table>
+<p>Mémoire avec résumé automatique (LangChain 1.x ; <code>ConversationSummaryBufferMemory</code> est relégué dans <code>langchain-classic</code>) :</p>
+<pre><code class="lang-python">from langchain.agents import create_agent
+from langchain.agents.middleware import SummarizationMiddleware
+from langgraph.checkpoint.memory import InMemorySaver
 
-llm = ChatAnthropic(model=&quot;claude-sonnet-5-6&quot;)
-memory = ConversationSummaryBufferMemory(
-    llm=llm,
-    max_token_limit=3000,
-    return_messages=True
+agent = create_agent(
+    model=&quot;anthropic:claude-sonnet-5-6&quot;,
+    tools=[...],
+    middleware=[SummarizationMiddleware(
+        model=&quot;anthropic:claude-haiku-5-5&quot;,
+        trigger=(&quot;tokens&quot;, 4000),
+        keep=(&quot;messages&quot;, 20),
+    )],
+    checkpointer=InMemorySaver(),  # PostgresSaver en production
 )</code></pre>
 <h3>5. Multi-agent avec LangGraph</h3>
-<pre><code class="lang-python">from langgraph.graph import StateGraph, END
+<pre><code class="lang-python">from langgraph.graph import StateGraph, START, END
 from typing import TypedDict, Annotated
 import operator
 
@@ -224,12 +233,15 @@ def should_continue(state: AgentState) -&gt; str:
 graph = StateGraph(AgentState)
 graph.add_node(&quot;orchestrator&quot;, orchestrator_node)
 graph.add_node(&quot;worker&quot;, worker_node)
-graph.add_conditional_edges(&quot;worker&quot;, should_continue, {&quot;worker&quot;: &quot;worker&quot;, &quot;synthesizer&quot;: END})</code></pre>
+graph.add_edge(START, &quot;orchestrator&quot;)
+graph.add_edge(&quot;orchestrator&quot;, &quot;worker&quot;)
+graph.add_conditional_edges(&quot;worker&quot;, should_continue, {&quot;worker&quot;: &quot;worker&quot;, &quot;synthesizer&quot;: END})
+app = graph.compile()</code></pre>
 <h3>6. Monitoring et observabilité</h3>
 <p>LangSmith (tracing complet) :</p>
-<pre><code class="lang-bash">export LANGCHAIN_TRACING_V2=true
-export LANGCHAIN_API_KEY=ls__...
-export LANGCHAIN_PROJECT=mon-agent-prod</code></pre>
+<pre><code class="lang-bash">export LANGSMITH_TRACING=true
+export LANGSMITH_API_KEY=lsv2_...
+export LANGSMITH_PROJECT=mon-agent-prod</code></pre>
 <p>Avec le décorateur <code>@traceable</code> :</p>
 <pre><code class="lang-python">from langsmith import traceable
 
@@ -267,6 +279,7 @@ async def safe_execute_tool(name: str, args: dict) -&gt; dict:
 <li>[ ] <code>max_cost_usd</code> par session (ex : 0.50$)</li>
 <li>[ ] Timeout par outil (évite les blocages)</li>
 <li>[ ] Validation des inputs outils (types, longueur max)</li>
+<li>[ ] <code>run_python</code> et tout code écrit par le modèle : bac à sable isolé (conteneur sans secrets, réseau coupé)</li>
 <li>[ ] Human-in-the-loop sur toute action irréversible</li>
 <li>[ ] Logs de toutes les décisions et appels d'outils</li>
 <li>[ ] Pas de secrets dans les prompts ou tool results</li>
@@ -276,7 +289,7 @@ async def safe_execute_tool(name: str, args: dict) -&gt; dict:
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>Prefer native SDK over framework</strong> : pour les agents simples, l'Anthropic SDK directement est plus maintenable que LangChain. Utiliser LangGraph uniquement si le workflow est un graphe réel.</li>
-<li><strong>Structured outputs</strong> : forcer le format de réponse finale avec un tool <code>final_answer</code> plutôt que de parser du texte libre.</li>
+<li><strong>Structured outputs</strong> : cadrer la réponse finale avec un schéma (<code>output_config.format</code>) ou un tool <code>final_answer</code> en <code>strict: true</code>, plutôt que de parser du texte libre. Un <code>tool_choice</code> forcé (<code>any</code> ou <code>tool</code>) est refusé (400) par Claude Opus 5.6 et Sonnet 5.6 : garder <code>auto</code> et nommer l'outil dans le prompt.</li>
 <li><strong>Prompt caching</strong> : utiliser <code>cache_control: {&quot;type&quot;: &quot;ephemeral&quot;}</code> sur les blocs statiques (system prompt, tools) pour réduire les coûts de 70-90% sur les agents longue durée.</li>
 <li><strong>Model routing</strong> : utiliser <code>claude-haiku-5-5</code> pour les sous-tâches de classification/routing, <code>claude-sonnet-5-6</code> pour le raisonnement principal.</li>
 <li><strong>Parallel tool calls</strong> : Anthropic retourne plusieurs <code>tool_use</code> dans un seul message — les exécuter en parallèle avec <code>asyncio.gather()</code>.</li>

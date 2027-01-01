@@ -9,7 +9,7 @@ description: Création et optimisation de Dockerfiles et docker-compose pour tou
 
 ### 1. Analyser le contexte
 Identifier avant d'écrire une seule ligne :
-- **Runtime** : Node 22 / Python 3.12 / Java 21 / Go 1.22 / .NET 9 ?
+- **Runtime** : Node 24 / Python 3.14 / Java 25 / Go 1.27 / .NET 10 ? (versions maintenues au 01/01/2027 — à revérifier sur https://endoflife.date)
 - **Services** : DB (Postgres, Redis, MongoDB ?), broker (RabbitMQ, Kafka ?), reverse proxy ?
 - **Usage cible** : dev local avec hot-reload / CI / image de prod déployée ?
 - **Contraintes** : taille d'image, rootless obligatoire, registry cible ?
@@ -18,9 +18,9 @@ Identifier avant d'écrire une seule ligne :
 
 | Besoin | Base recommandée | Remarque |
 |---|---|---|
-| Prod légère | `node:22-alpine` / `python:3.12-slim` | ~50–80 Mo |
-| Prod ultra-sécurisée | `gcr.io/distroless/nodejs22-debian12` | Pas de shell |
-| Build seulement | `node:22-bookworm` / `maven:3.9-eclipse-temurin-21` | Jamais en prod |
+| Prod légère | `node:24-alpine` / `python:3.14-slim` | ~50–80 Mo |
+| Prod ultra-sécurisée | `gcr.io/distroless/nodejs24-debian13` | Pas de shell |
+| Build seulement | `node:24-bookworm` / `maven:3.9-eclipse-temurin-21` | Jamais en prod |
 | Go / Rust | `scratch` ou `distroless/static` | Binaire statique |
 
 **Règle** : jamais utiliser `latest` en prod. Épingler le digest ou le tag mineur.
@@ -30,22 +30,29 @@ Identifier avant d'écrire une seule ligne :
 Pattern canonique Node.js :
 ```dockerfile
 # ── Build stage ──────────────────────────────────────────
-FROM node:22-alpine AS builder
+FROM node:24-alpine AS builder
 WORKDIR /app
 # Copier UNIQUEMENT les manifestes avant le code → cache layer npm install
 COPY package*.json ./
-RUN npm ci --omit=dev
+# Avec les devDependencies : le build en a besoin (tsc, bundler…)
+RUN npm ci
 COPY . .
 RUN npm run build
 
+# ── Dépendances de production seules ──────────────────────
+FROM node:24-alpine AS prod-deps
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+
 # ── Runtime stage ─────────────────────────────────────────
-FROM node:22-alpine AS runtime
+FROM node:24-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 # User non-root AVANT de copier les fichiers
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 COPY --from=builder --chown=appuser:appgroup /app/dist ./dist
-COPY --from=builder --chown=appuser:appgroup /app/node_modules ./node_modules
+COPY --from=prod-deps --chown=appuser:appgroup /app/node_modules ./node_modules
 USER appuser
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
@@ -99,6 +106,7 @@ services:
       context: .
       dockerfile: Dockerfile
       target: builder          # Stage dev avec devDeps
+    command: npm run dev       # Ce stage n'a pas de CMD
     volumes:
       - .:/app                 # Bind mount pour hot-reload
       - /app/node_modules      # Volume anonyme isole node_modules
@@ -145,7 +153,11 @@ services:
   api:
     build:
       target: runtime          # Stage prod minimal
-    volumes: []                # Pas de bind mount
+    # Compose ajoute les listes au lieu de les remplacer : sans !reset (Compose 2.24+), le bind mount resterait
+    volumes: !reset []
+    command: !reset null       # Reprend le CMD de l'image, pas « npm run dev »
+    environment:
+      NODE_ENV: production
     read_only: true            # FS en lecture seule
     tmpfs:
       - /tmp                   # Seul répertoire inscriptible
@@ -166,11 +178,13 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
 ### 6. Gérer les secrets
-```bash
+```ini
 # .env.local → jamais commité (dans .gitignore)
 DB_PASSWORD=supersecret
+```
 
-# Docker Secrets (swarm / compose v3.9+)
+```yaml
+# Docker Secrets (Swarm, ou Compose avec un fichier)
 secrets:
   db_password:
     file: ./secrets/db_password.txt
@@ -183,27 +197,25 @@ services:
 ```
 Ne jamais passer de secret via `ARG` (il apparaît dans `docker history`).
 
-### 7. Activer BuildKit et optimiser le cache
+### 7. Optimiser le cache avec BuildKit
+BuildKit est le moteur de build par défaut : ni `DOCKER_BUILDKIT` ni `COMPOSE_DOCKER_CLI_BUILD` ne sont à définir.
 ```bash
-# Toujours activer BuildKit
-export DOCKER_BUILDKIT=1
-# Ou dans docker-compose
-export COMPOSE_DOCKER_CLI_BUILD=1
-
-# Cache registry (CI GitHub Actions / GitLab)
-docker build \
+# Cache registry (CI GitHub Actions / GitLab) : le pilote « docker » par défaut ne l'accepte
+# qu'avec le stockage d'images containerd, d'où le builder dédié
+docker buildx create --use
+docker buildx build \
   --cache-from type=registry,ref=ghcr.io/org/app:cache \
   --cache-to   type=registry,ref=ghcr.io/org/app:cache,mode=max \
-  -t ghcr.io/org/app:latest .
+  -t ghcr.io/org/app:1.4.2 --push .
 ```
 
 ### 8. Scanner l'image avant déploiement
 ```bash
 # Trivy (open-source, rapide)
-trivy image --exit-code 1 --severity HIGH,CRITICAL ghcr.io/org/app:latest
+trivy image --exit-code 1 --severity HIGH,CRITICAL ghcr.io/org/app:1.4.2
 
 # Docker Scout (intégré Docker Desktop)
-docker scout cves ghcr.io/org/app:latest
+docker scout cves ghcr.io/org/app:1.4.2
 ```
 
 ---
@@ -227,7 +239,7 @@ docker scout cves ghcr.io/org/app:latest
 - **`USER root` en prod** : vecteur d'escalade de privilèges. Toujours créer et basculer sur un user dédié.
 - **Secrets dans `ENV` ou `ARG`** : visibles dans les métadonnées de l'image (`docker inspect`). Utiliser des fichiers montés ou Docker Secrets.
 - **Pas de healthcheck** : `depends_on` sans `condition: service_healthy` démarre les services sans attendre qu'ils soient prêts.
-- **Image `latest` en prod** : non reproductible. Toujours épingler (`node:22.4.0-alpine` ou `sha256:...`).
+- **Image `latest` en prod** : non reproductible. Toujours épingler (`node:24.24.0-alpine` ou `sha256:...`).
 - **Bind mount en prod** : le code du conteneur devient modifiable depuis l'hôte. Supprimer les volumes de code dans l'override prod.
 - **`.env` dans l'image** : même via `COPY`, les secrets restent dans les layers. Utiliser `--secret` de BuildKit à la place.
 

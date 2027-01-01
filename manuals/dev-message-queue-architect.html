@@ -99,7 +99,7 @@ cp -r claude-skills-collection/skills/dev-message-queue-architect ~/.claude/skil
 <h2>Workflow</h2>
 <h3>1. Qualifier le besoin</h3>
 <p>Avant de choisir un broker, répondre à ces questions :</p>
-<table><thead><tr><th>Question</th><th>Impact</th></tr></thead><tbody><tr><td>Un seul consumer ou plusieurs ?</td><td>Point-to-point vs Pub/Sub</td></tr><tr><td>Rejouer les messages après coup ?</td><td>Kafka / event log ; RabbitMQ non</td></tr><tr><td>Volume cible (msg/s) ?</td><td>&lt; 10k → RabbitMQ/ASB ; &gt; 100k → Kafka</td></tr><tr><td>Latence acceptable ?</td><td>&lt; 5 ms → NATS/Kafka ; &gt; 100 ms → ASB OK</td></tr><tr><td>Cloud imposé ?</td><td>Azure → ASB ; AWS → SQS/SNS/MSK ; GCP → Pub/Sub</td></tr><tr><td>Ordre garanti requis ?</td><td>Kafka (par partition) ; ASB sessions ; RabbitMQ non natif</td></tr><tr><td>Durabilité longue (audit, analytics) ?</td><td>Kafka (retention configurable)</td></tr></tbody></table>
+<table><thead><tr><th>Question</th><th>Impact</th></tr></thead><tbody><tr><td>Un seul consumer ou plusieurs ?</td><td>Point-to-point vs Pub/Sub</td></tr><tr><td>Rejouer les messages après coup ?</td><td>Kafka / event log ; RabbitMQ seulement avec ses <em>streams</em></td></tr><tr><td>Volume cible (msg/s) ?</td><td>&lt; 10k → RabbitMQ/ASB ; &gt; 100k → Kafka</td></tr><tr><td>Latence acceptable ?</td><td>&lt; 5 ms → NATS/Kafka ; &gt; 100 ms → ASB OK</td></tr><tr><td>Cloud imposé ?</td><td>Azure → ASB ; AWS → SQS/SNS/MSK ; GCP → Pub/Sub</td></tr><tr><td>Ordre garanti requis ?</td><td>Kafka (par partition) ; ASB sessions ; RabbitMQ non natif</td></tr><tr><td>Durabilité longue (audit, analytics) ?</td><td>Kafka (retention configurable)</td></tr></tbody></table>
 <h3>2. Choisir le broker</h3>
 <pre><code>RabbitMQ   → routing complexe, RPC async, on-prem, cas général &lt; 50k msg/s
 Kafka      → event streaming, replay, analytics, &gt; 50k msg/s, multi-consumer
@@ -112,11 +112,19 @@ SQS/SNS    → cloud AWS, simplicité opérationnelle, FIFO optionnel</code></pr
 payments.processed.v2
 notifications.email.requested.v1</code></pre>
 <p><strong>RabbitMQ</strong> — exchange topic + binding :</p>
-<pre><code class="lang-bash"># Déclarer l'exchange et la queue, créer le binding
-rabbitmqadmin declare exchange name=orders type=topic durable=true
-rabbitmqadmin declare queue name=orders.processing durable=true
-rabbitmqadmin declare binding source=orders \
-  destination=orders.processing routing_key=&quot;orders.created.*&quot;</code></pre>
+<pre><code class="lang-bash"># rabbitmqadmin v2 (RabbitMQ 4.x) — exchange principal, exchange et queue d'erreurs
+rabbitmqadmin exchanges declare --name orders --type topic --durable true
+rabbitmqadmin exchanges declare --name orders.dlx --type fanout --durable true
+rabbitmqadmin queues declare --name orders.dead --type quorum --durable true
+rabbitmqadmin bindings declare --source orders.dlx --destination-type queue \
+  --destination orders.dead --routing-key &quot;&quot;
+
+# Queue de travail, reliée à l'exchange d'erreurs dès sa création :
+# les arguments d'une queue existante ne se changent plus (PRECONDITION_FAILED)
+rabbitmqadmin queues declare --name orders.processing --type quorum --durable true \
+  --arguments '{&quot;x-dead-letter-exchange&quot;:&quot;orders.dlx&quot;,&quot;x-delivery-limit&quot;:5}'
+rabbitmqadmin bindings declare --source orders --destination-type queue \
+  --destination orders.processing --routing-key &quot;orders.created.*&quot;</code></pre>
 <p><strong>Kafka</strong> — créer un topic avec partitions :</p>
 <pre><code class="lang-bash">kafka-topics.sh --bootstrap-server localhost:9092 \
   --create --topic orders.created.v1 \
@@ -131,7 +139,7 @@ rabbitmqadmin declare binding source=orders \
   &quot;type&quot;: &quot;OrderCreated&quot;,
   &quot;version&quot;: &quot;1&quot;,
   &quot;source&quot;: &quot;order-service&quot;,
-  &quot;payload&quot;: { ... }
+  &quot;payload&quot;: { &quot;orderId&quot;: &quot;42&quot; }
 }</code></pre>
 <ul>
 <li><strong>Command</strong> : intention d'action, un seul handler, verbe impératif (<code>CreateOrder</code>)</li>
@@ -139,7 +147,7 @@ rabbitmqadmin declare binding source=orders \
 <li><strong>Document</strong> : transfert de données brutes, pas de sémantique métier</li>
 </ul>
 <h3>5. Choisir la garantie de livraison</h3>
-<table><thead><tr><th>Niveau</th><th>Mécanisme</th><th>Quand</th></tr></thead><tbody><tr><td>At-most-once</td><td>fire &amp; forget, no ack</td><td>métriques, logs non critiques</td></tr><tr><td>At-least-once</td><td>ack après traitement, idempotence consumer</td><td>cas général (défaut recommandé)</td></tr><tr><td>Exactly-once</td><td>Outbox Pattern + transaction DB</td><td>paiements, comptabilité</td></tr></tbody></table>
+<table><thead><tr><th>Niveau</th><th>Mécanisme</th><th>Quand</th></tr></thead><tbody><tr><td>At-most-once</td><td>fire &amp; forget, no ack</td><td>métriques, logs non critiques</td></tr><tr><td>At-least-once</td><td>ack après traitement, idempotence consumer</td><td>cas général (défaut recommandé)</td></tr><tr><td>« Effectivement une fois »</td><td>Outbox Pattern (publie au moins une fois) <strong>+</strong> consumer idempotent</td><td>paiements, comptabilité</td></tr></tbody></table>
 <p><strong>Outbox Pattern (C# / EF Core)</strong> :</p>
 <pre><code class="lang-csharp">// Dans la même transaction DB que la mutation métier
 await _db.OutboxMessages.AddAsync(new OutboxMessage {
@@ -155,10 +163,9 @@ await _db.SaveChangesAsync(); // atomique avec la commande métier
 <pre><code class="lang-csharp">if (await _cache.ExistsAsync($&quot;msg:{message.MessageId}&quot;)) return; // déjà traité
 await ProcessAsync(message);
 await _cache.SetAsync($&quot;msg:{message.MessageId}&quot;, 1, TimeSpan.FromHours(24));</code></pre>
+<p>Suffisant pour un email, <strong>pas pour de l'argent</strong> : deux livraisons simultanées passent le test, et un plantage après <code>ProcessAsync</code> rejoue le message. Pour un paiement, insérer <code>MessageId</code> dans une table à contrainte UNIQUE <strong>dans la même transaction</strong> que l'écriture métier (pattern Inbox).</p>
 <h3>6. Configurer les erreurs et la DLQ</h3>
-<p><strong>RabbitMQ</strong> — dead letter exchange :</p>
-<pre><code class="lang-bash">rabbitmqadmin declare queue name=orders.processing \
-  arguments='{&quot;x-dead-letter-exchange&quot;:&quot;orders.dlx&quot;,&quot;x-message-ttl&quot;:30000,&quot;x-max-retries&quot;:3}'</code></pre>
+<p><strong>RabbitMQ</strong> — dead letter exchange : c'est la déclaration de l'étape 3. Avec une queue <em>quorum</em>, <code>x-delivery-limit</code> envoie le message vers <code>orders.dlx</code> après N livraisons échouées (20 par défaut depuis RabbitMQ 4.0) ; il n'existe pas d'argument <code>x-max-retries</code>. Ne pas mettre <code>x-message-ttl</code> sur la queue de travail : au-delà du délai, des messages jamais traités partiraient en erreur dès que les consumers prennent du retard.</p>
 <p><strong>Stratégie de retry</strong> : backoff exponentiel avec jitter</p>
 <pre><code>Tentative 1 : 1 s
 Tentative 2 : 5 s
@@ -191,7 +198,7 @@ kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
 <li><strong>Message trop gros</strong> : payload &gt; 1 MB → stocker le payload en S3/Blob, mettre l'URL dans le message (Claim Check Pattern).</li>
 <li><strong>Consumer synchrone bloquant</strong> : appel HTTP dans le handler de message = couplage fort et latence imprévisible. Préférer async/await + timeout strict.</li>
 <li><strong>Pas de schema registry</strong> : changer un champ sans registry = casse silencieuse des consumers. Obligatoire dès que plusieurs équipes partagent un topic.</li>
-<li><strong>Retention Kafka trop courte</strong> : 24 h par défaut. Pour le replay en incident, prévoir au moins 7 jours.</li>
+<li><strong>Retention Kafka mal réglée</strong> : 7 jours par défaut (<code>log.retention.hours=168</code>), parfois moins chez un hébergeur. La fixer par topic selon le délai de replay voulu.</li>
 <li><strong>Fan-out non maîtrisé</strong> : un event → 50 consumers sans rate limiting = surcharge en cascade. Limiter les consumers par topic ou utiliser un bus d'événements intermédiaire.</li>
 </ul>
 <h2>Bonnes pratiques 2026</h2>
@@ -199,8 +206,8 @@ kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
 <li>Préférer le <strong>schema-first</strong> : définir le contrat Protobuf/Avro avant le code producer et consumer.</li>
 <li>Utiliser <strong>CloudEvents</strong> (CNCF) comme enveloppe standard pour l'interopérabilité multi-broker.</li>
 <li><strong>Kafka Streams / ksqlDB</strong> pour les transformations en temps réel sans orchestrateur externe.</li>
-<li><strong>Azure Service Bus Premium</strong> pour les sessions et la géo-redondance active-active (SLA 99,9 %).</li>
-<li><strong>Wasm-based consumers</strong> (Kafka + Wasm plugins) pour le filtrage en-broker sans code serveur dédié.</li>
+<li><strong>Azure Service Bus Premium</strong> pour la géo-réplication des données (une région secondaire, à promouvoir en cas de panne : actif/passif) et les messages jusqu'à 100 Mo ; les sessions existent dès le niveau Standard.</li>
+<li><strong>Filtrage dans le broker en Wasm</strong> : <em>data transforms</em> de Redpanda (compatible avec le protocole Kafka) ; Apache Kafka lui-même ne le propose pas.</li>
 <li>Tester les consumers avec <strong>Testcontainers</strong> (RabbitMQ/Kafka embarqué en CI) : zéro mock, vrai broker.</li>
 <li>Documenter chaque topic dans un <strong>catalogue d'événements</strong> (AsyncAPI spec) : déclenche la génération de code client.</li>
 </ul>

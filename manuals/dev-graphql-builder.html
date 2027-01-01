@@ -126,7 +126,7 @@ type Mutation {
 input CreateUserInput {
   email: String!
   password: String!
-  role: UserRole! = MEMBER
+  role: UserRole! = MEMBER   # à refuser côté serveur si l'appelant n'est pas ADMIN (sinon chacun se crée un compte admin)
 }</code></pre>
 <p><strong>Check-list schéma</strong></p>
 <ul>
@@ -181,16 +181,20 @@ const decodeCursor = (cursor: string) =&gt; Buffer.from(cursor, 'base64').toStri
 <hr>
 <h3>4. Authentification &amp; autorisation</h3>
 <p><strong>Niveau contexte</strong> : injecter le user une seule fois.</p>
-<pre><code class="lang-ts">// Apollo Server v4
+<pre><code class="lang-ts">// Apollo Server 6 (Node LTS, graphql 17) ; la v5 s'arrête le 10/06/2027, la v4 n'est plus maintenue depuis janvier 2026
+import { ApolloServer } from '@apollo/server';
+import { startStandaloneServer } from '@apollo/server/standalone';
+
 const server = new ApolloServer({ typeDefs, resolvers });
-const handler = startStandaloneServer(server, {
+const { url } = await startStandaloneServer(server, {
   context: async ({ req }) =&gt; ({
     user: await verifyJwt(req.headers.authorization),
     loaders: createLoaders(db),
   }),
 });</code></pre>
 <p><strong>Niveau champ</strong> — directive <code>@auth</code> avec <code>graphql-shield</code> (Node.js) ou attribute <code>[Authorize]</code> (Hot Chocolate .NET) :</p>
-<pre><code class="lang-ts">// graphql-shield
+<pre><code class="lang-ts">// graphql-shield — sans nouvelle version depuis 2022, limité à graphql 16 (donc Apollo Server 5) ;
+// avec Apollo Server 6, faire ce contrôle dans les résolveurs ou la couche service
 import { shield, rule, and } from 'graphql-shield';
 const isAuthenticated = rule()((_, __, ctx) =&gt; ctx.user != null);
 const isAdmin = rule()((_, __, ctx) =&gt; ctx.user?.role === 'ADMIN');
@@ -236,15 +240,18 @@ const resolvers = {
 <hr>
 <h3>7. Federation (microservices)</h3>
 <p>Utiliser Apollo Federation v2 quand plusieurs équipes ownt des domaines distincts.</p>
-<pre><code class="lang-graphql"># Sous-graphe &quot;users&quot;
+<pre><code class="lang-graphql"># En tête de chaque sous-graphe : sans @link, il est composé en Federation 1
+extend schema @link(url: &quot;https://specs.apollo.dev/federation/v2.3&quot;, import: [&quot;@key&quot;])
+
+# Sous-graphe &quot;users&quot;
 type User @key(fields: &quot;id&quot;) {
   id: ID!
   email: String!
 }
 
-# Sous-graphe &quot;posts&quot; — étend l'entité User
-type User @key(fields: &quot;id&quot;) @extends {
-  id: ID! @external
+# Sous-graphe &quot;posts&quot; — ajoute un champ à l'entité User (ni @extends ni @external en v2)
+type User @key(fields: &quot;id&quot;) {
+  id: ID!
   posts: [Post!]!
 }</code></pre>
 <p><strong>Coût opérationnel</strong> : gateway supplémentaire, schema registry, composition à valider en CI. Ne pas fédérer un monolithe si l'équipe est &lt; 5 devs.</p>
@@ -262,15 +269,16 @@ const server = new ApolloServer({
   ],
 });</code></pre>
 <p><strong>Persisted queries</strong> (Apollo) : le client envoie un hash SHA-256, le serveur valide contre une allowlist. Bloque les requêtes arbitraires en prod.</p>
-<pre><code class="lang-bash"># Générer le manifest avec Rover CLI
-rover graph introspect http://localhost:4000 &gt; schema.graphql
-rover persisted-queries publish --graph-id MY_GRAPH --manifest manifest.json</code></pre>
+<pre><code class="lang-bash"># Générer le manifest depuis les opérations du client, puis le publier (GraphOS Enterprise)
+rover persisted-queries generate --manifest-path persisted-query-manifest.json
+rover persisted-queries publish my-graph@my-variant \
+  --manifest ./persisted-query-manifest.json</code></pre>
 <hr>
 <h2>Anti-patterns et pièges</h2>
 <table><thead><tr><th>Piège</th><th>Solution</th></tr></thead><tbody><tr><td>Résolveurs sans DataLoader → N+1</td><td>DataLoader systématique sur toutes les relations</td></tr><tr><td>Nullable partout par confort</td><td>Réfléchir explicitement à chaque <code>!</code></td></tr><tr><td>Exposer l'erreur DB brute en prod</td><td>Masquer, logger, renvoyer un code générique</td></tr><tr><td>Mutations sans input type</td><td>Toujours un <code>XxxInput</code> — facilite les évolutions</td></tr><tr><td>Federation prématurée</td><td>Schéma monolithique d'abord, fedérer quand la friction inter-équipes est réelle</td></tr><tr><td><code>any</code> en TypeScript dans les résolveurs</td><td>Utiliser <code>graphql-codegen</code> pour typer automatiquement</td></tr><tr><td>Subscriptions sur un EventEmitter in-memory</td><td>Redis Pub/Sub ou NATS pour multi-instance</td></tr><tr><td>Pas de rate limiting sur les queries</td><td>Complexity scoring + IP rate-limit sur le endpoint</td></tr></tbody></table>
 <hr>
 <h2>Outils recommandés 2026</h2>
-<table><thead><tr><th>Besoin</th><th>Outil</th></tr></thead><tbody><tr><td>Codegen types TS depuis SDL</td><td><code>@graphql-codegen/cli</code></td></tr><tr><td>Linter schéma</td><td><code>@graphql-inspector/cli</code></td></tr><tr><td>Test résolveurs</td><td><code>graphql-tester</code>, Jest + <code>@apollo/server-integration-testing</code></td></tr><tr><td>Exploration API</td><td>GraphiQL, Apollo Sandbox, Insomnia</td></tr><tr><td>.NET</td><td>Hot Chocolate 14+ (source generators, AOT)</td></tr><tr><td>Python</td><td>Strawberry (type-first, async natif)</td></tr><tr><td>Monitoring</td><td>Apollo Studio, Stellate (edge caching)</td></tr></tbody></table>
+<table><thead><tr><th>Besoin</th><th>Outil</th></tr></thead><tbody><tr><td>Codegen types TS depuis SDL</td><td><code>@graphql-codegen/cli</code></td></tr><tr><td>Linter schéma</td><td><code>@graphql-inspector/cli</code></td></tr><tr><td>Test résolveurs</td><td>Jest/Vitest + <code>server.executeOperation()</code> (intégré à Apollo Server)</td></tr><tr><td>Exploration API</td><td>GraphiQL, Apollo Sandbox, Insomnia</td></tr><tr><td>.NET</td><td>Hot Chocolate 14+ (source generators, AOT)</td></tr><tr><td>Python</td><td>Strawberry (type-first, async natif)</td></tr><tr><td>Monitoring</td><td>GraphOS Studio (ex-Apollo Studio), Stellate (edge caching)</td></tr></tbody></table>
 </article>
 </main>
 <footer>Fait par <a href="https://github.com/vantaflow" target="_blank">@vantaflow</a> — MIT License</footer>

@@ -26,10 +26,12 @@ cd my-app && npm install
 npm run dev
 
 # Svelte seul (lib ou widget)
-npx degit sveltejs/template my-widget
+npm create vite@latest my-widget -- --template svelte-ts
 ```
 
 Choisir TypeScript dès le début — la migration ultérieure est coûteuse.
+
+SvelteKit 3 (version courante au 01/01/2027) exige Node ≥ 22.17, Svelte 5, Vite 8 et TypeScript 6 ; depuis un projet en 2.x : `npx sv migrate sveltekit-3`.
 
 ### 2. Structurer les routes SvelteKit
 
@@ -104,7 +106,7 @@ export const total = derived(items, $items =>
 ```svelte
 <!-- Auto-souscription avec $store -->
 <script>
-  import { cart, total } from '$lib/stores/cart';
+  import { cart, total } from '#lib/stores/cart.ts'; // SvelteKit 2 : '$lib/stores/cart'
 </script>
 <p>Total : {$total} €</p>
 ```
@@ -125,7 +127,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 };
 
 export const actions: Actions = {
-  addToCart: async ({ request, locals }) => {
+  addToCart: async ({ request, locals, params }) => {
     const data = await request.formData();
     const qty = Number(data.get('qty'));
     if (!qty || qty < 1) return fail(422, { error: 'Quantité invalide' });
@@ -173,31 +175,37 @@ export const actions: Actions = {
 ```
 
 Pour les transitions de page (SvelteKit 2+) :
-```ts
-// src/hooks.client.ts
-import { onNavigate } from '$app/navigation';
-onNavigate(navigation => {
-  if (!document.startViewTransition) return;
-  return new Promise(resolve => {
-    document.startViewTransition(async () => {
-      resolve();
-      await navigation.complete;
+```svelte
+<!-- src/routes/+layout.svelte — onNavigate s'appelle à l'initialisation d'un composant -->
+<script>
+  import { onNavigate } from '$app/navigation';
+  let { children } = $props();
+
+  onNavigate(navigation => {
+    if (!document.startViewTransition) return;
+    return new Promise(resolve => {
+      document.startViewTransition(async () => {
+        resolve();
+        await navigation.complete;
+      });
     });
   });
-});
+</script>
+
+{@render children()}
 ```
 
 ### 7. Composants avancés
 
 ```svelte
-<!-- Slot nommé -->
+<!-- Snippet nommé (Svelte 5 ; remplace les slots). Dans Card : {@render header?.()} et {@render children()} -->
 <Card>
-  <svelte:fragment slot="header">Titre</svelte:fragment>
+  {#snippet header()}Titre{/snippet}
   Contenu par défaut
 </Card>
 
-<!-- Composant dynamique -->
-<svelte:component this={selectedComponent} {props} />
+<!-- Composant dynamique (Svelte 4 : <svelte:component this={Selected} />) -->
+<Selected {...props} />
 
 <!-- Context API (évite prop drilling) -->
 <script>
@@ -214,8 +222,11 @@ onNavigate(navigation => {
 npm install -D @testing-library/svelte vitest jsdom
 ```
 
+Dans `vite.config.ts` : `test: { environment: 'jsdom' }` et `resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined`, sinon Svelte charge sa version serveur.
+
 ```ts
 // src/lib/Counter.test.ts
+import { test, expect } from 'vitest';
 import { render, fireEvent } from '@testing-library/svelte';
 import Counter from './Counter.svelte';
 
@@ -241,39 +252,41 @@ npm install -D @sveltejs/adapter-node
 # Static (Netlify, GitHub Pages)
 npm install -D @sveltejs/adapter-static
 
-# Vercel / Cloudflare (auto-detect)
+# Vercel / Cloudflare
 npm install -D @sveltejs/adapter-vercel
 npm install -D @sveltejs/adapter-cloudflare
 ```
 
 ```ts
-// svelte.config.js
+// vite.config.ts (SvelteKit 3 ; en 2.x : svelte.config.js, sous la clé kit.adapter)
 import adapter from '@sveltejs/adapter-node';
-export default { kit: { adapter: adapter() } };
+import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig } from 'vite';
+export default defineConfig({ plugins: [sveltekit({ adapter: adapter() })] });
 ```
 
-Prerender sélectif :
+Prerender sélectif (trois options indépendantes ; ne jamais désactiver `ssr` et `csr` ensemble, la page serait vide) :
 ```ts
-// +page.ts
+// +page.ts — en choisir une selon la page
 export const prerender = true;   // page statique
-export const ssr = false;        // SPA shell uniquement
-export const csr = false;        // HTML pur sans hydratation
+// export const ssr = false;     // SPA shell uniquement
+// export const csr = false;     // HTML pur sans hydratation
 ```
 
 ## Garde-fous / Anti-patterns
 
-- **Stores globaux + SSR** : un store module-level est partagé entre toutes les requêtes serveur — utiliser `setContext` ou initialiser le store dans `load()`.
+- **Stores globaux + SSR** : un store module-level est partagé entre toutes les requêtes serveur — retourner les données depuis `load()` (sans effet de bord), puis créer l'état dans un layout avec `setContext`. Ne jamais écrire dans un store global depuis `load()`.
 - **Secrets dans `+page.ts`** : ce fichier s'exécute client ET serveur ; les clés API fuient dans le bundle. Toujours `+page.server.ts` pour les données sensibles.
-- **Réactivité perdue sur objets** : en Svelte 4, `obj.prop = x` ne déclenche pas la réactivité si `obj` n'est pas réassigné — faire `obj = { ...obj, prop: x }`. En Svelte 5 avec `$state`, la réactivité profonde est native.
-- **`invalidateAll()` trop large** : relance tous les `load()` de la page ; préférer `invalidate(url)` ciblé pour éviter des waterfalls réseau.
-- **Mixage Svelte 4 et 5** : les runes (`$state`, `$derived`) ne sont disponibles qu'en mode rune (fichiers `.svelte` avec `<svelte:options runes />` ou projet créé avec Svelte 5). Ne pas mélanger `$:` et runes dans le même composant.
-- **Oublier `use:enhance`** : sans lui, un `<form>` SvelteKit fait un rechargement complet de page — rend les actions inutilisables sans JS.
+- **Réactivité perdue sur tableaux** : en Svelte 4, la réactivité suit les affectations : `obj.prop = x` la déclenche, mais pas `arr.push(x)` ni `arr.splice()` — faire `arr = [...arr, x]`. En Svelte 5 avec `$state`, la réactivité profonde est native.
+- **`refreshAll()` trop large** (`invalidateAll()` avant SvelteKit 3) : relance tous les `load()` de la page ; préférer `invalidate(url)` ciblé pour éviter des waterfalls réseau.
+- **Mixage Svelte 4 et 5** : en Svelte 5, un composant passe en mode rune dès qu'il utilise une rune ; `$:` y est alors interdit. Hors composant, les runes ne marchent que dans un fichier `.svelte.js` ou `.svelte.ts`. Ne pas mélanger `$:` et runes dans le même composant.
+- **Oublier `use:enhance`** : sans lui, un `<form>` SvelteKit fait un rechargement complet de page. Il reste fonctionnel (et c'est ce qui se passe sans JS), mais l'expérience est moins fluide.
 
 ## Bonnes pratiques 2026
 
 - **Svelte 5 + runes** pour tout nouveau code : réactivité fine, meilleure DX, composants universels (SSR + client sans divergence).
 - **TypeScript strict** + `$types` générés automatiquement par SvelteKit pour `PageData`, `ActionData`, `LayoutData`.
-- **`$app/state`** (SvelteKit 2.12+) remplace certains stores comme `$page` : `import { page } from '$app/state'` sans souscription.
-- **Skeleton CSS / UnoCSS / Tailwind** : utiliser Tailwind via le preset officiel `@skeletonlabs/skeleton` ou `@tailwindcss/vite`.
-- **Vite 6 / Rolldown** : SvelteKit 2.x supporte Rolldown-Vite pour des builds significativement plus rapides — activer via `vite.config.ts` quand disponible.
+- **`$app/state`** (SvelteKit 2.12+) remplace les stores de `$app/stores` (supprimés en SvelteKit 3) : `import { page } from '$app/state'`, puis `page.url` sans préfixe `$`.
+- **Tailwind** : l'installer avec `npx sv add tailwindcss` ou le plugin `@tailwindcss/vite` ; Skeleton (`@skeletonlabs/skeleton`) est une bibliothèque de composants bâtie dessus.
+- **Vite 8 / Rolldown** : Vite 8 intègre Rolldown en standard ; rien à activer avec SvelteKit 3.
 - **Progressive enhancement** systématique : forms avec `use:enhance`, navigation sans JS avec `<a>` standards, JS comme amélioration et non prérequis.

@@ -20,8 +20,10 @@ type Store struct{ db *sql.DB }
 
 func (s *Store) Get(ctx context.Context, id int) (User, error) {
     var u User
-    err := s.db.QueryRowContext(ctx, "SELECT ...").Scan(&u.Name)
-    return u, fmt.Errorf("store.Get %d: %w", id, err)
+    if err := s.db.QueryRowContext(ctx, "SELECT ...").Scan(&u.Name); err != nil {
+        return User{}, fmt.Errorf("store.Get %d: %w", id, err)
+    }
+    return u, nil // ne jamais envelopper une erreur nil : fmt.Errorf renverrait une erreur
 }
 ```
 
@@ -38,7 +40,8 @@ go func() {
         select {
         case <-ctx.Done():
             return
-        case job := <-jobs:
+        case job, ok := <-jobs:
+            if !ok { return }              // channel fermé : sinon boucle infinie sur des valeurs vides
             process(job)
         }
     }
@@ -54,6 +57,7 @@ for range N {                          // Go 1.22+
         for t := range jobs { handle(t) }
     }()
 }
+for _, t := range tasks { jobs <- t }  // le producteur envoie, puis ferme
 close(jobs)
 wg.Wait()
 ```
@@ -79,11 +83,12 @@ for _, url := range urls {
         fetch(u)
     }(url)
 }
+for range cap(sem) { sem <- struct{}{} } // attendre la fin de toutes les goroutines
 
 // errgroup — propagation d'erreur
 g, ctx := errgroup.WithContext(ctx)
 for _, item := range items {
-    item := item
+    item := item // inutile depuis Go 1.22
     g.Go(func() error { return process(ctx, item) })
 }
 if err := g.Wait(); err != nil { ... }
@@ -127,7 +132,11 @@ fmt.Println(hits.Load())
 ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 defer cancel()                          // toujours defer cancel
 
-resp, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+if err != nil { return err }
+resp, err := http.DefaultClient.Do(req)
+if err != nil { return err }
+defer resp.Body.Close()
 
 // Propager sans créer de goroutine leak
 func worker(ctx context.Context, ch <-chan Work) {
@@ -220,6 +229,6 @@ govulncheck ./...
 | Race condition | `go test -race` détecte des accès concurrents | `sync.Mutex` ou ownership clair |
 | Channel blocking | Deadlock au runtime | Buffered channel ou goroutine séparée pour envoyer |
 | Capturer variable de loop | `go func() { use(i) }()` prend la dernière valeur | `i := i` avant le `go`, ou Go 1.22+ (loop var par itération) |
-| Panic non récupéré | Crash du process entier | `defer func() { recover() }()` dans chaque goroutine long-lived |
+| Panic non récupéré | Crash du process entier | `defer func() { if r := recover(); r != nil { log… } }()` dans chaque goroutine long-lived — toujours journaliser, un `recover()` muet cache le bug |
 | Context dans struct | API difficile à annuler | Toujours passer `ctx` en paramètre |
 | `sync.Map` par défaut | Perf dégradée | N'utiliser que pour des maps avec insertions rares et lectures très fréquentes |

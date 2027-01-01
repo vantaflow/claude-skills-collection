@@ -84,7 +84,7 @@ en repassant de monolithe à microservices en 6 mois."
 
 **Règles** :
 - Première ligne visible sans "Voir plus" : doit accrocher.
-- Écrire à la 1ère personne ("Je", pas "Khalil est...").
+- Écrire à la 1ère personne ("Je", pas "Alice est...").
 - Terminer par un CTA concret : email, lien portfolio, Calendly.
 - Intégrer 5-8 mots-clés sectoriels naturellement dans le texte.
 
@@ -135,7 +135,7 @@ Merci !
 
 ## Étape 6 — Recommandations
 
-- Minimum 3 recommandations visibles pour le "All-Star" LinkedIn.
+- Viser 3 recommandations visibles pour la crédibilité (LinkedIn ne les exige pas pour le niveau "All-Star").
 - Priorité : managers > collègues > clients.
 - Rédiger un brouillon pour l'autre personne (facilite leur tâche, augmente la précision).
 

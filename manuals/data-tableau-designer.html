@@ -143,14 +143,14 @@ DATENAME('weekday', [Order Date])               // nom du jour</code></pre>
 
 // Total global sans la dimension Mois (EXCLUDE)
 { EXCLUDE [Order Month] : SUM([Revenue]) }
-// → utiliser pour calculer un % du total : SUM([Revenue]) / [Total sans mois]</code></pre>
-<p><strong>Piège fréquent :</strong> les FIXED ignorent les filtres dimensionnels mais <strong>pas les filtres de contexte</strong> (<code>Add to Context</code>). Si le résultat semble faux, vérifier l'ordre d'évaluation : Extract → Data Source → Context → FIXED → LOD INCLUDE/EXCLUDE → Table Calc.</p>
+// → utiliser pour calculer un % du total : SUM([Revenue]) / ATTR([Total sans mois])</code></pre>
+<p><strong>Piège fréquent :</strong> les FIXED ignorent les filtres dimensionnels mais <strong>pas les filtres de contexte</strong> (<code>Add to Context</code>). Si le résultat semble faux, vérifier l'ordre d'évaluation : Extract → Data Source → Context → FIXED → filtres de dimension → INCLUDE/EXCLUDE → filtres de mesure → Table Calc.</p>
 <h3>5. Construire les visualisations</h3>
 <p><strong>Choix du type de graphique :</strong></p>
 <table><thead><tr><th>Objectif</th><th>Type recommandé</th><th>À éviter</th></tr></thead><tbody><tr><td>Comparaison catégories</td><td>Bar chart horizontal</td><td>Pie chart &gt;5 catégories</td></tr><tr><td>Évolution temporelle</td><td>Line chart</td><td>Bar chart avec &gt;12 périodes</td></tr><tr><td>Distribution</td><td>Histogram / Box plot</td><td>—</td></tr><tr><td>Corrélation</td><td>Scatter plot</td><td>—</td></tr><tr><td>Géographie</td><td>Filled map / Symbol map</td><td>—</td></tr><tr><td>Part du tout</td><td>Treemap / Stacked bar</td><td>Donut chart</td></tr></tbody></table>
 <p><strong>Bonnes pratiques visuelles :</strong></p>
 <ul>
-<li>Palette : max 4 couleurs sémantiques ; utiliser la palette divergente pour les écarts (rouge = négatif, vert = positif).</li>
+<li>Palette : max 4 couleurs sémantiques ; utiliser la palette divergente pour les écarts (orange = négatif, bleu = positif : lisible par les daltoniens, contrairement au couple rouge/vert).</li>
 <li>Axes : commencer à 0 pour les barres, laisser libre pour les courbes de tendance.</li>
 <li>Tooltips enrichis : ajouter des métriques secondaires et un <code>ATTR([Context info])</code> pour le diagnostic rapide.</li>
 <li>Taille de police minimale : 10 pt pour les labels, 12 pt pour les titres.</li>
@@ -166,9 +166,10 @@ DATENAME('weekday', [Order Date])               // nom du jour</code></pre>
 <table><thead><tr><th>Type</th><th>Déclencheur recommandé</th><th>Cas d'usage</th></tr></thead><tbody><tr><td>Filter Action</td><td>Select (hover = trop sensible)</td><td>Cross-filter entre graphiques</td></tr><tr><td>Highlight Action</td><td>Hover</td><td>Mettre en valeur une série</td></tr><tr><td>URL Action</td><td>Menu</td><td>Lien vers fiche CRM ou ticketing</td></tr><tr><td>Set Action</td><td>Select</td><td>Paramétrer dynamiquement un LOD</td></tr></tbody></table>
 <p><strong>Performance Recorder</strong> (<code>Help &gt; Settings and Performance &gt; Start Performance Recording</code>) : identifier les feuilles &gt;2 s. Corriger en priorité : réduire le nombre de marques (&lt;5 000 par feuille), simplifier les calculs imbriqués, passer en extract.</p>
 <h3>7. Publier et gouverner sur Tableau Server / Cloud</h3>
-<pre><code class="lang-bash"># Publier via tabcmd (CLI)
-tabcmd login -s https://tableau.monentreprise.com -u admin -p MotDePasse
-tabcmd publish &quot;MonDashboard.twbx&quot; -r &quot;Projet/Sous-projet&quot; --overwrite
+<pre><code class="lang-bash"># Publier via tabcmd (CLI) — jeton d'accès personnel lu dans l'environnement, jamais de mot de passe en clair
+tabcmd login -s https://tableau.monentreprise.com --site &quot;monsite&quot; \
+  --token-name &quot;ci-publish&quot; --token-value &quot;$TABLEAU_PAT&quot;
+tabcmd publish &quot;MonDashboard.twbx&quot; --project &quot;Sous-projet&quot; --parent-project-path &quot;Projet&quot; --overwrite
 
 # Rafraîchissement manuel d'un extract
 tabcmd refreshextracts --workbook &quot;NomClasseur&quot;</code></pre>

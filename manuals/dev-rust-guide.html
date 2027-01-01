@@ -102,7 +102,7 @@ cp -r claude-skills-collection/skills/dev-rust-guide ~/.claude/skills/</div><but
 <ul>
 <li>Une valeur = un seul owner.</li>
 <li>L'owner drop la valeur à la fin de son scope.</li>
-<li>Passer une valeur = move (le transfert invalide la source).</li>
+<li>Passer une valeur = move (le transfert invalide la source), sauf pour les types <code>Copy</code> (entiers, <code>bool</code>, <code>&amp;T</code>…).</li>
 </ul>
 <pre><code class="lang-rust">let s1 = String::from(&quot;hello&quot;);
 let s2 = s1;          // move : s1 invalide
@@ -207,13 +207,15 @@ async fn main() -&gt; anyhow::Result&lt;()&gt; {
 <li><code>Pin&lt;Box&lt;dyn Future&gt;&gt;</code> requis pour les futures auto-référentielles (trait objects async).</li>
 </ul>
 <h3>7. Unsafe &amp; FFI</h3>
-<pre><code class="lang-rust">// SAFETY: le pointeur est valide et exclusif pour toute la durée de l'appel.
+<pre><code class="lang-rust">/// # Safety
+/// `ptr` doit être valide, aligné et exclusif pour toute la durée de l'appel.
 unsafe fn raw_write(ptr: *mut u8, val: u8) {
-    *ptr = val;
+    // SAFETY: garanti par l'appelant (contrat ci-dessus).
+    unsafe { *ptr = val; }
 }
 
-// Binding C
-extern &quot;C&quot; {
+// Binding C (édition 2024 : `unsafe extern` obligatoire)
+unsafe extern &quot;C&quot; {
     fn strlen(s: *const std::ffi::c_char) -&gt; usize;
 }</code></pre>
 <p>Règles strictes :</p>
@@ -231,15 +233,15 @@ cargo fmt --check            # vérification style (CI)
 cargo test                   # tests unitaires + intégration
 cargo bench                  # benchmarks (criterion)
 cargo doc --open             # documentation locale
-cargo audit                  # audit sécurité dépendances</code></pre>
+cargo audit                  # audit sécurité dépendances (cargo install cargo-audit)</code></pre>
 <p>Crates incontournables :</p>
-<table><thead><tr><th>Domaine</th><th>Crate</th></tr></thead><tbody><tr><td>Sérialisation</td><td><code>serde</code> + <code>serde_json</code> / <code>serde_yaml</code></td></tr><tr><td>CLI</td><td><code>clap</code> v4 (derive)</td></tr><tr><td>Web async</td><td><code>axum</code> (Tower ecosystem)</td></tr><tr><td>HTTP client</td><td><code>reqwest</code></td></tr><tr><td>Async runtime</td><td><code>tokio</code></td></tr><tr><td>Parallélisme CPU</td><td><code>rayon</code></td></tr><tr><td>Logging</td><td><code>tracing</code> + <code>tracing-subscriber</code></td></tr><tr><td>Testing fixtures</td><td><code>rstest</code></td></tr><tr><td>Benchmarks</td><td><code>criterion</code></td></tr></tbody></table>
+<table><thead><tr><th>Domaine</th><th>Crate</th></tr></thead><tbody><tr><td>Sérialisation</td><td><code>serde</code> + <code>serde_json</code> (<code>serde_yaml</code> est abandonné ; pour du YAML : <code>serde-saphyr</code>)</td></tr><tr><td>CLI</td><td><code>clap</code> v4 (derive)</td></tr><tr><td>Web async</td><td><code>axum</code> (Tower ecosystem)</td></tr><tr><td>HTTP client</td><td><code>reqwest</code></td></tr><tr><td>Async runtime</td><td><code>tokio</code></td></tr><tr><td>Parallélisme CPU</td><td><code>rayon</code></td></tr><tr><td>Logging</td><td><code>tracing</code> + <code>tracing-subscriber</code></td></tr><tr><td>Testing fixtures</td><td><code>rstest</code></td></tr><tr><td>Benchmarks</td><td><code>criterion</code></td></tr></tbody></table>
 <hr>
 <h2>Garde-fous &amp; Anti-patterns</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Impact</th><th>Alternative</th></tr></thead><tbody><tr><td><code>clone()</code> systématique pour contourner le borrow checker</td><td>Perf, allocation inutile</td><td>Refactoriser les lifetimes ou passer des références</td></tr><tr><td><code>unwrap()</code> / <code>expect(&quot;&quot;)</code> sans justification</td><td>Panic en prod</td><td><code>?</code>, <code>if let</code>, error handling explicite</td></tr><tr><td><code>Arc&lt;Mutex&lt;T&gt;&gt;</code> sur tout</td><td>Contention, deadlocks</td><td>Passer la donnée par canal (<code>tokio::sync::mpsc</code>) quand possible</td></tr><tr><td><code>unsafe</code> sans commentaire SAFETY</td><td>Undefined behavior silencieux</td><td>Toujours justifier l'invariant</td></tr><tr><td>Ignorer <code>clippy</code></td><td>Code non-idiomatique, bugs latents</td><td>CI bloquante sur <code>cargo clippy -- -D warnings</code></td></tr><tr><td>Spawner des threads OS pour I/O async</td><td>Bloque le runtime tokio</td><td>Utiliser les primitives <code>tokio::</code></td></tr><tr><td>Édition <code>2018</code> ou absente</td><td>Manque les améliorations récentes</td><td><code>edition = &quot;2021&quot;</code> dans <code>Cargo.toml</code></td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Impact</th><th>Alternative</th></tr></thead><tbody><tr><td><code>clone()</code> systématique pour contourner le borrow checker</td><td>Perf, allocation inutile</td><td>Refactoriser les lifetimes ou passer des références</td></tr><tr><td><code>unwrap()</code> / <code>expect(&quot;&quot;)</code> sans justification</td><td>Panic en prod</td><td><code>?</code>, <code>if let</code>, error handling explicite</td></tr><tr><td><code>Arc&lt;Mutex&lt;T&gt;&gt;</code> sur tout</td><td>Contention, deadlocks</td><td>Passer la donnée par canal (<code>tokio::sync::mpsc</code>) quand possible</td></tr><tr><td><code>unsafe</code> sans commentaire SAFETY</td><td>Undefined behavior silencieux</td><td>Toujours justifier l'invariant</td></tr><tr><td>Ignorer <code>clippy</code></td><td>Code non-idiomatique, bugs latents</td><td>CI bloquante sur <code>cargo clippy -- -D warnings</code></td></tr><tr><td>Spawner un thread OS par I/O</td><td>Mémoire et changements de contexte pour rien</td><td>Utiliser les primitives <code>tokio::</code> ; <code>spawn_blocking</code> pour du code bloquant</td></tr><tr><td>Édition absente (= 2015) ou ancienne</td><td>Manque les améliorations récentes</td><td><code>edition = &quot;2024&quot;</code> dans <code>Cargo.toml</code> (Rust 1.85+)</td></tr></tbody></table>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li>Toujours spécifier <code>edition = &quot;2021&quot;</code> dans <code>Cargo.toml</code>.</li>
+<li>Toujours spécifier <code>edition = &quot;2024&quot;</code> dans <code>Cargo.toml</code> (<code>cargo fix --edition</code> pour migrer un projet existant).</li>
 <li>Activer <code>#![deny(missing_docs)]</code> sur les bibliothèques publiques.</li>
 <li>Utiliser <code>#[non_exhaustive]</code> sur les enums publics pour la compatibilité ascendante.</li>
 <li>Préférer les itérateurs aux boucles <code>for</code> avec index (<code>iter().enumerate()</code>, <code>map</code>, <code>filter</code>, <code>flat_map</code>).</li>

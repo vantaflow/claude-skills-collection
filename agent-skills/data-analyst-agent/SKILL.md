@@ -37,9 +37,14 @@ Quatre modules obligatoires :
 
 ```python
 # SQL — SQLAlchemy (PostgreSQL, MySQL, SQLite, BigQuery, MSSQL)
-from sqlalchemy import create_engine, inspect, text
+import os
+from sqlalchemy import create_engine, inspect
 
-engine = create_engine("postgresql://user:pass@host/db")
+# Lecture seule par défaut sur toutes les connexions (PostgreSQL), en plus d'un utilisateur SQL sans droits DML
+engine = create_engine(
+    os.environ["DATABASE_URL"],
+    connect_args={"options": "-c default_transaction_read_only=on"},
+)
 inspector = inspect(engine)
 
 # Générer le metadata store à la connexion
@@ -51,16 +56,14 @@ schema = {
     }
     for table in inspector.get_table_names()
 }
-
-# Read-only : toujours ouvrir en mode lecture
-with engine.connect() as conn:
-    conn.execute(text("SET TRANSACTION READ ONLY"))
 ```
+
+`SET TRANSACTION READ ONLY` ne protège que la transaction en cours : l'exécuter une fois à la connexion laisse les requêtes suivantes en écriture.
 
 ```python
 # Fichiers
 import pandas as pd
-df = pd.read_csv("data.csv", parse_dates=True, low_memory=False)
+df = pd.read_csv("data.csv", parse_dates=["created_at"], low_memory=False)  # True ne convertit que l'index
 df = pd.read_excel("data.xlsx", sheet_name=0)
 
 # API REST
@@ -81,7 +84,7 @@ def profile_dataframe(df: pd.DataFrame) -> dict:
         "missing_pct": (df.isnull().mean() * 100).round(2).to_dict(),
         "nunique": df.nunique().to_dict(),
         "stats": df.describe(include="all").round(3).to_dict(),
-        "sample": df.head(5).to_dict(orient="records"),
+        # pas d'échantillon de lignes ici : ce sont des données brutes (PII)
     }
 ```
 
@@ -124,7 +127,7 @@ Utilise uniquement les colonnes existantes. Termine par print(result).
 **Validation avant exécution** :
 1. Parse syntaxique (sqlparse pour SQL, ast.parse() pour Python)
 2. Vérification des noms de tables/colonnes contre le schéma
-3. Blocage des mots-clés DDL/DML (DROP, INSERT, UPDATE, DELETE, ALTER)
+3. Une seule instruction, de type SELECT uniquement (vérifiée par le parseur). Une liste de mots-clés interdits ne suffit pas : elle oublie TRUNCATE, MERGE, GRANT, COPY…
 
 ### 5. Choix automatique du type de visualisation
 
@@ -159,8 +162,9 @@ from scipy import stats
 
 # Détection d'anomalies — z-score
 def detect_anomalies_zscore(df, col, threshold=3.0):
-    z = np.abs(stats.zscore(df[col].dropna()))
-    return df[z > threshold]
+    s = df[col].dropna()
+    z = np.abs(stats.zscore(s.to_numpy()))
+    return df.loc[s.index[z > threshold]]  # index aligné même avec des valeurs manquantes
 
 # Tendance sur série temporelle — régression linéaire
 from sklearn.linear_model import LinearRegression
@@ -173,7 +177,8 @@ def compute_trend(df, date_col, value_col):
 
 # Corrélation avec significativité
 def correlate(df, col_a, col_b):
-    r, p = stats.pearsonr(df[col_a].dropna(), df[col_b].dropna())
+    d = df[[col_a, col_b]].dropna()  # retirer les lignes incomplètes ensemble, sinon les paires se décalent
+    r, p = stats.pearsonr(d[col_a], d[col_b])
     return {"r": round(r, 3), "p_value": round(p, 4), "significant": p < 0.05}
 ```
 
@@ -228,7 +233,9 @@ report.to_html("report.html", include_plotlyjs="cdn")
 import re
 def mask_pii(text: str) -> str:
     text = re.sub(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}', '[EMAIL]', text)
-    text = re.sub(r'\b(\+?216|0)[0-9]{8}\b', '[PHONE]', text)
+    text = re.sub(r'\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b', '[IBAN]', text)
+    # Tunisie (+216 et 8 chiffres), France (+33 ou 0, puis 9 chiffres) ; à étendre aux pays traités
+    text = re.sub(r'(?<!\d)(?:(?:\+|00)?216(?:[ .-]?\d){8}|(?:(?:\+|00)33|0)(?:[ .-]?\d){9})(?!\d)', '[PHONE]', text)
     return text
 ```
 
@@ -238,7 +245,7 @@ def mask_pii(text: str) -> str:
 |---|---|
 | Orchestration agent | LangChain SQL Agent, LlamaIndex, Pydantic AI |
 | Exécution code sécurisée | E2B Code Interpreter, Daytona sandboxes |
-| Profiling automatique | `ydata-profiling`, `great_expectations` |
+| Profiling automatique | `fg-data-profiling` (ex-`ydata-profiling`), `great_expectations` |
 | Visualisation | Plotly Express, Evidence.dev |
 | Dashboard conversationnel | Streamlit, Gradio, Chainlit |
 | Monitoring qualité données | Great Expectations, Soda Core |

@@ -86,7 +86,7 @@ Toujours conclure par une formule conditionnelle :
 | **Sunk cost fallacy**         | "On a déjà investi 6 mois sur X"               | Ignorer le passé, évaluer sur les coûts futurs        |
 | **Status quo bias**           | Note systématiquement plus haute à l'existant  | Forcer une évaluation à blanc sans label              |
 | **Critères post-rationalisation** | Critères ajoutés pour justifier un choix déjà fait | Définir les critères AVANT de noter les options |
-| **Paralysie par l'analyse**   | Matrice infinie avec 15 critères               | Limiter à 6 critères max, timebox la réflexion        |
+| **Paralysie par l'analyse**   | Matrice infinie avec 15 critères               | Limiter à 8 critères max, timebox la réflexion        |
 | **Score total trompeur**      | Une option domine mais a un 1 sur un critère critique | Vérifier les minimums acceptables par critère  |
 | **Poids uniformes**           | Tous les critères à 3                          | Forcer un tri : au moins un critère à 5, un à 1       |
 

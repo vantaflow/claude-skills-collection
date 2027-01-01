@@ -51,7 +51,7 @@ else:
 print(f"Versement mensuel : {versement:.2f}")
 ```
 
-Utiliser le taux actuel réel du livret (ex. livret A = 2,4 % en 2026, soit `r = 0.002`).
+Utiliser le taux actuel réel du livret (ex. livret A = 1,7 % depuis le 01/08/2026, soit `r = 0.017 / 12` ; taux révisé au 1er février et au 1er août — à revérifier sur banque-france.fr).
 
 ---
 

@@ -141,11 +141,11 @@ CREATE TABLE customers (
 );</code></pre>
 <p><strong>Materialized Views — attention :</strong></p>
 <ul>
-<li>Utiles pour les requêtes secondaires, mais coût d'écriture doublé.</li>
+<li>Expérimentales et désactivées par défaut (<code>materialized_views_enabled: false</code>) ; coût d'écriture doublé.</li>
 <li>En production haute charge, préférer des tables de lookup manuelles + batch logged.</li>
 </ul>
 <h2>3. Configurer la réplication</h2>
-<table><thead><tr><th>Contexte</th><th>Stratégie</th><th>Config</th></tr></thead><tbody><tr><td>Dev / single DC</td><td><code>SimpleStrategy</code></td><td><code>replication_factor: 1</code></td></tr><tr><td>Prod single DC</td><td><code>SimpleStrategy</code></td><td><code>replication_factor: 3</code></td></tr><tr><td>Prod multi-DC</td><td><code>NetworkTopologyStrategy</code></td><td>RF par DC (<code>dc1: 3, dc2: 3</code>)</td></tr></tbody></table>
+<table><thead><tr><th>Contexte</th><th>Stratégie</th><th>Config</th></tr></thead><tbody><tr><td>Dev / single DC</td><td><code>SimpleStrategy</code></td><td><code>replication_factor: 1</code></td></tr><tr><td>Prod single DC</td><td><code>NetworkTopologyStrategy</code></td><td><code>dc1: 3</code> (<code>SimpleStrategy</code> : tests seulement)</td></tr><tr><td>Prod multi-DC</td><td><code>NetworkTopologyStrategy</code></td><td>RF par DC (<code>dc1: 3, dc2: 3</code>)</td></tr></tbody></table>
 <pre><code class="lang-cql">-- Keyspace production multi-datacenter
 CREATE KEYSPACE myapp
 WITH replication = {
@@ -160,7 +160,7 @@ WITH replication = {
 <li>Opérations critiques (paiement, audit) : <code>EACH_QUORUM</code> ou double-write applicatif.</li>
 </ul>
 <h2>4. Choisir la stratégie de compaction</h2>
-<table><thead><tr><th>Cas d'usage</th><th>Stratégie</th><th>Pourquoi</th></tr></thead><tbody><tr><td>Écritures massives, lectures rares</td><td><code>STCS</code> (SizeTiered)</td><td>Défaut, peu de IOPS, favorise l'ingestion</td></tr><tr><td>Lectures fréquentes, updates</td><td><code>LCS</code> (Leveled)</td><td>Moins de SSTables à lire, CPU + IOPS plus élevé</td></tr><tr><td>Time-series, TTL uniforme</td><td><code>TWCS</code> (TimeWindow)</td><td>Expire des fenêtres entières, zéro amplification</td></tr></tbody></table>
+<table><thead><tr><th>Cas d'usage</th><th>Stratégie</th><th>Pourquoi</th></tr></thead><tbody><tr><td>Écritures massives, lectures rares</td><td><code>STCS</code> (SizeTiered)</td><td>Défaut, peu de IOPS, favorise l'ingestion</td></tr><tr><td>Lectures fréquentes, updates</td><td><code>LCS</code> (Leveled)</td><td>Moins de SSTables à lire, CPU + IOPS plus élevé</td></tr><tr><td>Time-series, TTL uniforme</td><td><code>TWCS</code> (TimeWindow)</td><td>Expire des fenêtres entières, zéro amplification</td></tr><tr><td>Cluster 5.0+, tout type de charge</td><td><code>UCS</code> (Unified)</td><td>Recommandée par Apache pour la plupart des charges, réglable sans changer de stratégie</td></tr></tbody></table>
 <pre><code class="lang-cql">ALTER TABLE events_by_user
 WITH compaction = {
     'class': 'TimeWindowCompactionStrategy',
@@ -172,23 +172,24 @@ WITH compaction = {
 <pre><code class="lang-bash"># État du cluster
 nodetool status
 
-# Réparation d'un nœud (priorité : anti-entropy)
-nodetool repair -pr keyspace_name
+# Réparation (anti-entropy) — à lancer sur CHAQUE nœud, l'un après l'autre : -pr ne traite que ses plages primaires
+nodetool repair --full -pr keyspace_name
 
 # Nettoyage après ajout d'un nœud (supprime les données dont le nœud n'est plus responsable)
 nodetool cleanup keyspace_name
 
-# Décommissionner proprement un nœud
+# Retirer du cluster le nœud sur lequel la commande est lancée (ses données repartent vers les autres)
 nodetool decommission
 
-# Compaction forcée d'une table
+# Compaction forcée d'une table (déconseillée en STCS : produit une SSTable géante)
 nodetool compact keyspace_name table_name
 
-# Vider les tombstones (flush mémoire → SSTables)
+# Écrire les memtables sur disque (ne supprime pas les tombstones : c'est la compaction, après gc_grace_seconds)
 nodetool flush keyspace_name</code></pre>
-<p><strong>Réparations :</strong> utiliser <a href="http://cassandra-reaper.io/" target="_blank" rel="noopener">cassandra-reaper</a> pour orchestrer les repairs en production — ne jamais lancer <code>nodetool repair</code> sur tous les nœuds simultanément.</p>
+<p><strong>Réparations :</strong> utiliser <a href="https://github.com/thelastpickle/cassandra-reaper" target="_blank" rel="noopener">cassandra-reaper</a> pour orchestrer les repairs en production — ne jamais lancer <code>nodetool repair</code> sur tous les nœuds simultanément.</p>
 <h2>6. Implémenter les requêtes (bonnes pratiques client)</h2>
 <pre><code class="lang-python"># Driver Python — prepared statement + paging
+from cassandra import ConsistencyLevel
 from cassandra.cluster import Cluster
 from cassandra.policies import DCAwareRoundRobinPolicy
 
@@ -225,13 +226,13 @@ for row in rows:
   labels:
     severity: critical</code></pre>
 <h2>8. Anti-patterns et pièges</h2>
-<table><thead><tr><th>Piège</th><th>Conséquence</th><th>Remède</th></tr></thead><tbody><tr><td>Partition &gt; 100 MB</td><td>Read timeout, GC pressure</td><td>Bucketing temporel ou clé composite</td></tr><tr><td>DELETE massifs sans TTL</td><td>Accumulation de tombstones</td><td>Utiliser <code>TTL</code> à l'insertion, TWCS</td></tr><tr><td><code>SELECT *</code> sans <code>LIMIT</code></td><td>Full-partition scan</td><td>Toujours paginer ou limiter</td></tr><tr><td>Secondary index sur colonne haute cardinalité</td><td>Scatter-gather sur tout le cluster</td><td>Table de lookup dédiée</td></tr><tr><td>RF=1 en prod</td><td>Perte de données à la moindre panne</td><td>RF ≥ 3 obligatoire</td></tr><tr><td>Repair jamais exécuté</td><td>Données &quot;zombies&quot; (résurrection après <code>gc_grace_seconds</code>)</td><td>Repair automatisé toutes les 72 h max</td></tr><tr><td>Batch non-logged inter-partitions</td><td>Performance dégradée, coordination overhead</td><td>Batch uniquement intra-partition ou via driver async</td></tr><tr><td>Schéma créé avant de connaître les requêtes</td><td>Refonte coûteuse</td><td>Query-driven modeling dès le départ</td></tr></tbody></table>
+<table><thead><tr><th>Piège</th><th>Conséquence</th><th>Remède</th></tr></thead><tbody><tr><td>Partition &gt; 100 MB</td><td>Read timeout, GC pressure</td><td>Bucketing temporel ou clé composite</td></tr><tr><td>DELETE massifs sans TTL</td><td>Accumulation de tombstones</td><td>Utiliser <code>TTL</code> à l'insertion, TWCS</td></tr><tr><td><code>SELECT *</code> sans <code>LIMIT</code></td><td>Full-partition scan</td><td>Toujours paginer ou limiter</td></tr><tr><td>Secondary index sur colonne haute cardinalité</td><td>Scatter-gather sur tout le cluster</td><td>Table de lookup dédiée</td></tr><tr><td>RF=1 en prod</td><td>Perte de données à la moindre panne</td><td>RF ≥ 3 obligatoire</td></tr><tr><td>Repair jamais exécuté</td><td>Données &quot;zombies&quot; (résurrection après <code>gc_grace_seconds</code>)</td><td>Repair automatisé de chaque nœud au moins tous les 7 jours (<code>gc_grace_seconds</code> = 10 jours par défaut)</td></tr><tr><td>Batch non-logged inter-partitions</td><td>Performance dégradée, coordination overhead</td><td>Batch uniquement intra-partition ou via driver async</td></tr><tr><td>Schéma créé avant de connaître les requêtes</td><td>Refonte coûteuse</td><td>Query-driven modeling dès le départ</td></tr></tbody></table>
 <h2>9. Planification de capacité</h2>
 <ul>
-<li><strong>Taille d'une partition :</strong> <code>nb_rows × avg_row_size × RF</code>. Cible &lt; 50 MB, hard limit 100 MB.</li>
+<li><strong>Taille d'une partition :</strong> <code>nb_rows × avg_row_size</code> (le RF multiplie le stockage du cluster, pas la partition). Cible &lt; 50 MB, hard limit 100 MB.</li>
 <li><strong>Nombre de nœuds :</strong> <code>(throughput_cible × RF) / throughput_par_nœud</code>. Nœud standard = 10-30k writes/s.</li>
 <li><strong>Stockage par nœud :</strong> 1-4 TB SSD NVMe recommandé. Éviter HDD pour LCS.</li>
-<li><strong>Heap JVM :</strong> 8 GB max (G1GC). Au-delà → GC pressure. Laisser le reste à l'OS pour le page cache.</li>
+<li><strong>Heap JVM :</strong> en 5.0 avec G1GC, moitié de la RAM, 31 GB au plus (calcul par défaut de <code>cassandra-env.sh</code>) ; en 4.x, le calcul par défaut plafonne à 8 GB. Laisser le reste à l'OS pour le page cache.</li>
 </ul>
 <pre><code class="lang-bash"># Estimer la taille réelle des partitions
 nodetool tablehistograms keyspace_name table_name

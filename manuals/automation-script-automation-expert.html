@@ -97,7 +97,7 @@ cp -r claude-skills-collection/skills/automation-script-automation-expert ~/.cla
 <h1 style="margin-top:2.5rem">📖 Manuel</h1>
 <h1>Script Automation Expert</h1>
 <h2>1. Choisir le bon langage</h2>
-<table><thead><tr><th>Critère</th><th>Bash</th><th>PowerShell</th><th>Python</th></tr></thead><tbody><tr><td>OS cible</td><td>Linux/macOS</td><td>Windows/Azure</td><td>Cross-platform</td></tr><tr><td>Manipulation fichiers</td><td>✅ natif</td><td>✅ natif</td><td>✅ via <code>pathlib</code></td></tr><tr><td>API REST</td><td><code>curl</code></td><td><code>Invoke-RestMethod</code></td><td><code>requests</code> / <code>httpx</code></td></tr><tr><td>Parsing JSON/XML</td><td><code>jq</code> requis</td><td>natif <code>ConvertFrom-Json</code></td><td>natif <code>json</code></td></tr><tr><td>Disponibilité par défaut</td><td>Linux/macOS</td><td>Windows Server 2016+</td><td>à installer</td></tr><tr><td>Tests unitaires</td><td><code>bats</code></td><td><code>Pester</code></td><td><code>pytest</code></td></tr></tbody></table>
+<table><thead><tr><th>Critère</th><th>Bash</th><th>PowerShell</th><th>Python</th></tr></thead><tbody><tr><td>OS cible</td><td>Linux/macOS</td><td>Windows/Azure</td><td>Cross-platform</td></tr><tr><td>Manipulation fichiers</td><td>✅ natif</td><td>✅ natif</td><td>✅ via <code>pathlib</code></td></tr><tr><td>API REST</td><td><code>curl</code></td><td><code>Invoke-RestMethod</code></td><td><code>requests</code> / <code>httpx</code></td></tr><tr><td>Parsing JSON/XML</td><td><code>jq</code> requis</td><td>natif <code>ConvertFrom-Json</code></td><td>natif <code>json</code></td></tr><tr><td>Disponibilité par défaut</td><td>Linux/macOS</td><td>Windows : 5.1 (<code>powershell</code>) ; la 7 (<code>pwsh</code>), utilisée ici, est à installer</td><td>Souvent sous Linux, sinon à installer</td></tr><tr><td>Tests unitaires</td><td><code>bats</code></td><td><code>Pester</code></td><td><code>pytest</code></td></tr></tbody></table>
 <p><strong>Règle</strong> : si le script tourne sur plusieurs OS ou consomme des API complexes → Python. Si c'est pur Windows/AD/Azure → PowerShell. Si c'est du glue CLI Linux → Bash.</p>
 <hr>
 <h2>2. Workflow en étapes</h2>
@@ -195,7 +195,8 @@ $cfg.DbHost</code></pre>
 <li>Fichier protégé hors dépôt Git (<code>chmod 600</code>)</li>
 </ol>
 <h3>Étape 4 — Gestion d'erreurs et retries</h3>
-<pre><code class="lang-python">import time, functools
+<pre><code class="lang-python">import functools, time
+import requests
 
 def retry(max_attempts=3, backoff=2.0, exceptions=(Exception,)):
     def decorator(fn):
@@ -214,9 +215,12 @@ def retry(max_attempts=3, backoff=2.0, exceptions=(Exception,)):
         return wrapper
     return decorator
 
+# Réessayer seulement ce qui est temporaire, et jamais un POST non idempotent
 @retry(max_attempts=3, exceptions=(requests.Timeout, requests.ConnectionError))
 def fetch_data(url: str) -&gt; dict:
-    return requests.get(url, timeout=10).json()</code></pre>
+    r = requests.get(url, timeout=10)
+    r.raise_for_status()  # sinon une page d'erreur 500 passe pour une réponse
+    return r.json()</code></pre>
 <h3>Étape 5 — Planifier l'exécution</h3>
 <p><strong>Cron Linux</strong> — toujours rediriger stderr :</p>
 <pre><code class="lang-cron"># Toutes les nuits à 02h30, log complet
@@ -232,12 +236,26 @@ Persistent=true
 
 [Install]
 WantedBy=timers.target</code></pre>
+<p>Le timer lance le service du même nom, à créer aussi :</p>
+<pre><code class="lang-ini"># /etc/systemd/system/process.service
+[Unit]
+Description=Process invoices
+
+[Service]
+Type=oneshot
+User=process
+ExecStart=/usr/bin/python3 /opt/scripts/process.py --input-dir /data
+TimeoutStartSec=2h</code></pre>
+<p>Puis <code>sudo systemctl daemon-reload &amp;&amp; sudo systemctl enable --now process.timer</code> ; contrôle : <code>systemctl list-timers</code> et <code>journalctl -u process.service</code>.</p>
 <p><strong>Windows Task Scheduler via PowerShell</strong> :</p>
 <pre><code class="lang-powershell">$action  = New-ScheduledTaskAction -Execute &quot;pwsh&quot; -Argument &quot;-File C:\scripts\process.ps1&quot;
 $trigger = New-ScheduledTaskTrigger -Daily -At &quot;02:30&quot;
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+# Sans -Principal, la tâche ne tourne que si l'utilisateur a une session ouverte.
+# Compte de service géré (gMSA) à droits limités ; éviter -RunLevel Highest sans besoin réel.
+$principal = New-ScheduledTaskPrincipal -UserId 'DOMAINE\svc-process$' -LogonType Password
 Register-ScheduledTask -TaskName &quot;ProcessInvoices&quot; -Action $action `
-    -Trigger $trigger -Settings $settings -RunLevel Highest</code></pre>
+    -Trigger $trigger -Settings $settings -Principal $principal</code></pre>
 <h3>Étape 6 — Alertes en cas d'échec</h3>
 <pre><code class="lang-python">import smtplib
 from email.message import EmailMessage
@@ -251,9 +269,9 @@ def alert_failure(script_name: str, error: str):
     with smtplib.SMTP(&quot;smtp.company.com&quot;) as s:
         s.send_message(msg)</code></pre>
 <p>Slack (webhook) :</p>
-<pre><code class="lang-bash">curl -s -X POST &quot;$SLACK_WEBHOOK&quot; \
-  -H &quot;Content-Type: application/json&quot; \
-  -d &quot;{\&quot;text\&quot;:\&quot;❌ *process.sh* en échec : $ERROR_MSG\&quot;}&quot;</code></pre>
+<pre><code class="lang-bash"># jq échappe le message : un guillemet dans l'erreur casserait un JSON écrit à la main
+jq -n --arg t &quot;❌ *process.sh* en échec : $ERROR_MSG&quot; '{text: $t}' |
+  curl -sf --max-time 10 -X POST &quot;$SLACK_WEBHOOK&quot; -H &quot;Content-Type: application/json&quot; -d @-</code></pre>
 <h3>Étape 7 — Tester</h3>
 <pre><code class="lang-bash"># Pré-commit : dry-run obligatoire
 python process.py --input-dir test/fixtures --dry-run
@@ -278,7 +296,7 @@ Invoke-Pester tests/ -Output Detailed</code></pre>
 <h2>4. Bonnes pratiques 2026</h2>
 <ul>
 <li><strong><code>set -euo pipefail</code></strong> en tête de tout script Bash — stoppe à la première erreur, détecte les variables non définies, propage les échecs dans les pipes.</li>
-<li><strong><code>uv</code></strong> remplace <code>pip</code> + <code>venv</code> pour Python : <code>uv run process.py</code> gère l'environnement isolé sans setup préalable.</li>
+<li><strong><code>uv</code></strong> remplace <code>pip</code> + <code>venv</code> pour Python : <code>uv run process.py</code> gère l'environnement isolé sans setup préalable, avec les dépendances du projet ou celles déclarées en tête du script (<code>uv add --script process.py requests</code>).</li>
 <li><strong>Structured logging JSON</strong> en production (Python <code>structlog</code>, PowerShell <code>Write-Information</code> avec tags) pour l'ingestion dans ELK/Loki.</li>
 <li><strong>Limite de durée</strong> sur les tâches planifiées : toujours définir un timeout max pour éviter les runs zombies.</li>
 <li><strong>Atomicité</strong> : écrire dans un fichier <code>.tmp</code> puis renommer — jamais écrire directement le fichier destination (évite les lectures partielles).</li>

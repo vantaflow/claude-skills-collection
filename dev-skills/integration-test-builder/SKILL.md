@@ -41,23 +41,22 @@ Chaque point doit avoir au moins un scénario nominal et un scénario d'erreur.
 // NuGet : Testcontainers, Testcontainers.PostgreSql
 public class PostgresFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder()
-        .WithImage("postgres:16-alpine")
-        .Build();
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:16-alpine").Build();
 
     public string ConnectionString => _db.GetConnectionString();
 
+    // xUnit v2 ; en xUnit v3, ces deux méthodes renvoient ValueTask
     public Task InitializeAsync() => _db.StartAsync();
-    public Task DisposeAsync() => _db.StopAsync();
+    public Task DisposeAsync() => _db.DisposeAsync().AsTask();
 }
 ```
 
 **Testcontainers — Node.js (Jest/Vitest)**
 ```ts
-// npm i testcontainers
-import { PostgreSqlContainer } from "@testcontainers/postgresql";
+// npm i -D @testcontainers/postgresql
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 let container: StartedPostgreSqlContainer;
-beforeAll(async () => { container = await new PostgreSqlContainer().start(); });
+beforeAll(async () => { container = await new PostgreSqlContainer("postgres:16-alpine").start(); }, 60_000);
 afterAll(async () => { await container.stop(); });
 ```
 
@@ -75,7 +74,7 @@ services.AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase("test_" + Guid.Ne
 ```csharp
 public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder().Build();
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:16-alpine").Build();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -88,8 +87,19 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         });
     }
 
-    public async Task InitializeAsync() => await _db.StartAsync();
-    public new async Task DisposeAsync() => await _db.StopAsync();
+    public async Task InitializeAsync()
+    {
+        await _db.StartAsync();
+        // Créer le schéma avec les vraies migrations, sinon la base de test est vide
+        using var scope = Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+    }
+
+    public new async Task DisposeAsync()
+    {
+        await base.DisposeAsync();
+        await _db.DisposeAsync();
+    }
 }
 ```
 
@@ -136,8 +146,7 @@ await dbContext.Users.AddAsync(user);
 await dbContext.SaveChangesAsync();
 ```
 
-```sql
--- Rollback via transaction xUnit
+```csharp
 // Utiliser Respawn (NuGet) pour un truncate rapide entre tests
 var respawner = await Respawner.CreateAsync(connection, new RespawnerOptions
 {
@@ -152,6 +161,8 @@ await respawner.ResetAsync(connection);
 ### 5. Écrire les scénarios d'intégration
 
 Structure d'un test : **Arrange → Act → Assert → Cleanup**
+
+`.Should()` vient de FluentAssertions, dont la version 8+ est **payante pour un usage commercial** : rester en 7.x, ou prendre AwesomeAssertions (fork libre) ou Shouldly.
 
 ```csharp
 [Fact]
@@ -201,7 +212,11 @@ builder.UseSetting("PaymentService:BaseUrl", server.Url);
 
 **LocalStack (AWS S3, SQS) via Testcontainers**
 ```csharp
-var localstack = new LocalStackBuilder().WithServices(Service.S3, Service.SQS).Build();
+// Depuis le 23/03/2026, les images récentes demandent un compte et un jeton, même en CI ;
+// sinon figer la 4.14.0, dernière sans jeton (plus de correctifs)
+var localstack = new LocalStackBuilder("localstack/localstack:4.14.0")
+    .WithEnvironment("SERVICES", "s3,sqs")
+    .Build();
 await localstack.StartAsync();
 ```
 

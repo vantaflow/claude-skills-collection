@@ -98,11 +98,11 @@ cp -r claude-skills-collection/skills/api-gateway-kong-api-gateway ~/.claude/ski
 <h1>Kong API Gateway</h1>
 <h2>Workflow en 6 étapes</h2>
 <h3>1. Choisir le mode de déploiement</h3>
-<table><thead><tr><th>Critère</th><th>DB-less (declarative)</th><th>DB (PostgreSQL)</th></tr></thead><tbody><tr><td>Environnement immutable / GitOps</td><td>Oui</td><td>Non</td></tr><tr><td>Portail dev, plugins KonnectCI</td><td>Non</td><td>Oui</td></tr><tr><td>Multi-noeud avec sync dynamique</td><td>Non</td><td>Oui</td></tr><tr><td>Démarrage simple (Docker, K8s)</td><td>Oui</td><td>Non</td></tr></tbody></table>
-<p>Règle : choisir <strong>DB-less</strong> par défaut. Passer en mode DB uniquement si Kong Manager, Konnect, ou des plugins enterprise nécessitent une base.</p>
+<table><thead><tr><th>Critère</th><th>DB-less (declarative)</th><th>DB (PostgreSQL)</th></tr></thead><tbody><tr><td>Environnement immutable / GitOps</td><td>Oui</td><td>Non</td></tr><tr><td>Plugin <code>oauth2</code>, modification par l'Admin API</td><td>Non</td><td>Oui</td></tr><tr><td>Multi-noeud avec sync dynamique</td><td>Non</td><td>Oui</td></tr><tr><td>Démarrage simple (Docker, K8s)</td><td>Oui</td><td>Non</td></tr></tbody></table>
+<p>Règle : choisir <strong>DB-less</strong> par défaut. Passer en mode DB uniquement s'il faut modifier la configuration à chaud par l'Admin API ou Kong Manager (en lecture seule en DB-less), ou utiliser un plugin qui stocke des données (<code>oauth2</code>). Avec Konnect, la base est chez Kong : les data planes n'en ont pas.</p>
 <h3>2. Écrire le kong.yml (DB-less)</h3>
 <pre><code class="lang-yaml">_format_version: &quot;3.0&quot;
-_transform: true   # permet d'utiliser des urls courtes (http://host:port)
+_transform: true   # défaut ; false = les secrets (ex. mots de passe basic-auth) sont déjà hachés dans ce fichier
 
 services:
   - name: payment-service
@@ -123,8 +123,9 @@ services:
         config:
           minute: 100
           policy: redis
-          redis_host: redis
-          redis_port: 6379
+          redis:               # redis_host / redis_port sont dépréciés (retirés en 4.0)
+            host: redis
+            port: 6379
       - name: jwt
         config:
           claims_to_verify: [exp]
@@ -179,7 +180,10 @@ plugins:
       timeout: 1000
       keepalive: 60000</code></pre>
 <h3>3. Valider et appliquer la configuration</h3>
-<pre><code class="lang-bash"># Valider la syntaxe AVANT de déployer
+<pre><code class="lang-bash"># L'Admin API n'écoute que dans le conteneur (127.0.0.1) : lancer ces commandes depuis
+# le conteneur (docker compose exec kong …) ou publier le port sur 127.0.0.1 de l'hôte seulement
+
+# Valider la syntaxe AVANT de déployer
 kong config parse kong.yml
 
 # DB-less : rechargement à chaud via Admin API (pas de downtime)
@@ -194,12 +198,13 @@ curl -s http://localhost:8001/status | jq .</code></pre>
 <h3>4. Démarrer Kong (Docker Compose)</h3>
 <pre><code class="lang-yaml">services:
   kong:
-    image: kong:3.9          # version LTS 2026
+    image: kong:3.9          # dernière série open source publiée en image (correctifs jusqu'à 3.9.5, décembre 2026) ; les suivantes sont Enterprise (kong/kong-gateway, licence)
     environment:
       KONG_DATABASE: &quot;off&quot;
       KONG_DECLARATIVE_CONFIG: /etc/kong/kong.yml
       KONG_PROXY_LISTEN: &quot;0.0.0.0:8000, 0.0.0.0:8443 ssl&quot;
       KONG_ADMIN_LISTEN: &quot;127.0.0.1:8001&quot;   # jamais 0.0.0.0 en prod
+      KONG_STATUS_LISTEN: &quot;0.0.0.0:8100&quot;    # lecture seule : /status et /metrics pour Prometheus (réseau interne, ne pas publier)
       KONG_LOG_LEVEL: warn
       KONG_NGINX_WORKER_PROCESSES: auto
       KONG_PLUGINS: bundled              # ou liste explicite
@@ -224,41 +229,43 @@ curl -s http://localhost:8001/services | jq '.data[].name'
 curl -s http://localhost:8001/routes   | jq '.data[] | {name, paths}'
 curl -s http://localhost:8001/plugins  | jq '.data[] | {name, enabled}'
 
-# Désactiver un plugin à chaud (sans redémarrage)
+# Désactiver un plugin à chaud — mode DB seulement ; en DB-less (Admin API en lecture seule),
+# mettre enabled: false dans kong.yml puis recharger
 PLUGIN_ID=$(curl -s http://localhost:8001/plugins?name=jwt | jq -r '.data[0].id')
 curl -sX PATCH http://localhost:8001/plugins/$PLUGIN_ID \
   -d enabled=false
 
 # Tester une route (proxy sur port 8000)
-curl -sI -H &quot;Authorization: Bearer &lt;token&gt;&quot; http://localhost:8000/api/payments
+# (-i et non -I : -I envoie un HEAD, absent de methods, donc 404)
+curl -si -H &quot;Authorization: Bearer &lt;token&gt;&quot; http://localhost:8000/api/payments
 
 # Recharger la config sans downtime (DB-less)
 curl -sX POST http://localhost:8001/config -F config=@kong.yml | jq .</code></pre>
 <h3>6. Monitoring et observabilité</h3>
-<pre><code class="lang-bash"># Métriques Prometheus (scraper sur :8001/metrics)
-curl -s http://localhost:8001/metrics | grep kong_http
+<pre><code class="lang-bash"># Métriques Prometheus (Status API, :8100/metrics)
+curl -s http://kong:8100/metrics | grep kong_http
 
 # Règle Prometheus à ajouter dans prometheus.yml :
 # - job_name: kong
 #   static_configs:
-#     - targets: ['kong:8001']
+#     - targets: ['kong:8100']
 
 # Grafana dashboard ID officiel Kong : 7424</code></pre>
 <h2>Plugins essentiels — tableau de décision</h2>
-<table><thead><tr><th>Plugin</th><th>Quand l'utiliser</th><th>Scope recommandé</th></tr></thead><tbody><tr><td><code>rate-limiting</code></td><td>Toutes les routes publiques</td><td>Par route (sinon trop permissif)</td></tr><tr><td><code>rate-limiting-advanced</code></td><td>Fenêtres glissantes, quotas par consumer</td><td>Par route / consumer</td></tr><tr><td><code>jwt</code></td><td>Auth stateless, microservices</td><td>Par route</td></tr><tr><td><code>oauth2</code></td><td>Auth déléguée, portail dev</td><td>Par service</td></tr><tr><td><code>key-auth</code></td><td>API B2B simple, M2M</td><td>Par route</td></tr><tr><td><code>acl</code></td><td>Restriction par groupe après auth</td><td>Après <code>jwt</code>/<code>key-auth</code></td></tr><tr><td><code>cors</code></td><td>APIs consommées depuis un browser</td><td>Par route</td></tr><tr><td><code>ip-restriction</code></td><td>Whitelist/blacklist CIDRs</td><td>Par route/service</td></tr><tr><td><code>request-transformer</code></td><td>Ajouter/supprimer headers avant upstream</td><td>Par route</td></tr><tr><td><code>response-transformer</code></td><td>Masquer headers internes</td><td>Par route</td></tr><tr><td><code>prometheus</code></td><td>Métriques latence, codes HTTP</td><td>Global</td></tr><tr><td><code>correlation-id</code></td><td>Traçabilité distribuée</td><td>Global (toujours)</td></tr><tr><td><code>http-log</code> / <code>file-log</code></td><td>Centralisation des logs</td><td>Global ou par service</td></tr><tr><td><code>proxy-cache</code></td><td>Réduire la charge upstream (GET)</td><td>Par route</td></tr><tr><td><code>bot-detection</code></td><td>Bloquer les crawlers/bots</td><td>Global</td></tr></tbody></table>
+<table><thead><tr><th>Plugin</th><th>Quand l'utiliser</th><th>Scope recommandé</th></tr></thead><tbody><tr><td><code>rate-limiting</code></td><td>Toutes les routes publiques</td><td>Par route (sinon trop permissif)</td></tr><tr><td><code>rate-limiting-advanced</code> (Enterprise)</td><td>Fenêtres glissantes, quotas par consumer</td><td>Par route / consumer</td></tr><tr><td><code>jwt</code></td><td>Auth stateless, microservices</td><td>Par route</td></tr><tr><td><code>oauth2</code> (mode DB seulement)</td><td>Auth déléguée, portail dev</td><td>Par service</td></tr><tr><td><code>key-auth</code></td><td>API B2B simple, M2M</td><td>Par route</td></tr><tr><td><code>acl</code></td><td>Restriction par groupe après auth</td><td>Après <code>jwt</code>/<code>key-auth</code></td></tr><tr><td><code>cors</code></td><td>APIs consommées depuis un browser</td><td>Par route</td></tr><tr><td><code>ip-restriction</code></td><td>Whitelist/blacklist CIDRs</td><td>Par route/service</td></tr><tr><td><code>request-transformer</code></td><td>Ajouter/supprimer headers avant upstream</td><td>Par route</td></tr><tr><td><code>response-transformer</code></td><td>Masquer headers internes</td><td>Par route</td></tr><tr><td><code>prometheus</code></td><td>Métriques latence, codes HTTP</td><td>Global</td></tr><tr><td><code>correlation-id</code></td><td>Traçabilité distribuée</td><td>Global (toujours)</td></tr><tr><td><code>http-log</code> / <code>file-log</code></td><td>Centralisation des logs</td><td>Global ou par service</td></tr><tr><td><code>proxy-cache</code></td><td>Réduire la charge upstream (GET)</td><td>Par route</td></tr><tr><td><code>bot-detection</code></td><td>Bloquer les crawlers/bots</td><td>Global</td></tr></tbody></table>
 <h2>Anti-patterns et pièges</h2>
 <p><strong>Rate limiting sans Redis en multi-noeud</strong> : <code>policy: local</code> compte par noeud Kong, pas globalement. Avec 3 réplicas, un client peut envoyer 3× le quota. Toujours utiliser <code>policy: redis</code> dès qu'il y a plus d'une instance.</p>
 <p><strong>Admin API exposée publiquement</strong> : <code>KONG_ADMIN_LISTEN: 0.0.0.0:8001</code> est une faille critique. Restreindre à <code>127.0.0.1</code> ou un réseau interne, puis protéger avec <code>ip-restriction</code> ou mTLS.</p>
 <p>**Plugin <code>cors</code> avec <code>origins: [&quot;*&quot;]</code> et <code>credentials: true</code>** : combinaison invalide côté navigateur (CORS spec). Toujours lister les origines explicitement si <code>credentials: true</code>.</p>
 <p><strong>strip_path mal configuré</strong> : si <code>strip_path: false</code> et que le service upstream ne s'attend pas au préfixe <code>/api/payments</code>, toutes les requêtes retournent 404. Valider avec <code>curl -v</code>.</p>
-<p><strong>Order des plugins</strong> : Kong applique les plugins dans l'ordre de priorité interne (pas l'ordre du YAML). Vérifier avec <code>GET /plugins?size=100</code> pour confirmer que <code>jwt</code> s'exécute avant <code>acl</code>.</p>
-<p><strong>Timeouts trop courts sur des endpoints batch</strong> : <code>read_timeout: 60000</code> (60 s) par défaut. Pour des imports lourds, augmenter explicitement par route avec <code>config.read_timeout</code> dans le plugin <code>request-termination</code> ou via un service dédié.</p>
-<p><strong>Rechargement DB-less sans validation préalable</strong> : <code>POST /config</code> sans <code>kong config parse</code> peut corrompre l'état en mémoire si le YAML est invalide. Toujours valider d'abord.</p>
+<p><strong>Order des plugins</strong> : Kong applique les plugins dans l'ordre de priorité interne (pas l'ordre du YAML). <code>GET /</code> liste la priorité de chaque plugin (<code>plugins.available_on_server</code>) : <code>jwt</code> (1450) s'exécute bien avant <code>acl</code> (950) et <code>rate-limiting</code> (910).</p>
+<p><strong>Timeouts trop courts sur des endpoints batch</strong> : <code>read_timeout: 60000</code> (60 s) par défaut. Pour des imports lourds, créer un <strong>service</strong> dédié à ces routes avec un <code>read_timeout</code> plus long : ce réglage appartient au service, pas à la route ni à un plugin.</p>
+<p><strong>Rechargement DB-less sans validation préalable</strong> : <code>POST /config</code> remplace <strong>toute</strong> la configuration. Un YAML invalide est refusé (erreur 400, l'ancienne reste active), mais un YAML valide et incomplet supprime les routes oubliées. Valider, puis relire le diff avant d'envoyer.</p>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li>Fixer la version image (<code>kong:3.9</code>, pas <code>kong:latest</code>) et la mettre à jour via une PR revue.</li>
 <li>Stocker <code>kong.yml</code> en Git, appliquer via CI/CD (<code>kong config parse</code> en étape de lint, <code>POST /config</code> en deploy).</li>
-<li>Pour Kubernetes, utiliser le <strong>Kong Ingress Controller</strong> (KIC 3.x) avec CRDs <code>KongPlugin</code>, <code>KongIngress</code> — évite de gérer le kong.yml manuellement.</li>
+<li>Pour Kubernetes, utiliser le <strong>Kong Ingress Controller</strong> (KIC 3.x) avec la Gateway API et les CRDs <code>KongPlugin</code>, <code>KongUpstreamPolicy</code> (<code>KongIngress</code> est déprécié) — évite de gérer le kong.yml manuellement.</li>
 <li>Activer HTTPS côté proxy (<code>8443</code>) avec TLS terminé sur Kong ; ne jamais laisser le trafic entre Kong et le client en HTTP en production.</li>
 <li>Séparer les plugins de sécurité (auth, rate limit) des plugins d'observabilité (logs, metrics) dans la configuration pour faciliter l'audit.</li>
 <li>Tester les règles de routing avec <code>curl -v --resolve</code> avant déploiement pour éviter les surprises <code>strip_path</code> / <code>preserve_host</code>.</li>

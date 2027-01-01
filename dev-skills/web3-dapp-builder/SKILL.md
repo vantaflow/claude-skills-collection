@@ -10,11 +10,11 @@ description: Développement d'applications décentralisées (dApps) Web3. Se dé
 | Besoin | Recommandation |
 |---|---|
 | Smart contracts Solidity | **Foundry** (tests rapides, fork mainnet natif) |
-| Scripts de déploiement complexes | Hardhat + `hardhat-deploy` ou Foundry `script/` |
-| Frontend wallet | **wagmi v2 + viem** (remplace ethers.js v5) |
+| Scripts de déploiement complexes | Hardhat 3 + Hardhat Ignition ou Foundry `script/` |
+| Frontend wallet | **wagmi v2 + viem** (remplace ethers.js v5) ; wagmi v3 existe, mais RainbowKit et ConnectKit exigent encore la v2 (au 01/01/2027) |
 | Multi-wallet | **RainbowKit** ou ConnectKit sur WalletConnect v2 |
 | Indexation événements | **The Graph** (subgraph) ou **Ponder** (self-hosted, TypeScript) |
-| Monitoring/alertes | **OpenZeppelin Defender 2.0** ou **Tenderly** |
+| Monitoring/alertes | **Tenderly** ou **OpenZeppelin Monitor + Relayer** (open source, auto-hébergés ; Defender a fermé le 01/07/2026) |
 | Chaîne L2 | Base, Arbitrum, Optimism selon volume/coût gas |
 | Account Abstraction | **ERC-4337** + Pimlico/Biconomy Bundler |
 
@@ -30,23 +30,29 @@ mkdir my-dapp && cd my-dapp
 pnpm init
 
 # Foundry pour les contracts
-forge init contracts --no-git
-cd contracts && forge install OpenZeppelin/openzeppelin-contracts
+git init                       # forge installe ses dépendances en sous-modules git
+forge init contracts
+(cd contracts && forge install OpenZeppelin/openzeppelin-contracts)
 
 # Frontend Next.js + wagmi
 pnpm create next-app frontend --typescript
 cd frontend
-pnpm add wagmi viem @tanstack/react-query
+pnpm add wagmi@2 viem@2 @tanstack/react-query   # wagmi@2 : exigé par RainbowKit 2.x
 pnpm add @rainbow-me/rainbowkit
 ```
 
 Fichier `wagmi.config.ts` minimal :
 
 ```typescript
-import { http, createConfig } from 'wagmi'
+import { getDefaultConfig } from '@rainbow-me/rainbowkit'
+import { http } from 'wagmi'
 import { mainnet, sepolia, base } from 'wagmi/chains'
 
-export const config = createConfig({
+// getDefaultConfig crée les connecteurs des wallets ; projectId gratuit chez WalletConnect (Reown)
+export const config = getDefaultConfig({
+  appName: 'Ma dApp',
+  projectId: process.env.NEXT_PUBLIC_WC_PROJECT_ID!,
+  ssr: true,
   chains: [mainnet, sepolia, base],
   transports: {
     [mainnet.id]: http(process.env.NEXT_PUBLIC_ALCHEMY_MAINNET),
@@ -83,19 +89,23 @@ import {Script} from "forge-std/Script.sol";
 import {MyToken} from "../src/MyToken.sol";
 
 contract DeployScript is Script {
-    function run() external returns (MyToken) {
-        uint256 deployerKey = vm.envUint("PRIVATE_KEY");
-        vm.startBroadcast(deployerKey);
-        MyToken token = new MyToken(msg.sender);
+    function run() external returns (MyToken token) {
+        // Propriétaire passé explicitement : dans run(), msg.sender n'est pas forcément
+        // le compte qui signe, et le contrat appartiendrait alors à une adresse inconnue
+        address owner = vm.envAddress("TOKEN_OWNER");
+        vm.startBroadcast(); // signataire fourni par --account ou --ledger
+        token = new MyToken(owner);
         vm.stopBroadcast();
-        return token;
     }
 }
 ```
 
 ```bash
+# Clé de déploiement chiffrée sur disque (une seule fois), jamais en clair dans .env
+cast wallet import deployer --interactive
+
 # Déploiement sur Sepolia
-forge script script/Deploy.s.sol --rpc-url $SEPOLIA_RPC --broadcast --verify
+forge script script/Deploy.s.sol --rpc-url "$SEPOLIA_RPC" --account deployer --broadcast --verify
 ```
 
 ---
@@ -103,16 +113,18 @@ forge script script/Deploy.s.sol --rpc-url $SEPOLIA_RPC --broadcast --verify
 ### 3. Générer et consommer l'ABI côté frontend
 
 ```bash
-# Copie ABI automatique après build
+# ABI en TypeScript « as const » : importée depuis un .json, elle perdrait ses types littéraux
 forge build
-cp out/MyToken.sol/MyToken.json ../frontend/src/abi/
+mkdir -p ../frontend/src/abi
+{ printf 'export const myTokenAbi = '; forge inspect MyToken abi --json; printf ' as const\n'; } \
+  > ../frontend/src/abi/MyToken.ts
 ```
 
 Hook wagmi typé (`useReadContract`) :
 
 ```typescript
-import { useReadContract, useWriteContract } from 'wagmi'
-import { MyTokenABI } from '@/abi/MyToken.json'
+import { useReadContract, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
+import { myTokenAbi } from '@/abi/MyToken'
 
 const TOKEN_ADDRESS = '0x...' as const
 
@@ -120,7 +132,7 @@ const TOKEN_ADDRESS = '0x...' as const
 export function useTokenBalance(address: `0x${string}`) {
   return useReadContract({
     address: TOKEN_ADDRESS,
-    abi: MyTokenABI,
+    abi: myTokenAbi,
     functionName: 'balanceOf',
     args: [address],
   })
@@ -128,18 +140,21 @@ export function useTokenBalance(address: `0x${string}`) {
 
 // Écriture avec gestion d'état complète
 export function useTransfer() {
-  const { writeContract, isPending, isSuccess, error } = useWriteContract()
+  const { writeContract, data: hash, isPending, error } = useWriteContract()
+  // « envoyée » n'est pas « confirmée » : attendre le reçu avant d'afficher un succès
+  const { isLoading: isConfirming, isSuccess, error: receiptError } =
+    useWaitForTransactionReceipt({ hash })
 
   function transfer(to: `0x${string}`, amount: bigint) {
     writeContract({
       address: TOKEN_ADDRESS,
-      abi: MyTokenABI,
+      abi: myTokenAbi,
       functionName: 'transfer',
       args: [to, amount],
     })
   }
 
-  return { transfer, isPending, isSuccess, error }
+  return { transfer, isPending, isConfirming, isSuccess, error: error ?? receiptError }
 }
 ```
 
@@ -172,14 +187,15 @@ export function Providers({ children }: { children: React.ReactNode }) {
 Gestion du réseau incorrect :
 
 ```typescript
-import { useSwitchChain, useChainId } from 'wagmi'
+import { useAccount, useSwitchChain } from 'wagmi'
 import { base } from 'wagmi/chains'
 
 function NetworkGuard({ children }) {
-  const chainId = useChainId()
+  // chainId du wallet ; useChainId() ne rend que les chaînes déclarées dans la config
+  const { isConnected, chainId } = useAccount()
   const { switchChain } = useSwitchChain()
 
-  if (chainId !== base.id) {
+  if (isConnected && chainId !== base.id) {
     return (
       <button onClick={() => switchChain({ chainId: base.id })}>
         Switch to Base
@@ -195,7 +211,8 @@ function NetworkGuard({ children }) {
 ### 5. Indexation avec The Graph (subgraph)
 
 ```bash
-graph init --studio my-subgraph
+npm install -g @graphprotocol/graph-cli
+graph init my-subgraph      # protocole, contrat et réseau sont demandés (slug : Subgraph Studio)
 ```
 
 `schema.graphql` minimal :
@@ -221,6 +238,7 @@ const TRANSFERS_QUERY = `{
 
 const { data } = await fetch(SUBGRAPH_URL, {
   method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ query: TRANSFERS_QUERY }),
 }).then(r => r.json())
 ```
@@ -266,13 +284,16 @@ forge coverage --report lcov
 Fichier `deploy.sh` :
 
 ```bash
-#!/bin/bash
+#!/usr/bin/env bash
+# bash ≥ 4 ; variables attendues : MAINNET_RPC, BASE_RPC, ARBITRUM_RPC, ETHERSCAN_API_KEY, TOKEN_OWNER
+set -euo pipefail
 CHAINS=("mainnet" "base" "arbitrum")
 for chain in "${CHAINS[@]}"; do
+  rpc_var="${chain^^}_RPC"
   forge script script/Deploy.s.sol \
-    --rpc-url $(eval echo \$${chain^^}_RPC) \
-    --broadcast --verify \
-    --etherscan-api-key $(eval echo \$${chain^^}_ETHERSCAN_KEY)
+    --rpc-url "${!rpc_var}" \
+    --account deployer --broadcast --verify \
+    --etherscan-api-key "$ETHERSCAN_API_KEY"   # API Etherscan V2 : une seule clé pour toutes les chaînes
 done
 ```
 
@@ -286,8 +307,8 @@ done
 | Overflow | Solidity ≥ 0.8 (built-in checks) ; éviter `unchecked` sauf optimisation validée |
 | Access control | `Ownable2Step` (OZ) — éviter `Ownable` simple (transfert en 2 étapes) |
 | Signature replay | Inclure `chainId` + `nonce` dans EIP-712 domain separator |
-| Oracle manipulation | Ne pas utiliser `block.timestamp` comme source de randomness ; utiliser Chainlink VRF |
-| Proxy storage collision | UUPS : toujours héritage via `UUPSUpgradeable`, pas de constructeur, `initializer` protégé |
+| Oracle manipulation | Prix : Chainlink ou TWAP long, jamais le prix spot d'un pool ; aléa : Chainlink VRF, jamais `block.timestamp` ni `block.prevrandao` |
+| Proxy storage collision | UUPS : toujours héritage via `UUPSUpgradeable`, état initialisé dans `initialize()` (`initializer`), constructeur réduit à `_disableInitializers()`, disposition du storage vérifiée à chaque mise à jour |
 | Front-running | Commit-reveal ou slippage tolerance explicite sur les swaps |
 | Private key leak | Jamais de clé privée dans `.env` commité ; utiliser `--ledger` en mainnet |
 
@@ -299,7 +320,7 @@ done
 - **Ne pas** stocker des données volumineuses on-chain (coût gas prohibitif) — utiliser IPFS/Arweave + stocker uniquement le CID/hash.
 - **Éviter** les boucles non bornées (`for (uint i = 0; i < array.length; i++)`) — risque de block gas limit.
 - **Ne pas** exposer la clé privée dans les scripts front — les interactions sensibles passent toujours par le wallet utilisateur.
-- **wagmi v1 est déprécié** — migrer vers v2 (API `useReadContract`/`useWriteContract` remplace `useContractRead`/`useContractWrite`).
+- **wagmi v1 est obsolète** — migrer vers v2 (API `useReadContract`/`useWriteContract` remplace `useContractRead`/`useContractWrite`).
 - **ethers.js v5 est en maintenance** — préférer viem ou ethers.js v6 pour les nouveaux projets.
 - **Ne pas** skipper la vérification du contrat sur Etherscan — les utilisateurs ne feront pas confiance à un proxy non vérifié.
 
@@ -310,7 +331,7 @@ done
 - Utiliser **Solidity 0.8.25+** (MCOPY opcode, transient storage EIP-1153).
 - Préférer **viem** à ethers.js pour la manipulation de types (bigint natif, ABI encoding type-safe).
 - Activer **Slither** en CI pour l'analyse statique : `slither src/ --exclude-dependencies`.
-- Utiliser **OpenZeppelin Contracts 5.x** (breaking changes vs 4.x : `Ownable` constructeur, ERC20Permit intégré).
+- Utiliser **OpenZeppelin Contracts 5.x** (breaking changes vs 4.x : `Ownable` exige le propriétaire initial au constructeur ; `ERC20Permit` reste une extension à hériter).
 - Pour les dApps DeFi : toujours tester avec un **fork mainnet** avant testnet pour avoir les vraies liquidités.
 - **EIP-6963** (multi-wallet discovery) est supporté par wagmi v2 — activer pour une meilleure DX multi-wallet.
 - Documenter toutes les adresses de contrat déployées dans un fichier `deployments/<chainId>.json` versionné.

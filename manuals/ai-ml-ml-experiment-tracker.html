@@ -96,20 +96,24 @@ cp -r claude-skills-collection/skills/ai-ml-ml-experiment-tracker ~/.claude/skil
 <article class="manual">
 <h1 style="margin-top:2.5rem">📖 Manuel</h1>
 <h1>ML Experiment Tracker</h1>
-<p>Suivi structuré d'expériences ML, versioning de modèles, comparaison de métriques — MLflow, W&amp;B, Neptune, ClearML.</p>
+<p>Suivi structuré d'expériences ML, versioning de modèles, comparaison de métriques — MLflow, W&amp;B, ClearML.</p>
 <hr>
 <h2>1. Choisir la plateforme</h2>
-<table><thead><tr><th>Outil</th><th>Quand choisir</th></tr></thead><tbody><tr><td><strong>MLflow</strong></td><td>On-premise, équipe data interne, pas de budget SaaS</td></tr><tr><td><strong>W&amp;B</strong></td><td>Collaboration multi-équipes, visualisations riches, GPU cloud</td></tr><tr><td><strong>Neptune</strong></td><td>Gros volumes de métadonnées, intégration CI/CD fine</td></tr><tr><td><strong>ClearML</strong></td><td>Orchestration complète (pipeline + HPO + registry)</td></tr></tbody></table>
+<table><thead><tr><th>Outil</th><th>Quand choisir</th></tr></thead><tbody><tr><td><strong>MLflow</strong></td><td>On-premise, équipe data interne, pas de budget SaaS</td></tr><tr><td><strong>W&amp;B</strong></td><td>Collaboration multi-équipes, visualisations riches, GPU cloud</td></tr><tr><td><strong>ClearML</strong></td><td>Orchestration complète (pipeline + HPO + registry)</td></tr></tbody></table>
+<p><strong>Neptune</strong> a fermé son service le 5 mars 2026, après son rachat par OpenAI ; les données hébergées ont été supprimées. Projet qui l'utilisait encore : repartir des exports locaux et choisir un outil du tableau.</p>
 <p><strong>Installation MLflow (auto-hébergé) :</strong></p>
-<pre><code class="lang-bash">pip install mlflow
+<pre><code class="lang-bash">pip install mlflow psycopg2-binary boto3
+# MLFLOW_DB_URI vient d'un coffre, pas de la ligne de commande (visible dans ps et l'historique)
 mlflow server \
-  --backend-store-uri postgresql://user:pass@host:5432/mlflow \
-  --default-artifact-root s3://mon-bucket/mlflow \
-  --host 0.0.0.0 --port 5000</code></pre>
-<p><strong>Installation W&amp;B (local) :</strong></p>
+  --backend-store-uri &quot;$MLFLOW_DB_URI&quot; \
+  --artifacts-destination s3://mon-bucket/mlflow \
+  --host 127.0.0.1 --port 5000</code></pre>
+<p>Le serveur n'a <strong>aucune authentification par défaut</strong> : le garder derrière un reverse proxy qui authentifie (TLS + SSO), ou activer <code>--app-name basic-auth</code>. Ne jamais l'exposer directement sur <code>0.0.0.0</code>.</p>
+<p><strong>Installation W&amp;B :</strong></p>
 <pre><code class="lang-bash">pip install wandb
-wandb login  # ou WANDB_API_KEY=xxx en env var
-wandb server start  # si self-hosted (Weights &amp; Biases Local)</code></pre>
+wandb login         # ou WANDB_API_KEY en variable d'environnement
+wandb server start  # serveur local par Docker, pour essai seulement ; licence exigée</code></pre>
+<p>Auto-hébergement W&amp;B en production : Kubernetes Operator et licence, voir la <a href="https://docs.wandb.ai/platform/hosting/hosting-options/self-managed" target="_blank" rel="noopener">documentation</a>.</p>
 <hr>
 <h2>2. Structurer les expériences</h2>
 <p>Convention de nommage <strong>obligatoire</strong> avant le premier run :</p>
@@ -140,9 +144,10 @@ with mlflow.start_run(run_name=&quot;lgbm-lr0.05-depth6&quot;):
         &quot;dataset_version&quot;: &quot;v2.3&quot;,
         &quot;seed&quot;: 42,
     })
-    # ... entraînement ...
+    # ... entraînement ; à chaque epoch :
     mlflow.log_metrics({&quot;val_auc&quot;: 0.872, &quot;val_f1&quot;: 0.741}, step=epoch)
-    mlflow.sklearn.log_model(model, &quot;model&quot;)</code></pre>
+    # puis une fois à la fin (MLflow 3 : `name`, et non plus `artifact_path`)
+    mlflow.sklearn.log_model(model, name=&quot;model&quot;)</code></pre>
 <p><strong>W&amp;B :</strong></p>
 <pre><code class="lang-python">import wandb
 
@@ -153,9 +158,10 @@ wandb.log({&quot;val_auc&quot;: 0.872, &quot;val_f1&quot;: 0.741})
 wandb.finish()</code></pre>
 <p><strong>Auto-logging (MLflow) — à activer systématiquement :</strong></p>
 <pre><code class="lang-python">mlflow.sklearn.autolog()   # scikit-learn
-mlflow.xgboost.autolog()   # XGBoost/LightGBM
-mlflow.pytorch.autolog()   # PyTorch
-mlflow.transformers.autolog()  # HuggingFace</code></pre>
+mlflow.xgboost.autolog()   # XGBoost
+mlflow.lightgbm.autolog()  # LightGBM
+mlflow.pytorch.autolog()   # PyTorch Lightning (une boucle PyTorch manuelle se logue à la main)
+# HuggingFace : TrainingArguments(report_to=&quot;mlflow&quot;)</code></pre>
 <hr>
 <h2>4. Versionner les artefacts</h2>
 <pre><code class="lang-python"># MLflow — log artefacts
@@ -163,37 +169,38 @@ mlflow.log_artifact(&quot;conf/config.yaml&quot;)
 mlflow.log_artifact(&quot;reports/confusion_matrix.png&quot;)
 mlflow.sklearn.log_model(
     sk_model=model,
-    artifact_path=&quot;model&quot;,
+    name=&quot;model&quot;,
     registered_model_name=&quot;churn-lgbm&quot;,
 )
 
-# Lier un dataset DVC au run
-mlflow.log_param(&quot;dataset_dvc_hash&quot;, subprocess.check_output(
-    [&quot;dvc&quot;, &quot;status&quot;, &quot;--json&quot;]
-).decode())</code></pre>
+# Lier un dataset DVC au run : le hash est dans le fichier .dvc (`dvc status` ne le donne pas)
+import yaml
+with open(&quot;data/clean/samples.parquet.dvc&quot;) as f:
+    mlflow.set_tag(&quot;dataset_dvc_md5&quot;, yaml.safe_load(f)[&quot;outs&quot;][0][&quot;md5&quot;])</code></pre>
 <p>Artefacts minimum à logger sur chaque run :</p>
 <ol>
 <li>Fichier de config complet (YAML/JSON)</li>
 <li>Le modèle sérialisé + signature d'entrée/sortie</li>
-<li>Métriques finales sur le test set (pas uniquement validation)</li>
+<li>Métriques de validation ; celles du test set <strong>une seule fois</strong>, pour le modèle retenu (les consulter à chaque run revient à choisir le modèle sur le test)</li>
 <li>Plot de la courbe d'apprentissage</li>
 <li>Version Python + <code>pip freeze</code> (ou <code>conda env export</code>)</li>
 </ol>
 <hr>
-<h2>5. Model Registry — promotion par statut</h2>
-<pre><code class="lang-bash"># MLflow CLI : promouvoir en staging
-mlflow models transition-create \
-  --model-name churn-lgbm \
-  --version 7 \
-  --stage Staging
+<h2>5. Model Registry — promotion par alias</h2>
+<p>Les <em>stages</em> (Staging, Production) sont dépréciés depuis MLflow 2.9 : utiliser des <strong>alias</strong>, en Python (pas de commande CLI).</p>
+<pre><code class="lang-python">import mlflow
+from mlflow import MlflowClient
 
-# Puis en Production après validation
-mlflow models transition-create \
-  --model-name churn-lgbm \
-  --version 7 \
-  --stage Production</code></pre>
+client = MlflowClient()
+client.set_model_version_tag(&quot;churn-lgbm&quot;, &quot;7&quot;, &quot;validation&quot;, &quot;tests_auto_ok&quot;)
+client.set_registered_model_alias(&quot;churn-lgbm&quot;, &quot;challenger&quot;, &quot;7&quot;)   # candidat
+# Après validation métier : l'alias bascule, le code de production ne change pas
+client.set_registered_model_alias(&quot;churn-lgbm&quot;, &quot;champion&quot;, &quot;7&quot;)
+
+model = mlflow.pyfunc.load_model(&quot;models:/churn-lgbm@champion&quot;)</code></pre>
 <p>Flux minimal :</p>
-<pre><code>None → Staging (tests auto) → Production (validation métier) → Archived</code></pre>
+<pre><code>version enregistrée → @challenger (tests auto) → @champion (validation métier)
+Retour arrière : remettre l'alias champion sur la version précédente</code></pre>
 <p>Documenter dans la <strong>model card</strong> (champ <code>description</code> du registry) :</p>
 <ul>
 <li>Jeu de données d'entraînement + période</li>
@@ -204,12 +211,12 @@ mlflow models transition-create \
 <hr>
 <h2>6. Comparer et analyser les runs</h2>
 <p><strong>MLflow — comparaison programmatique :</strong></p>
-<pre><code class="lang-python">import mlflow
+<pre><code class="lang-python">from mlflow import MlflowClient
 
-client = mlflow.tracking.MlflowClient()
+client = MlflowClient()
 runs = client.search_runs(
     experiment_ids=[&quot;1&quot;],
-    filter_string=&quot;metrics.val_auc &gt; 0.85 and params.model_type = 'lgbm'&quot;,
+    filter_string=&quot;metrics.val_auc &gt; 0.85 and tags.model_type = 'lgbm'&quot;,   # tag défini à l'étape 2
     order_by=[&quot;metrics.val_auc DESC&quot;],
     max_results=10,
 )

@@ -17,26 +17,34 @@ Dès qu'un sous-agent peut échouer et que l'échec ne doit pas remonter brutale
 
 | Classe | Signaux | Action |
 |---|---|---|
-| `TRANSIENT` | 429, 503, timeout, connexion reset | Retry avec backoff |
-| `PERMANENT` | 400 schéma invalide, content policy, token limit | Fallback ou escalade — **jamais de retry** |
+| `TRANSIENT` | 408, 429, 5xx (dont 529 « overloaded » chez Anthropic), timeout, connexion reset | Retry avec backoff |
+| `PERMANENT` | 400 schéma invalide, 401, 403, content policy, token limit | Fallback ou escalade — **jamais de retry** |
 | `UNKNOWN` | Toute autre exception | Retry prudent (max 1–2 fois) |
 
 ```python
-TRANSIENT_SIGNALS = ["rate limit", "429", "503", "timeout", "connection", "temporarily"]
-PERMANENT_SIGNALS = ["token limit", "content policy", "invalid schema", "401", "403", "400"]
+TRANSIENT_SIGNALS = ["rate limit", "timeout", "timed out", "connection", "temporarily", "overloaded"]
+PERMANENT_SIGNALS = ["token limit", "content policy", "invalid schema"]
 
 def classify_error(error: Exception) -> str:
+    # Le code HTTP d'abord : chercher "400" dans le texte confondrait avec "1400 tokens"
+    code = getattr(error, "status_code", None)
+    if code is not None:
+        if code in (408, 429) or code >= 500: return "transient"
+        if 400 <= code < 500: return "permanent"
     s = str(error).lower()
-    if any(x in s for x in TRANSIENT_SIGNALS): return "transient"
     if any(x in s for x in PERMANENT_SIGNALS):  return "permanent"
+    if any(x in s for x in TRANSIENT_SIGNALS): return "transient"
     return "unknown"
 ```
+
+Les SDK OpenAI et Anthropic réessaient déjà 2 fois par défaut (`max_retries`) : les mettre à 0 si cette couche gère les retries, sinon les tentatives se multiplient.
 
 ### Étape 2 — Choisir la retry policy selon le contexte
 
 | Stratégie | Formule délai | Usage |
 |---|---|---|
-| `immediate` | 0 s | 429 avec `Retry-After: 1` |
+| `retry_after` | valeur de l'en-tête `Retry-After` | 429 / 503 qui le renvoient — prioritaire sur les autres formules |
+| `immediate` | 0 s | une seule fois, sur une connexion coupée (idempotent) |
 | `fixed` | base_delay | service interne fiable |
 | `exponential` | `base × 2^attempt` | API externe instable |
 | `jittered` | `exponential × random(0.5–1.5)` | **défaut recommandé** — évite thundering herd |
@@ -73,20 +81,22 @@ Paramètres conseillés par défaut : `failure_threshold=5`, `recovery_timeout=3
 
 ### Étape 4 — Modifier la tâche si l'échec persiste
 
-Un retry identique sur un input identique produit le même échec. Dès la 2e tentative :
+Sur une erreur **transitoire** (429, 503, timeout), garder la tâche identique : c'est le service qui a échoué, pas la demande. Sur un échec lié au **contenu** (trop long, format invalide, réponse incohérente), un retry identique échouera encore. Dès la 2e tentative :
 
-- Tronquer le prompt à 60 % de sa longueur initiale
-- Supprimer les exemples few-shot pour réduire les tokens
-- Simplifier la consigne : `"Réponds en JSON strict, rien d'autre"`
-- Basculer vers un modèle plus petit (voir étape 5)
+- Réduire le contexte : retirer l'historique ancien, les documents peu pertinents, les exemples few-shot
+- Simplifier la consigne : `"Réponds en JSON strict, rien d'autre"`, ou une sortie structurée côté API
+- Changer de modèle (voir étape 5)
+
+Ne jamais couper le prompt à une longueur arbitraire : la consigne ou les données disparaissent, et l'agent rend une réponse fausse sans aucune erreur.
 
 ```python
 def modify_task(args: dict, attempt: int) -> dict:
     m = args.copy()
-    if attempt == 1 and "prompt" in m:
-        m["prompt"] = m["prompt"][:int(len(m["prompt"]) * 0.6)]
-    if attempt == 2:
-        m["prompt"] = "Réponse JSON uniquement: " + m["prompt"][:300]
+    if attempt >= 1:
+        m["examples"] = []                                   # few-shots retirés
+    if attempt >= 2:
+        m["documents"] = m.get("documents", [])[:3]          # les plus pertinents, entiers
+        m["instruction"] += "\nRéponds en JSON strict, rien d'autre."
     return m
 ```
 
@@ -156,7 +166,7 @@ def send_to_dlq(task: dict, error: Exception, attempts: int):
         "task": task,
         "error": str(error),
         "attempts": attempts,
-        "ts": datetime.utcnow().isoformat(),
+        "ts": datetime.now(timezone.utc).isoformat(),
     }
     # SQS: sqs.send_message(QueueUrl=DLQ_URL, MessageBody=json.dumps(record))
     # Redis: redis_client.rpush("dlq:agents", json.dumps(record))
@@ -183,11 +193,11 @@ Réviser les politiques si `transient/permanent ratio > 3 : 1` → le backoff ba
 
 ## Comparaison frameworks
 
-| Critère | LangGraph | CrewAI | Custom Python |
+| Critère | LangGraph / LangChain | CrewAI | Custom Python |
 |---|---|---|---|
-| Retry natif | Partiel (node) | Non | Total contrôle |
+| Retry natif | Oui (`RetryPolicy` par nœud, `ModelRetryMiddleware`, `ToolRetryMiddleware`) | Partiel (`max_retry_limit` par agent) | Total contrôle |
 | Circuit breaker | Non | Non | Manuel |
-| Model fallback | Non | Non | Manuel |
+| Model fallback | Oui (`ModelFallbackMiddleware`) | Non | Manuel |
 | DLQ | Non | Non | Manuel |
 | Modification de tâche | Non | Non | Manuel |
 
@@ -199,17 +209,17 @@ Recommandation : implémenter `RetryStrategist` en couche transversale, appelée
 
 - **Retry immédiat sans délai** — aggrave la surcharge du service et risque la mise en quarantaine IP.
 - **Retry sur erreurs permanentes** — gaspille du budget ; classifier *avant* de retenter.
-- **Retry identique sans modification** — un prompt qui dépasse le token limit restera trop long au 3e essai.
+- **Retry identique sur un échec de contenu** — un prompt qui dépasse le token limit restera trop long au 3e essai.
 - **Circuit breaker absent** — un sous-agent en cascade failure appellera le service dégradé N × max_attempts fois.
 - **DLQ silencieuse** — une tâche abandonnée sans trace crée des données manquantes invisibles.
-- **Jitter absent en environnement multi-agents** — tous les agents retenent en même temps après un outage → thundering herd.
+- **Jitter absent en environnement multi-agents** — tous les agents retentent en même temps après un outage → thundering herd.
 - **Checkpoints non atomiques** — écrire le checkpoint avant que l'opération soit réellement confirmée provoque des doublons.
 
 ## Règles de décision rapide
 
 1. Erreur permanente → pas de retry, fallback ou escalade immédiate.
 2. Erreur transient → jittered exponential backoff, max 3–5 attempts.
-3. 2e tentative → modifier le prompt / réduire le scope.
+3. Échec de contenu, 2e tentative → réduire le contexte ou le scope (jamais pour une erreur transitoire).
 4. 3e tentative → changer de modèle ou d'outil.
 5. Toutes tentatives épuisées → DLQ obligatoire, jamais silencieux.
 6. Circuit OPEN → rejeter sans appel réseau, tester une sonde après `recovery_timeout`.

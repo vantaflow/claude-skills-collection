@@ -18,10 +18,10 @@ dotnet list package --vulnerable --include-transitive
 # npm / pnpm / yarn
 npm audit --json
 pnpm audit --json
-yarn npm audit --json
+yarn npm audit --all --recursive --json   # sans --recursive : dépendances directes seulement
 
 # Python
-pip-audit -r requirements.txt --output json
+pip-audit -r requirements.txt --format json   # --output attend un nom de fichier
 
 # Go
 govulncheck ./...
@@ -51,8 +51,8 @@ Ne pas traiter toutes les CVE de la même façon. Critères de décision :
 
 ```bash
 # Cas 1 : mise à jour mineure/patch disponible (idéal)
-npm update <package>
-dotnet add package <Package> --version <X.Y.Z>
+npm update "<package>"
+dotnet add package "<Package>" --version "<X.Y.Z>"
 
 # Cas 2 : la version fixée n'est pas compatible (conflict)
 # → overrides npm (forcer une version transitive)
@@ -74,7 +74,7 @@ npm audit --json | jq '.vulnerabilities | to_entries[] | select(.value.severity=
 ```bash
 # CycloneDX (standard recommandé 2025-2026)
 # .NET
-dotnet CycloneDX . -o ./sbom -j   # JSON
+dotnet CycloneDX . -o ./sbom -F Json
 
 # npm
 npx @cyclonedx/cyclonedx-npm --output-format JSON --output-file sbom.json
@@ -101,6 +101,10 @@ on:
   schedule:
     - cron: '0 7 * * 1'  # lundi 7h
 
+permissions:
+  contents: read
+  security-events: write   # envoi du SARIF
+
 jobs:
   audit:
     runs-on: ubuntu-latest
@@ -120,18 +124,21 @@ jobs:
         run: npm ci && npm audit --audit-level=high
 
       # Scan universel (fallback)
+      # SHA obligatoire : le 19/03/2026, 76 étiquettes de cette action ont été remplacées
+      # par un voleur de secrets (GHSA-69fq-xp46-6x23)
       - name: Trivy scan
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
           exit-code: '1'
           severity: 'HIGH,CRITICAL'
+          limit-severities-for-sarif: true   # sinon le SARIF contient toutes les sévérités
           format: sarif
           output: trivy.sarif
 
       - name: Upload SARIF
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: trivy.sarif
@@ -172,6 +179,7 @@ updates:
 ## Garde-fous et anti-patterns
 
 **Ne pas faire :**
+- Appeler une action GitHub tierce par étiquette ou branche (`@v1`, `@master`) — une étiquette se déplace ; figer le SHA du commit, version en commentaire, et laisser Dependabot (`package-ecosystem: "github-actions"`) proposer les mises à jour.
 - `npm audit fix --force` sans lire ce qui change — peut introduire des breaking changes majeurs en cascade.
 - Ignorer une CVE sans documenter la raison et une date de réévaluation.
 - N'auditer que les dépendances directes — les transitives représentent ~80 % des vulnérabilités remontées.

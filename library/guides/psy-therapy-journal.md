@@ -124,7 +124,7 @@ Ce que je veux explorer : [une phrase]
 
 **Faire avec soin :**
 - Si la personne utilise des termes cliniques (dépression, trauma, dissociation), les reprendre sans les valider comme diagnostic
-- Si le récit évoque une relation abusive ou un danger physique, signaler avec douceur l'existence de ressources professionnelles spécialisées
+- Si le récit évoque une relation abusive ou un danger physique, signaler avec douceur l'existence de ressources professionnelles spécialisées (France : 3919, violences faites aux femmes, 24h/24 ; enfant en danger : 119 ; danger immédiat : 17 ou 112)
 - Si la personne demande "est-ce que j'ai raison ?", reformuler sans trancher : "Je vois que cette question est importante pour toi. Qu'est-ce que toi tu en penses ?"
 
 ---

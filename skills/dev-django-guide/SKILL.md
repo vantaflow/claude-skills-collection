@@ -17,7 +17,7 @@ description: Développement d'applications Python Django avec models, views, tem
 ## 2. Initialiser le projet
 
 ```bash
-pip install django djangorestframework django-environ
+pip install django djangorestframework django-filter django-environ
 django-admin startproject config .   # config = dossier settings
 python manage.py startapp orders     # une app par domaine métier
 ```
@@ -45,9 +45,12 @@ project/
 
 `config/settings/base.py` :
 ```python
+from pathlib import Path
 from environ import Env
+
+BASE_DIR = Path(__file__).resolve().parent.parent.parent  # racine du projet : config/settings/base.py
 env = Env()
-Env.read_env()
+env.read_env(BASE_DIR / ".env")  # chemin explicite, sinon le .env de la racine n'est pas trouvé
 
 SECRET_KEY = env("SECRET_KEY")
 DATABASES = {"default": env.db()}  # DATABASE_URL=postgres://...
@@ -56,6 +59,7 @@ DATABASES = {"default": env.db()}  # DATABASE_URL=postgres://...
 ## 3. Concevoir les models
 
 ```python
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -96,7 +100,9 @@ Data migration réversible :
 ```python
 def forwards(apps, schema_editor):
     Order = apps.get_model("orders", "Order")
-    Order.objects.filter(reference="").update(reference="LEGACY")
+    for order in Order.objects.filter(reference="").iterator():
+        order.reference = f"LEGACY-{order.pk}"  # reference est unique : une valeur par ligne
+        order.save(update_fields=["reference"])
 
 def backwards(apps, schema_editor):
     pass  # irréversible acceptable si documenté
@@ -194,11 +200,15 @@ pip install djangorestframework-simplejwt
 
 ```python
 # settings/base.py
+from datetime import timedelta
+
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 50,
 }
 
 SIMPLE_JWT = {"ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
@@ -240,8 +250,20 @@ pytest --reuse-db   # réutilise la DB entre runs pour la vitesse
 
 ```bash
 pip install gunicorn whitenoise
+```
+
+```python
 # settings/prod.py
-STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
+from .base import *
+
+# WhiteNoise se place juste après SecurityMiddleware
+MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
+
+# STATICFILES_STORAGE a été retiré dans Django 5.1 : tout passe par STORAGES
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
 ```
 
 ```bash
@@ -263,7 +285,7 @@ ALLOWED_HOSTS=mondomaine.com
 |---|---|---|
 | Logique métier dans la vue | Couplage, non-testable | Service layer ou méthode model |
 | `objects.all()` sans filtre en vue liste | Full table scan | Toujours filtrer + paginer |
-| `get_or_create` sans `defaults=` | Race condition | Utiliser `update_or_create` ou transaction atomique |
+| `get_or_create` sur des champs sans contrainte d'unicité | Race condition : doublons | Poser une `UniqueConstraint` sur les champs de recherche ; les autres valeurs vont dans `defaults=` |
 | Migration avec `RunPython` non réversible non documentée | Rollback impossible | Ajouter `reverse_code` ou commenter l'intention |
 | `DEBUG=True` en prod | Exposition des stacktraces | Variable d'env + vérification au démarrage |
 | Secrets dans `settings.py` | Fuite via repo | `django-environ` ou vault |
@@ -272,11 +294,11 @@ ALLOWED_HOSTS=mondomaine.com
 
 ## Bonnes pratiques 2026
 
-- **Django 5.x** : utiliser `GeneratedField` pour colonnes calculées en base, `LoginRequiredMiddleware` au lieu de décorateurs partout.
+- **Django 5.2 LTS** (corrigé jusqu'en avril 2028) ou **6.1** (au 01/01/2027 — à revérifier sur https://www.djangoproject.com/download/) : utiliser `GeneratedField` pour colonnes calculées en base, `LoginRequiredMiddleware` au lieu de décorateurs partout.
 - Tâches asynchrones : Celery + Redis ou **Django Q2** pour les projets légers.
 - Cache : `django.core.cache` + Redis ; décorer les vues coûteuses avec `@cache_page`.
 - Observabilité : intégrer `django-silk` en dev pour profiler les requêtes SQL.
-- Sécurité headers : `django-csp` + `django-permissions-policy` avant mise en production.
+- Sécurité headers : CSP intégrée depuis Django 6.0 (`SECURE_CSP` + `django.middleware.csp.ContentSecurityPolicyMiddleware` ; `django-csp` avant) + `django-permissions-policy` avant mise en production.
 - `django-storages` + S3/Cloudflare R2 pour les fichiers media en production (ne jamais servir les uploads via Django en prod).
 
 

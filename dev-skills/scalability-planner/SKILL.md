@@ -15,11 +15,13 @@ Collecter les métriques actuelles avant toute décision :
 # Baseline rapide avec wrk
 wrk -t4 -c100 -d30s https://api.example.com/health
 
-# Métriques PostgreSQL actives
-SELECT count(*), state FROM pg_stat_activity GROUP BY state;
-
 # Saturation CPU/mémoire courante
 top -bn1 | head -20
+```
+
+```sql
+-- Métriques PostgreSQL actives
+SELECT count(*), state FROM pg_stat_activity GROUP BY state;
 ```
 
 Critères à documenter : RPS moyen/pic, latence p50/p95/p99, utilisateurs concurrents, croissance mensuelle observée, SLA uptime cible.
@@ -40,9 +42,11 @@ Ne jamais supposer : mesurer d'abord.
 k6 run --vus 200 --duration 60s script.js
 
 # Profiling Go sous charge
-go tool pprof http://localhost:6060/debug/pprof/profile?seconds=30
+go tool pprof "http://localhost:6060/debug/pprof/profile?seconds=30"
+```
 
-# Slow queries PostgreSQL
+```sql
+-- Slow queries PostgreSQL (extension pg_stat_statements activée)
 SELECT query, calls, mean_exec_time FROM pg_stat_statements
 ORDER BY mean_exec_time DESC LIMIT 10;
 ```
@@ -60,7 +64,13 @@ Ordre typique de saturation : DB connections → CPU compute → IOPS stockage �
 # Kubernetes HPA basé sur CPU + custom metric
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
+metadata:
+  name: api
 spec:
+  scaleTargetRef:              # obligatoire : la charge à mettre à l'échelle
+    apiVersion: apps/v1
+    kind: Deployment
+    name: api
   minReplicas: 2
   maxReplicas: 20
   metrics:
@@ -84,7 +94,7 @@ Vertical scaling : pertinent pour les DB (instance type upgrade) mais atteint vi
 ### 4. Scaler la couche base de données
 
 ```ini
-# PgBouncer — connection pooling (postgresql.ini)
+; PgBouncer — connection pooling (pgbouncer.ini)
 [databases]
 mydb = host=127.0.0.1 port=5432 dbname=mydb
 
@@ -119,6 +129,9 @@ proxy_cache_path /var/cache/nginx levels=1:2 keys_zone=api_cache:10m inactive=1m
 location /api/ {
     proxy_cache api_cache;
     proxy_cache_valid 200 5s;
+    # Ne jamais mettre en cache une réponse propre à un utilisateur
+    proxy_cache_bypass $http_authorization $http_cookie;
+    proxy_no_cache     $http_authorization $http_cookie;
     proxy_cache_lock on;           # une seule requête upstream pendant le miss
     add_header X-Cache-Status $upstream_cache_status;
 }
@@ -126,7 +139,7 @@ location /api/ {
 
 ```python
 # Redis — cache-aside avec TTL
-import redis, json, hashlib
+import redis, json
 
 r = redis.Redis(host='localhost', decode_responses=True)
 
@@ -135,8 +148,8 @@ def get_user(user_id: int):
     cached = r.get(key)
     if cached:
         return json.loads(cached)
-    user = db.query(User).get(user_id)
-    r.setex(key, 300, json.dumps(user.to_dict()))  # TTL 5 min
+    user = db.get(User, user_id).to_dict()  # SQLAlchemy 2.x — même type que le cache
+    r.setex(key, 300, json.dumps(user))  # TTL 5 min
     return user
 ```
 
@@ -197,7 +210,7 @@ export const options = {
     { duration: '1m', target: 0 },     // ramp-down
   ],
   thresholds: {
-    http_req_duration: ['p95<500'],
+    http_req_duration: ['p(95)<500'],
     http_req_failed: ['rate<0.01'],
   },
 };

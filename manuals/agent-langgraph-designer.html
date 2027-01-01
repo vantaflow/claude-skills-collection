@@ -108,16 +108,19 @@ cp -r claude-skills-collection/skills/agent-langgraph-designer ~/.claude/skills/
 <hr>
 <h2>Workflow en étapes</h2>
 <h3>1. Installation et imports</h3>
-<pre><code class="lang-bash">pip install langgraph&gt;=0.3.0 langchain-openai&gt;=0.2.0
+<pre><code class="lang-bash"># Guillemets obligatoires : sans eux, le shell lit &quot;&gt;&quot; comme une redirection
+pip install &quot;langgraph&gt;=1.0&quot; &quot;langchain-openai&gt;=1.6.3&quot;
+# Persistance SQLite (local) :
+pip install langgraph-checkpoint-sqlite
 # Persistance PostgreSQL (prod) :
-pip install langgraph-checkpoint-postgres psycopg[binary]</code></pre>
+pip install langgraph-checkpoint-postgres &quot;psycopg[binary]&quot;</code></pre>
 <pre><code class="lang-python">from langgraph.graph import StateGraph, START, END
 from langgraph.prebuilt import ToolNode, tools_condition
 from langgraph.checkpoint.memory import MemorySaver
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, BaseMessage
 from typing import TypedDict, Annotated
-import operator</code></pre>
+import operator, os</code></pre>
 <h3>2. Définir le State (TypedDict)</h3>
 <p>Le State est le schéma partagé entre tous les nœuds. <strong>Règle critique : toujours annoter les listes avec un reducer.</strong></p>
 <pre><code class="lang-python">from langgraph.graph.message import add_messages  # reducer officiel pour messages
@@ -131,7 +134,7 @@ class AgentState(TypedDict):
 <p>Raccourci pour chatbots purs : <code>from langgraph.graph import MessagesState</code> (hérite déjà de <code>add_messages</code>).</p>
 <h3>3. Créer les nœuds</h3>
 <p>Un nœud est une <strong>fonction pure</strong> : reçoit le state complet, retourne un dict partiel (seules les clés modifiées).</p>
-<pre><code class="lang-python">llm = ChatOpenAI(model=&quot;gpt-4o&quot;, temperature=0)
+<pre><code class="lang-python">llm = ChatOpenAI(model=&quot;gpt-6.2-sol&quot;)  # avec des outils, passe seul par la Responses API
 llm_with_tools = llm.bind_tools(tools)
 
 def agent_node(state: AgentState) -&gt; dict:
@@ -182,7 +185,7 @@ app = builder.compile(checkpointer=memory)
 
 # SQLite (local, persist entre process)
 from langgraph.checkpoint.sqlite import SqliteSaver
-with SqliteSaver.from_conn_string(&quot;app.db&quot;) as cp:
+with SqliteSaver.from_conn_string(&quot;app.db&quot;) as cp:  # app n'est utilisable que dans le bloc with
     app = builder.compile(checkpointer=cp)
 
 # PostgreSQL (production)
@@ -194,26 +197,29 @@ with PostgresSaver.from_conn_string(os.environ[&quot;DATABASE_URL&quot;]) as cp:
 <pre><code class="lang-python">config = {&quot;configurable&quot;: {&quot;thread_id&quot;: &quot;user-abc-session-1&quot;}}
 result = app.invoke({&quot;messages&quot;: [HumanMessage(content=&quot;...&quot;)], &quot;iteration_count&quot;: 0}, config=config)</code></pre>
 <h3>6. Human-in-the-loop (HIL)</h3>
-<pre><code class="lang-python"># Interrompre avant un nœud critique
-app = builder.compile(checkpointer=memory, interrupt_before=[&quot;executor&quot;])
+<pre><code class="lang-python">from langgraph.types import interrupt, Command
+
+# Nœud d'approbation, placé juste avant le nœud critique &quot;executor&quot;
+def approval_node(state) -&gt; dict:
+    decision = interrupt({&quot;plan&quot;: state[&quot;plan&quot;]})  # suspend le graphe, state sauvegardé
+    return {&quot;plan&quot;: decision[&quot;plan&quot;]}
+
+builder.add_node(&quot;approval&quot;, approval_node)
+builder.add_edge(&quot;approval&quot;, &quot;executor&quot;)
+app = builder.compile(checkpointer=memory)  # checkpointer obligatoire
 
 # Lancer jusqu'à l'interruption
-app.invoke(initial_state, config=config)
+result = app.invoke(initial_state, config=config)
+print(result[&quot;__interrupt__&quot;])  # ce que l'humain doit valider
 
-# Inspecter et modifier le state
-current = app.get_state(config)
-print(current.values[&quot;plan&quot;])
-
-# Corriger si besoin
-app.update_state(config, {&quot;plan&quot;: [&quot;étape 1 modifiée&quot;, &quot;étape 2&quot;]})
-
-# Reprendre (None = continuer depuis le point d'interruption)
-final = app.invoke(None, config=config)</code></pre>
+# Reprendre avec la décision, sur le même thread_id
+final = app.invoke(Command(resume={&quot;plan&quot;: [&quot;étape 1 modifiée&quot;, &quot;étape 2&quot;]}), config=config)</code></pre>
+<p>À la reprise, le nœud repart de son début : aucun effet de bord avant <code>interrupt()</code>. <code>interrupt_before</code> / <code>interrupt_after</code> sont des points d'arrêt de débogage, déconseillés par LangGraph pour la validation humaine ; ils se reprennent avec <code>app.invoke(None, config=config)</code>.</p>
 <h3>7. Streaming</h3>
 <pre><code class="lang-python"># Token par token (UIs chat)
 async for chunk, metadata in app.astream(inputs, config=config, stream_mode=&quot;messages&quot;):
     if metadata.get(&quot;langgraph_node&quot;) == &quot;agent&quot;:
-        print(chunk.content, end=&quot;&quot;, flush=True)
+        print(chunk.text, end=&quot;&quot;, flush=True)  # .content est une liste de blocs avec la Responses API
 
 # Deltas d'état (progression)
 for update in app.stream(inputs, config=config, stream_mode=&quot;updates&quot;):
@@ -233,12 +239,12 @@ main_builder.add_conditional_edges(&quot;supervisor&quot;, supervisor_router)</c
 <hr>
 <h2>Exemples complets</h2>
 <h3>Agent ReAct minimal avec persistance</h3>
-<pre><code class="lang-python">import os
+<pre><code class="lang-python">import ast, operator
 from typing import TypedDict, Annotated
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.tools import tool
-from langgraph.graph import StateGraph, START, END
+from langgraph.graph import StateGraph, START
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
 from langgraph.checkpoint.memory import MemorySaver
@@ -247,41 +253,52 @@ class State(TypedDict):
     messages: Annotated[list[BaseMessage], add_messages]
     iteration_count: int
 
+# Jamais eval() sur un texte venu du LLM : vider __builtins__ ne protège pas
+OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+       ast.Div: operator.truediv, ast.USub: operator.neg}
+
+def evaluate(node):
+    if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+        return node.value
+    if isinstance(node, ast.BinOp) and type(node.op) in OPS:
+        return OPS[type(node.op)](evaluate(node.left), evaluate(node.right))
+    if isinstance(node, ast.UnaryOp) and type(node.op) in OPS:
+        return OPS[type(node.op)](evaluate(node.operand))
+    raise ValueError(&quot;seuls + - * / et les nombres sont autorisés&quot;)
+
 @tool
 def calculator(expression: str) -&gt; str:
-    &quot;&quot;&quot;Évalue une expression mathématique Python sûre.&quot;&quot;&quot;
+    &quot;&quot;&quot;Évalue une expression arithmétique (+ - * / et parenthèses).&quot;&quot;&quot;
     try:
-        return str(eval(expression, {&quot;__builtins__&quot;: {}}))
+        return str(evaluate(ast.parse(expression, mode=&quot;eval&quot;).body))
     except Exception as e:
         return f&quot;Erreur: {e}&quot;
 
 tools = [calculator]
-llm = ChatOpenAI(model=&quot;gpt-4o&quot;, temperature=0).bind_tools(tools)
+llm = ChatOpenAI(model=&quot;gpt-6.2-sol&quot;)
+llm_tools = llm.bind_tools(tools)
+llm_final = llm.bind_tools(tools, tool_choice=&quot;none&quot;)  # obligé de conclure
 
 MAX_ITER = 8
 
 def agent(state: State) -&gt; dict:
-    return {&quot;messages&quot;: [llm.invoke(state[&quot;messages&quot;])], &quot;iteration_count&quot;: state[&quot;iteration_count&quot;] + 1}
-
-def should_continue(state: State) -&gt; str:
-    if state[&quot;iteration_count&quot;] &gt;= MAX_ITER:
-        return END
-    return tools_condition(state)
+    model = llm_final if state[&quot;iteration_count&quot;] &gt;= MAX_ITER else llm_tools
+    return {&quot;messages&quot;: [model.invoke(state[&quot;messages&quot;])], &quot;iteration_count&quot;: state[&quot;iteration_count&quot;] + 1}
 
 builder = StateGraph(State)
 builder.add_node(&quot;agent&quot;, agent)
 builder.add_node(&quot;tools&quot;, ToolNode(tools))
 builder.add_edge(START, &quot;agent&quot;)
-builder.add_conditional_edges(&quot;agent&quot;, should_continue)
+builder.add_conditional_edges(&quot;agent&quot;, tools_condition)  # &quot;tools&quot; ou END
 builder.add_edge(&quot;tools&quot;, &quot;agent&quot;)
 
 app = builder.compile(checkpointer=MemorySaver())
 
 config = {&quot;configurable&quot;: {&quot;thread_id&quot;: &quot;demo-1&quot;}}
 r = app.invoke({&quot;messages&quot;: [HumanMessage(&quot;Combien font 1337 * 42 ?&quot;)], &quot;iteration_count&quot;: 0}, config)
-print(r[&quot;messages&quot;][-1].content)</code></pre>
+print(r[&quot;messages&quot;][-1].text)</code></pre>
 <h3>Visualiser le graphe (debug local)</h3>
-<pre><code class="lang-python"># Générer un PNG du graphe (nécessite pygraphviz ou pillow)
+<pre><code class="lang-python"># Générer un PNG du graphe (envoie le schéma au service mermaid.ink par défaut)
 from IPython.display import Image
 Image(app.get_graph().draw_mermaid_png())
 
@@ -290,19 +307,19 @@ print(app.get_graph().draw_mermaid())</code></pre>
 <hr>
 <h2>Garde-fous / Anti-patterns / Pièges</h2>
 <p><strong>Reducer manquant sur les listes</strong> — Sans <code>Annotated[list, add_messages]</code>, chaque nœud remplace la liste entière. Résultat : l'historique de messages disparaît après le premier nœud. Toujours annoter.</p>
-<p><strong>Boucle infinie</strong> — Un cycle <code>agent → tools → agent</code> sans condition de sortie tourne indéfiniment si le LLM appelle toujours un tool. Ajouter <code>iteration_count</code> + seuil dans chaque router conditionnel.</p>
+<p><strong>Boucle infinie</strong> — Un cycle <code>agent → tools → agent</code> sans condition de sortie tourne indéfiniment si le LLM appelle toujours un tool. Ajouter <code>iteration_count</code> + seuil dans chaque router conditionnel. Terminer alors qu'un <code>tool_calls</code> est resté sans réponse casse le tour suivant du même thread (<code>INVALID_CHAT_HISTORY</code>) : au plafond, rappeler le modèle avec <code>tool_choice=&quot;none&quot;</code>, comme dans l'exemple complet.</p>
 <p><strong>Réutilisation du thread_id</strong> — Partager un <code>thread_id</code> entre utilisateurs différents mélange les states. Générer un UUID par session utilisateur : <code>thread_id = str(uuid.uuid4())</code>.</p>
 <p><strong>Muter le state directement</strong> — Ne jamais faire <code>state[&quot;messages&quot;].append(...)</code> dans un nœud. Toujours retourner un dict partiel : <code>return {&quot;messages&quot;: [new_msg]}</code>.</p>
-<p><strong>MemorySaver en production</strong> — <code>MemorySaver</code> est in-process et non partageable. Utiliser <code>PostgresSaver</code> (ou Redis via un plugin custom) dès qu'il y a plusieurs workers ou que la persistance doit survivre aux redémarrages.</p>
+<p><strong>MemorySaver en production</strong> — <code>MemorySaver</code> est in-process et non partageable. Utiliser <code>PostgresSaver</code> (ou Redis via <code>langgraph-checkpoint-redis</code>) dès qu'il y a plusieurs workers ou que la persistance doit survivre aux redémarrages.</p>
 <p><strong>Oublier <code>cp.setup()</code></strong> — Avec <code>PostgresSaver</code>, appeler <code>.setup()</code> une fois avant de compiler pour créer les tables de checkpoint. Sans ça, le premier invoke lève une exception.</p>
-<p><strong>Sub-graph sans checkpointer partagé</strong> — Un sous-graphe compilé sans checkpointer ne persiste pas son état entre les appels. Passer le checkpointer du graphe parent si la persistance est nécessaire dans le sous-graphe.</p>
+<p><strong>Sub-graph sans checkpointer partagé</strong> — Un sous-graphe compilé sans checkpointer ne persiste pas son état entre les appels. Il hérite du checkpointer du parent pour les interruptions ; pour garder son état d'un appel à l'autre, le compiler avec <code>checkpointer=True</code>.</p>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong><code>interrupt_before</code> plutôt que <code>interrupt_after</code></strong> : interrompre avant l'action critique (écriture DB, envoi email) permet de valider et d'annuler sans effet de bord.</li>
+<li><strong><code>interrupt()</code> avant l'action critique, jamais après</strong> : interrompre avant l'action (écriture DB, envoi email) permet de valider et d'annuler sans effet de bord.</li>
 <li><strong>Structured output pour le routing</strong> : utiliser <code>llm.with_structured_output(RouteSchema)</code> dans les nœuds de décision plutôt que de parser du texte libre — évite les erreurs de parsing.</li>
-<li><strong>LangSmith tracing</strong> : activer <code>LANGCHAIN_TRACING_V2=true</code> + <code>LANGCHAIN_API_KEY</code> dès le développement pour déboguer les runs complexes avec une UI dédiée.</li>
-<li><strong>LangGraph Studio</strong> : outil de debug local indispensable — visualise le graphe, inspecte le state nœud par nœud, rejoue des runs. Lancer avec <code>langgraph dev</code> (nécessite <code>langgraph.json</code>).</li>
+<li><strong>LangSmith tracing</strong> : activer <code>LANGSMITH_TRACING=true</code> + <code>LANGSMITH_API_KEY</code> dès le développement pour déboguer les runs complexes avec une UI dédiée.</li>
+<li><strong>LangSmith Studio</strong> (ex-LangGraph Studio) : outil de debug local indispensable — visualise le graphe, inspecte le state nœud par nœud, rejoue des runs. Lancer avec <code>langgraph dev</code> (nécessite <code>langgraph.json</code> et <code>pip install &quot;langgraph-cli[inmem]&quot;</code>).</li>
 <li><strong>Tester les nœuds isolément</strong> : chaque nœud étant une fonction pure, les unit tests sont directs — passer un state dict en entrée, asserter le dict de sortie.</li>
 <li><strong>Versionner le schéma du State</strong> : si le schéma évolue, les checkpoints persistés peuvent être incompatibles. Prévoir une migration ou inclure un champ <code>schema_version</code> dans le State.</li>
 </ul>

@@ -41,6 +41,8 @@ ORDER BY updated_at;
 
 **Extraction API paginée (Python)** :
 ```python
+import requests
+
 def extract_all_pages(url, headers, page_size=200):
     results, cursor = [], None
     while True:
@@ -65,7 +67,7 @@ Ordre recommandé :
 5. **Calcul de KPIs** — uniquement en fin de chaîne, sur données propres.
 
 ```sql
--- Déduplication avec window function
+-- Déduplication avec window function (EXCLUDE : Snowflake, DuckDB ; EXCEPT (rn) sur BigQuery ; ailleurs, lister les colonnes)
 WITH ranked AS (
   SELECT *,
     ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC) AS rn
@@ -124,8 +126,9 @@ def reconcile(src_count: int, dst_count: int, tolerance_pct: float = 0.01):
 # Chargement bulk Snowflake via connector
 conn.cursor().execute(f"""
   COPY INTO {schema}.{table}
-  FROM @my_stage/{filename}.parquet.gz
+  FROM @my_stage/{filename}.parquet
   FILE_FORMAT = (TYPE=PARQUET)
+  MATCH_BY_COLUMN_NAME = CASE_INSENSITIVE  -- sinon tout le fichier arrive dans une seule colonne VARIANT
   PURGE = TRUE
 """)
 ```
@@ -136,7 +139,7 @@ conn.cursor().execute(f"""
 
 **DAG Airflow minimal** :
 ```python
-from airflow.decorators import dag, task
+from airflow.sdk import dag, task  # Airflow 3 (Airflow 2 : airflow.decorators, plus maintenu depuis avril 2026)
 from pendulum import datetime
 
 @dag(schedule="0 3 * * *", start_date=datetime(2026, 1, 1), catchup=False)

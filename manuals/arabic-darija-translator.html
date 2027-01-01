@@ -107,7 +107,7 @@ cp -r claude-skills-collection/skills/arabic-darija-translator ~/.claude/skills/
 <li><code>technique</code> — métier (santé, droit, informatique, finance)</li>
 </ul>
 <h3>2. Conventions de translittération (système numérique marocain)</h3>
-<table><thead><tr><th>Lettre arabe</th><th>Code Latin</th><th>Exemple</th></tr></thead><tbody><tr><td>ع</td><td>3</td><td>3andek = عندك (tu as)</td></tr><tr><td>ح</td><td>7</td><td>7it = حيت (parce que)</td></tr><tr><td>خ</td><td>5 ou kh</td><td>5obz / khobz = خبز (pain)</td></tr><tr><td>ق</td><td>9</td><td>9al = قال (il a dit)</td></tr><tr><td>غ</td><td>8 ou gh</td><td>8alyan / ghalyan = غالي (cher)</td></tr><tr><td>ش</td><td>ch</td><td>chkon = شكون (qui)</td></tr><tr><td>ج</td><td>j</td><td>juj = جوج (deux)</td></tr></tbody></table>
+<table><thead><tr><th>Lettre arabe</th><th>Code Latin</th><th>Exemple</th></tr></thead><tbody><tr><td>ع</td><td>3</td><td>3andek = عندك (tu as)</td></tr><tr><td>ح</td><td>7</td><td>7it = حيت (parce que)</td></tr><tr><td>خ</td><td>5 ou kh</td><td>5obz / khobz = خبز (pain)</td></tr><tr><td>ق</td><td>9</td><td>9al = قال (il a dit)</td></tr><tr><td>غ</td><td>8 ou gh</td><td>8ali / ghali = غالي (cher)</td></tr><tr><td>ش</td><td>ch</td><td>chkon = شكون (qui)</td></tr><tr><td>ج</td><td>j</td><td>juj = جوج (deux)</td></tr></tbody></table>
 <blockquote>Les deux conventions (5/kh, 8/gh) coexistent — préciser ou utiliser la plus lisible selon l'audience.</blockquote>
 <h3>3. Format de sortie systématique</h3>
 <p>Pour chaque traduction, fournir <strong>les trois lignes</strong> :</p>
@@ -117,7 +117,7 @@ cp -r claude-skills-collection/skills/arabic-darija-translator ~/.claude/skills/
 [FR/EN]          : Comment tu vas ? (familier)</code></pre>
 <p>Exemple complet — &quot;Bonjour, comment allez-vous ?&quot; (formel) :</p>
 <pre><code>الدارجة (arabe)  : لباس عليكم؟
-Translittération : L-bas 3likoum?
+Translittération : Labas 3likoum?
 Français         : Vous allez bien ? / Bonjour, comment allez-vous ?
 Note             : formule polie, variante féminine inchangée</code></pre>
 <h3>4. Adaptation culturelle (pas de traduction mot à mot)</h3>
@@ -140,7 +140,7 @@ Recommandation : utiliser &quot;tomobil&quot; sauf contexte formel.</code></pre>
 <h3>6. Gestion du code-switching FR/Darija</h3>
 <p>La darija urbaine mélange fréquemment français et arabe. Reproduire le registre :</p>
 <pre><code>Source (FR)     : &quot;On se retrouve au bureau à 9h ?&quot;
-Darija familier : &quot;Ntlaqa f-bureau m3ak f-tis3a ?&quot;
+Darija familier : &quot;Ntla9aw f-bureau m3ak f-tis3a ?&quot;
                    نتلاقاو فالبيرو معاك فتسعة؟
 Note            : &quot;bureau&quot;, &quot;neuf&quot; souvent gardés en français à l'oral.</code></pre>
 <h3>7. Validation et itération</h3>
@@ -158,7 +158,7 @@ Note            : &quot;bureau&quot;, &quot;neuf&quot; souvent gardés en franç
 <li><strong>Amazigh/Tamazight</strong> — distinct ; certains mots darija en sont empruntés (ex. : &quot;azul&quot; = bonjour en amazigh, parfois utilisé au Maroc mais pas darija native).</li>
 </ul>
 <h3>Pièges courants</h3>
-<table><thead><tr><th>Piège</th><th>Exemple</th><th>Correction</th></tr></thead><tbody><tr><td>Translittération incohérente</td><td>mélanger 5 et kh dans le même texte</td><td>choisir une convention et la tenir</td></tr><tr><td>Calque syntaxique du français</td><td>&quot;je suis allé à&quot; → ana mchit l (correct) vs <em>&quot;ana kont rayer l&quot;</em></td><td>vérifier l'ordre VSO/SVO darija</td></tr><tr><td>Oublier l'accord de genre</td><td>&quot;mzyan&quot; (masc.) vs &quot;mzyana&quot; (fém.)</td><td>accorder systématiquement</td></tr><tr><td>Ignorer la négation double</td><td>pas de &quot;ne&quot; isolé → &quot;ma-kaydirch&quot; pas &quot;*la kaydير*&quot;</td><td>toujours ma-…-ch</td></tr><tr><td>Écriture arabe sans harakat</td><td>ambiguïté de lecture pour les non-natifs</td><td>ajouter la translittération latine systématiquement</td></tr></tbody></table>
+<table><thead><tr><th>Piège</th><th>Exemple</th><th>Correction</th></tr></thead><tbody><tr><td>Translittération incohérente</td><td>mélanger 5 et kh dans le même texte</td><td>choisir une convention et la tenir</td></tr><tr><td>Calque syntaxique du français</td><td>&quot;je suis allé à&quot; → ana mchit l (correct) vs <em>&quot;ana kont rayer l&quot;</em></td><td>vérifier l'ordre VSO/SVO darija</td></tr><tr><td>Oublier l'accord de genre</td><td>&quot;mzyan&quot; (masc.) vs &quot;mzyana&quot; (fém.)</td><td>accorder systématiquement</td></tr><tr><td>Ignorer la négation double</td><td>pas de &quot;ne&quot; isolé → &quot;ma-kaydirch&quot; pas &quot;*la kaydir*&quot;</td><td>toujours ma-…-ch</td></tr><tr><td>Écriture arabe sans harakat</td><td>ambiguïté de lecture pour les non-natifs</td><td>ajouter la translittération latine systématiquement</td></tr></tbody></table>
 <h3>Bonnes pratiques 2026</h3>
 <ul>
 <li>Pour un usage <strong>UI/app</strong> : privilégier la translittération latine (meilleure compatibilité clavier), proposer l'arabe en secondaire.</li>

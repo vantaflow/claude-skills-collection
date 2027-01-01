@@ -49,10 +49,10 @@ Seuils obligatoires :
 | Contexte | Ratio minimum (AA) | Ratio idéal (AAA) |
 |----------|--------------------|-------------------|
 | Texte normal | 4.5:1 | 7:1 |
-| Texte large (≥ 18px bold) | 3:1 | 4.5:1 |
+| Texte large (≥ 24px, ou ≥ 18,66px en gras) | 3:1 | 4.5:1 |
 | Éléments UI (bordures, icônes) | 3:1 | — |
 
-Outil : `npx color-contrast-checker` ou `https://webaim.org/resources/contrastchecker/`
+Outil : `https://webaim.org/resources/contrastchecker/`
 
 Vérifier aussi :
 - Mode daltonisme (deuteranopie) : ne jamais coder une info par la couleur seule → toujours ajouter icône ou label.
@@ -140,4 +140,4 @@ Chaque suggestion doit inclure : **problème observé → impact utilisateur →
 - **Loi de Fitts** : les cibles importantes doivent être grandes et proches (CTA en bas de mobile, pas en haut).
 - **Loi de Hick** : plus il y a de choix, plus la décision prend du temps → simplifier les menus.
 - **Effet de primauté/récence** : les utilisateurs retiennent le premier et le dernier élément → placer les CTA à ces positions.
-- **WCAG 2.2 (2024 standard)** : critère 2.5.8 Target Size minimum 24×24px, 3.2.6 Consistent Help.
+- **WCAG 2.2 (recommandation W3C d'octobre 2023)** : critère 2.5.8 Target Size minimum 24×24px, 3.2.6 Consistent Help.

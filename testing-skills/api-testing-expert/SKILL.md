@@ -28,16 +28,24 @@ description: Tests d'API REST et GraphQL avec les outils majeurs du marché, inc
 
 ```bash
 # Newman — run collection avec env staging
+# htmlextra est un paquet à part : npm i -g newman newman-reporter-htmlextra
 newman run collection.json \
   -e staging.env.json \
+  --env-var "API_KEY=$API_KEY" \
   --reporters cli,htmlextra,junit \
   --reporter-junit-export results/junit.xml \
   --bail
 ```
 
-Variables d'environnement Postman — JAMAIS de valeur en dur :
+Variables d'environnement Postman — JAMAIS de secret dans le fichier. Postman et Newman ne lisent pas les variables du système : laisser la valeur vide et la passer avec `--env-var` (ci-dessus).
 ```json
-{ "BASE_URL": "https://api.staging.example.com", "API_KEY": "{{$env.API_KEY}}" }
+{
+  "name": "staging",
+  "values": [
+    { "key": "BASE_URL", "value": "https://api.staging.example.com", "enabled": true },
+    { "key": "API_KEY", "value": "", "enabled": true }
+  ]
+}
 ```
 
 ### 4. Concevoir les cas de test
@@ -75,8 +83,8 @@ def test_create_user_unauthorized():
 ### 5. Valider les schémas de réponse
 
 ```python
-# Validation JSON Schema avec jsonschema
-from jsonschema import validate
+# Validation JSON Schema : pip install "jsonschema[format]"
+from jsonschema import FormatChecker, validate
 
 USER_SCHEMA = {
     "type": "object",
@@ -91,30 +99,45 @@ USER_SCHEMA = {
 
 def test_user_schema(auth_headers):
     r = httpx.get(f"{BASE}/users/some-uuid", headers=auth_headers)
-    validate(instance=r.json(), schema=USER_SCHEMA)
+    # Sans format_checker, les « format » (uuid, email, date-time) ne sont pas contrôlés
+    validate(instance=r.json(), schema=USER_SCHEMA, format_checker=FormatChecker())
 ```
 
 ### 6. Contract testing avec Pact
 
 ```python
-# Consumer side — Python pact-python
-from pact import Consumer, Provider
+# Consumer side — pact-python 3+ (Consumer/Provider : ancienne API v2)
+import httpx
+from pact import Pact, match
 
-pact = Consumer("frontend").has_pact_with(Provider("users-api"))
-
-pact.given("user abc123 exists").upon_receiving("a request for user").with_request(
-    method="GET", path="/users/abc123"
-).will_respond_with(200, body={"id": "abc123", "email": like("user@example.com")})
+def test_get_user():
+    pact = Pact("frontend", "users-api").with_specification("V4")
+    (
+        pact.upon_receiving("a request for user")
+        .given("user abc123 exists")
+        .with_request("GET", "/users/abc123")
+        .will_respond_with(200)
+        .with_body({"id": "abc123", "email": match.str("user@example.com")},
+                   content_type="application/json")
+    )
+    with pact.serve() as srv:  # échoue si l'appel attendu n'a pas lieu
+        assert httpx.get(f"{srv.url}/users/abc123").json()["id"] == "abc123"
+    pact.write_file("pacts")
 ```
 
-```bash
+```python
 # Vérification côté Provider
-pact-verifier \
-  --provider-base-url http://localhost:8080 \
-  --pact-broker-url https://pact-broker.internal \
-  --provider users-api \
-  --publish-verification-results \
-  --provider-app-version $(git rev-parse --short HEAD)
+import os
+from pact import Verifier
+
+def test_provider():
+    (
+        Verifier("users-api")
+        .add_transport(url="http://localhost:8080")
+        .broker_source("https://pact-broker.internal", token=os.environ["PACT_BROKER_TOKEN"])
+        .set_publish_options(version=os.environ["GIT_SHA"], branch=os.environ["GIT_BRANCH"])
+        .verify()
+    )
 ```
 
 ### 7. Tests de performance
@@ -156,7 +179,8 @@ k6 run --env TOKEN=$API_TOKEN perf/users.js
 - name: Run API tests
   run: |
     newman run tests/collection.json \
-      -e tests/env/${{ env.STAGE }}.json \
+      -e "tests/env/$STAGE.json" \
+      --env-var "API_KEY=$API_KEY" \
       --reporters junit \
       --reporter-junit-export results/junit.xml
   env:
@@ -198,8 +222,8 @@ k6 run --env TOKEN=$API_TOKEN perf/users.js
 
 ## Bonnes pratiques 2026
 
-- **Schemathesis** pour le fuzzing automatique à partir de l'OpenAPI spec : `schemathesis run openapi.yaml --checks all --base-url https://api.staging.example.com`.
+- **Schemathesis** pour le fuzzing automatique à partir de l'OpenAPI spec : `schemathesis run openapi.yaml --checks all --url https://api.staging.example.com` (`--base-url` avant la v4).
 - **Wiremock / Prism** comme mock server pendant le développement avant que le backend soit disponible.
 - Utiliser **`can-i-deploy`** (Pact Broker CLI) comme gate CI : bloque le déploiement si le contrat n'est pas vérifié.
-- Versionner les fichiers `.env.*.json` Postman **sans valeur sensible** (placeholder `{{SECRET}}`), injecter les vraies valeurs via CI secrets.
+- Versionner les fichiers `.env.*.json` Postman **sans valeur sensible** (valeur vide), injecter les vraies valeurs via CI secrets et `--env-var`.
 - Stocker les SLO de performance dans le code (`options.thresholds` k6) pour que la CI régresse automatiquement si une régression de latence est introduite.

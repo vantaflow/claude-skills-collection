@@ -97,24 +97,27 @@ cp -r claude-skills-collection/skills/dev-dotnet-aspire-guide ~/.claude/skills/<
 <h1 style="margin-top:2.5rem">📖 Manuel</h1>
 <h1>Guide .NET Aspire</h1>
 <h2>Quand utiliser .NET Aspire</h2>
-<table><thead><tr><th>Situation</th><th>Recommandation</th></tr></thead><tbody><tr><td>≥ 2 services qui se parlent en local</td><td>Aspire — service discovery automatique</td></tr><tr><td>Besoin de traces distribuées dès le dev</td><td>Aspire — dashboard OTEL intégré</td></tr><tr><td>Projet mono-service simple</td><td>Aspire superflu</td></tr><tr><td>Cible Azure Container Apps / Kubernetes</td><td>Aspire — manifeste généré via <code>azd</code> ou <code>aspirate</code></td></tr><tr><td>Équipe &lt; 3 devs, pas de messaging</td><td>À évaluer ; Aspire a un coût d'apprentissage</td></tr></tbody></table>
-<p>Version stable 2026 : <strong>.NET Aspire 9.x</strong> (compatible .NET 8 et .NET 9).</p>
+<table><thead><tr><th>Situation</th><th>Recommandation</th></tr></thead><tbody><tr><td>≥ 2 services qui se parlent en local</td><td>Aspire — service discovery automatique</td></tr><tr><td>Besoin de traces distribuées dès le dev</td><td>Aspire — dashboard OTEL intégré</td></tr><tr><td>Projet mono-service simple</td><td>Aspire superflu</td></tr><tr><td>Cible Azure Container Apps / Kubernetes</td><td>Aspire — déploiement par <code>aspire deploy</code>, chart Helm par <code>aspire publish</code></td></tr><tr><td>Équipe &lt; 3 devs, pas de messaging</td><td>À évaluer ; Aspire a un coût d'apprentissage</td></tr></tbody></table>
+<p>Version stable au 01/01/2027 : <strong>Aspire 17.0</strong> (le produit s'appelle désormais « Aspire » tout court ; à revérifier sur https://aspire.dev). L'AppHost C# demande le <strong>SDK .NET 10</strong> ; les services qu'il lance peuvent cibler .NET 8 ou plus, mais .NET 8 et .NET 9 ne sont plus maintenus depuis le 10/11/2026.</p>
 <hr>
 <h2>Étape 1 — Créer le squelette</h2>
-<pre><code class="lang-bash"># Prérequis : Docker Desktop actif, workload Aspire installé
-dotnet workload install aspire
+<pre><code class="lang-bash"># Prérequis : SDK .NET 10, et Docker Desktop ou Podman actif
+# CLI Aspire (remplace l'ancien workload « aspire »)
+curl -sSL https://aspire.dev/install.sh | bash
 
 # Nouveau projet depuis le template
-dotnet new aspire-starter -n MySolution -o MySolution
+aspire new aspire-starter -n MySolution -o MySolution
 cd MySolution
+aspire run   # lance l'AppHost et affiche l'URL du dashboard
 
 # Structure générée
 # MySolution.AppHost/          orchestrateur
 # MySolution.ServiceDefaults/  config partagée
 # MySolution.ApiService/       API demo
 # MySolution.Web/              Blazor frontend</code></pre>
-<p>Pour ajouter Aspire à une solution existante :</p>
-<pre><code class="lang-bash">dotnet new aspire-apphost -n MySolution.AppHost
+<p>Pour ajouter Aspire à une solution existante : <code>aspire init</code> à la racine, ou à la main :</p>
+<pre><code class="lang-bash">dotnet new install Aspire.ProjectTemplates
+dotnet new aspire-apphost -n MySolution.AppHost
 dotnet new aspire-servicedefaults -n MySolution.ServiceDefaults
 # Puis ajouter les références projets manuellement</code></pre>
 <hr>
@@ -201,38 +204,29 @@ builder.Services.AddHttpClient&lt;IOrderServiceClient&gt;(client =&gt;
 <pre><code class="lang-csharp">// Connexion PostgreSQL injectée automatiquement via Aspire
 builder.AddNpgsqlDataSource(&quot;orderdb&quot;); // &quot;orderdb&quot; = nom de la database dans AppHost</code></pre>
 <hr>
-<h2>Composants intégrés (Aspire 9)</h2>
-<table><thead><tr><th>Technologie</th><th>Package NuGet (AppHost)</th><th>Package NuGet (Service)</th><th>Méthode service</th></tr></thead><tbody><tr><td>PostgreSQL</td><td><code>Aspire.Hosting.PostgreSQL</code></td><td><code>Aspire.Npgsql</code></td><td><code>AddNpgsqlDataSource</code></td></tr><tr><td>SQL Server</td><td><code>Aspire.Hosting.SqlServer</code></td><td><code>Aspire.Microsoft.Data.SqlClient</code></td><td><code>AddSqlServerClient</code></td></tr><tr><td>Redis</td><td><code>Aspire.Hosting.Redis</code></td><td><code>Aspire.StackExchange.Redis</code></td><td><code>AddRedisClient</code></td></tr><tr><td>RabbitMQ</td><td><code>Aspire.Hosting.RabbitMQ</code></td><td><code>Aspire.RabbitMQ.Client</code></td><td><code>AddRabbitMQClient</code></td></tr><tr><td>MongoDB</td><td><code>Aspire.Hosting.MongoDB</code></td><td><code>Aspire.MongoDB.Driver</code></td><td><code>AddMongoDBClient</code></td></tr><tr><td>Kafka</td><td><code>Aspire.Hosting.Kafka</code></td><td><code>Aspire.Confluent.Kafka</code></td><td><code>AddKafkaProducer</code></td></tr><tr><td>Azure Blob</td><td><code>Aspire.Hosting.Azure.Storage</code></td><td><code>Aspire.Azure.Storage.Blobs</code></td><td><code>AddAzureBlobClient</code></td></tr><tr><td>Azure Service Bus</td><td><code>Aspire.Hosting.Azure.ServiceBus</code></td><td><code>Aspire.Azure.Messaging.ServiceBus</code></td><td><code>AddAzureServiceBusClient</code></td></tr><tr><td>Elasticsearch</td><td><code>Aspire.Hosting.Elasticsearch</code></td><td><code>Aspire.Elastic.Clients.Elasticsearch</code></td><td><code>AddElasticsearchClient</code></td></tr></tbody></table>
+<h2>Composants intégrés</h2>
+<table><thead><tr><th>Technologie</th><th>Package NuGet (AppHost)</th><th>Package NuGet (Service)</th><th>Méthode service</th></tr></thead><tbody><tr><td>PostgreSQL</td><td><code>Aspire.Hosting.PostgreSQL</code></td><td><code>Aspire.Npgsql</code></td><td><code>AddNpgsqlDataSource</code></td></tr><tr><td>SQL Server</td><td><code>Aspire.Hosting.SqlServer</code></td><td><code>Aspire.Microsoft.Data.SqlClient</code></td><td><code>AddSqlServerClient</code></td></tr><tr><td>Redis</td><td><code>Aspire.Hosting.Redis</code></td><td><code>Aspire.StackExchange.Redis</code></td><td><code>AddRedisClient</code></td></tr><tr><td>RabbitMQ</td><td><code>Aspire.Hosting.RabbitMQ</code></td><td><code>Aspire.RabbitMQ.Client</code></td><td><code>AddRabbitMQClient</code></td></tr><tr><td>MongoDB</td><td><code>Aspire.Hosting.MongoDB</code></td><td><code>Aspire.MongoDB.Driver</code></td><td><code>AddMongoDBClient</code></td></tr><tr><td>Kafka</td><td><code>Aspire.Hosting.Kafka</code></td><td><code>Aspire.Confluent.Kafka</code></td><td><code>AddKafkaProducer</code></td></tr><tr><td>Azure Blob</td><td><code>Aspire.Hosting.Azure.Storage</code></td><td><code>Aspire.Azure.Storage.Blobs</code></td><td><code>AddAzureBlobServiceClient</code></td></tr><tr><td>Azure Service Bus</td><td><code>Aspire.Hosting.Azure.ServiceBus</code></td><td><code>Aspire.Azure.Messaging.ServiceBus</code></td><td><code>AddAzureServiceBusClient</code></td></tr><tr><td>Elasticsearch</td><td><code>Aspire.Hosting.Elasticsearch</code></td><td><code>Aspire.Elastic.Clients.Elasticsearch</code></td><td><code>AddElasticsearchClient</code></td></tr></tbody></table>
 <hr>
 <h2>Étape 5 — Dashboard Aspire</h2>
-<p>Lancé automatiquement avec <code>dotnet run</code> sur l'AppHost :</p>
+<p>Lancé automatiquement avec <code>aspire run</code> (ou <code>dotnet run</code> sur l'AppHost) :</p>
 <table><thead><tr><th>Vue</th><th>Usage</th></tr></thead><tbody><tr><td><strong>Resources</strong></td><td>État (Running/Stopped/Unhealthy) de chaque conteneur/projet</td></tr><tr><td><strong>Console Logs</strong></td><td>Stdout/stderr en temps réel, filtrable par service</td></tr><tr><td><strong>Structured Logs</strong></td><td>Logs JSON avec filtres sur niveau/message/attributs</td></tr><tr><td><strong>Traces</strong></td><td>Traces distribuées OTEL — waterfall inter-services</td></tr><tr><td><strong>Metrics</strong></td><td>Métriques runtime + applicatives (graphs)</td></tr></tbody></table>
-<p>URL par défaut : <code>https://localhost:17088</code> (token dans la console au démarrage).</p>
+<p>URL affichée dans la console au démarrage, avec son jeton de connexion (le port change d'un projet à l'autre).</p>
 <hr>
 <h2>Étape 6 — Déploiement</h2>
 <h3>Azure Container Apps (recommandé)</h3>
-<pre><code class="lang-bash">dotnet tool install -g azd
-azd init          # détecte Aspire, génère azure.yaml
-azd up            # provision + deploy en une commande</code></pre>
-<h3>Kubernetes (via Aspirate)</h3>
-<pre><code class="lang-bash">dotnet tool install -g aspirate
-aspirate init
-aspirate generate  # génère les manifests K8s
-aspirate apply     # kubectl apply automatique</code></pre>
+<pre><code class="lang-csharp">// AppHost : déclarer la cible (package Aspire.Hosting.Azure.AppContainers)
+builder.AddAzureContainerAppEnvironment(&quot;aca-env&quot;);</code></pre>
+<pre><code class="lang-bash">aspire deploy     # provision + deploy en une commande</code></pre>
+<p><code>azd</code> (<code>azd init</code>, <code>azd up</code>) reste possible pour un projet qui l'utilise déjà ; il s'installe par <code>winget install microsoft.azd</code> ou <code>brew install azure/azd/azd</code>, pas par <code>dotnet tool</code>.</p>
+<h3>Kubernetes</h3>
+<pre><code class="lang-bash"># AppHost : builder.AddKubernetesEnvironment(&quot;k8s&quot;) (package Aspire.Hosting.Kubernetes), Helm 4+ installé
+aspire publish    # génère un chart Helm
+aspire deploy     # l'installe dans le contexte kubectl courant</code></pre>
 <h3>Production : remplacer les conteneurs locaux par des services managés</h3>
-<pre><code class="lang-csharp">// AppHost/Program.cs — switch dev/prod
-if (builder.ExecutionContext.IsPublishMode)
-{
-    // Azure SQL Managed Instance en prod
-    var sql = builder.AddAzureSqlServer(&quot;sql&quot;)
-                     .AddDatabase(&quot;orderdb&quot;);
-}
-else
-{
-    // SQL Server local en conteneur en dev
-    var sql = builder.AddSqlServer(&quot;sql&quot;)
-                     .AddDatabase(&quot;orderdb&quot;);
-}</code></pre>
+<pre><code class="lang-csharp">// AppHost — Azure SQL Database au déploiement, SQL Server en conteneur en local
+var orderDb = builder.AddAzureSqlServer(&quot;sql&quot;)
+                     .RunAsContainer()
+                     .AddDatabase(&quot;orderdb&quot;);</code></pre>
 <hr>
 <h2>Anti-patterns / Pièges</h2>
 <table><thead><tr><th>Problème</th><th>Cause</th><th>Correction</th></tr></thead><tbody><tr><td>Service discovery échoue</td><td>Nom dans <code>AddHttpClient</code> ne correspond pas au nom AppHost</td><td>Utiliser exactement le même nom logique</td></tr><tr><td>Port déjà utilisé au démarrage</td><td>Aspire affecte des ports dynamiques mais les profils launchSettings peuvent fixer les ports</td><td>Supprimer les <code>applicationUrl</code> dans <code>launchSettings.json</code> des services</td></tr><tr><td>Données perdues entre redémarrages</td><td>Volume anonyme (sans <code>.WithDataVolume(&quot;nom&quot;)</code>)</td><td>Toujours nommer les volumes</td></tr><tr><td>Traces manquantes</td><td><code>AddServiceDefaults()</code> non appelé dans un service</td><td>Vérifier que chaque service l'appelle</td></tr><tr><td>Container pull lent en CI</td><td>Images téléchargées à chaque run</td><td>Pré-pull les images dans le step CI ou utiliser un registry miroir</td></tr><tr><td><code>WithReplicas</code> en prod</td><td>Les réplicas Aspire sont pour le dev uniquement</td><td>En prod, déléguer le scaling à ACA/K8s</td></tr><tr><td>Secrets en clair dans AppHost</td><td><code>.WithEnvironment(&quot;API_KEY&quot;, &quot;secret&quot;)</code> visible dans les logs Aspire</td><td>Utiliser <code>builder.AddParameter(&quot;api-key&quot;, secret: true)</code></td></tr></tbody></table>
@@ -241,11 +235,11 @@ else
 <ul>
 <li><strong>Un AppHost par solution</strong> — pas un par environnement.</li>
 <li><strong>ServiceDefaults obligatoire</strong> dans chaque service ; ne pas dupliquer la config OTEL.</li>
-<li><strong>Health checks exposés</strong> : <code>/health</code> (liveness) et <code>/alive</code> (readiness) — Aspire les surveille.</li>
+<li><strong>Health checks exposés</strong> : <code>/health</code> (readiness : tous les contrôles) et <code>/alive</code> (liveness : contrôles marqués <code>live</code>). <code>MapDefaultEndpoints()</code> ne les ouvre qu'en développement.</li>
 <li><strong>Paramètres secrets</strong> : <code>builder.AddParameter(&quot;conn&quot;, secret: true)</code> + Azure Key Vault en prod.</li>
 <li><strong>Tests d'intégration</strong> : utiliser <code>Aspire.Hosting.Testing</code> pour démarrer l'AppHost dans xUnit.</li>
 </ul>
-<p>  ```csharp   // Test d'intégration avec DistributedApplicationTestingBuilder   await using var app = await DistributedApplicationTestingBuilder       .CreateAsync&lt;Projects.MySolution_AppHost&gt;();   await app.StartAsync();   var httpClient = app.CreateHttpClient(&quot;api&quot;);   var response = await httpClient.GetAsync(&quot;/health&quot;);   Assert.Equal(HttpStatusCode.OK, response.StatusCode);   ```</p>
+<p>  ```csharp   // Test d'intégration avec DistributedApplicationTestingBuilder   var appHost = await DistributedApplicationTestingBuilder       .CreateAsync&lt;Projects.MySolution_AppHost&gt;();   await using var app = await appHost.BuildAsync();   await app.StartAsync();   await app.ResourceNotifications.WaitForResourceHealthyAsync(&quot;api&quot;);   var httpClient = app.CreateHttpClient(&quot;api&quot;);   var response = await httpClient.GetAsync(&quot;/health&quot;);   Assert.Equal(HttpStatusCode.OK, response.StatusCode);   ```</p>
 <ul>
 <li><strong>Ne pas référencer AppHost depuis les services</strong> — dépendance circulaire.</li>
 <li><strong>Nommer toutes les ressources</strong> avec des slugs stables : le nom sert de clé dans les env vars injectées et dans les manifests de déploiement.</li>

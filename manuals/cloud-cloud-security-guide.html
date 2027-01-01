@@ -99,43 +99,57 @@ cp -r claude-skills-collection/skills/cloud-cloud-security-guide ~/.claude/skill
 <h2>Workflow en 8 étapes</h2>
 <h3>1. Auditer et durcir l'IAM</h3>
 <p><strong>Critère de déclenchement</strong> : nouveau compte cloud, audit trimestriel, onboarding d'un service.</p>
-<pre><code class="lang-bash"># AWS — lister les utilisateurs sans MFA
+<pre><code class="lang-bash"># AWS — lister les comptes avec mot de passe console mais sans MFA (colonnes 4 et 8 du rapport)
 aws iam generate-credential-report
-aws iam get-credential-report --query 'Content' --output text | base64 -d | grep ',false,'
+aws iam get-credential-report --query 'Content' --output text | base64 -d | \
+  awk -F, 'NR &gt; 1 &amp;&amp; $4 != &quot;false&quot; &amp;&amp; $8 == &quot;false&quot; {print $1}'
 
 # AWS — trouver les politiques permissives (Action: *)
-aws iam list-policies --scope Local --query &quot;Policies[*].Arn&quot; --output text | \
-  xargs -I{} aws iam get-policy-version --policy-arn {} --version-id v1 \
-  --query &quot;PolicyVersion.Document&quot; 2&gt;/dev/null | grep -B5 '&quot;Action&quot;: &quot;\*&quot;'
+aws iam list-policies --scope Local \
+  --query &quot;Policies[*].[Arn,DefaultVersionId]&quot; --output text | \
+while read -r arn version; do
+  aws iam get-policy-version --policy-arn &quot;$arn&quot; --version-id &quot;$version&quot; \
+    --query &quot;PolicyVersion.Document&quot; --output json | \
+  jq -e '[.Statement] | flatten | any(.Effect == &quot;Allow&quot; and ([.Action] | flatten | index(&quot;*&quot;) != null))' \
+    &gt; /dev/null &amp;&amp; echo &quot;$arn&quot;
+done
 
-# Azure — Access Review via CLI
-az ad user list --query &quot;[?accountEnabled==\`true\`].{UPN:userPrincipalName}&quot; --output table</code></pre>
+# Azure — lister les comptes actifs (base d'une revue des accès)
+az ad user list --filter &quot;accountEnabled eq true&quot; --query &quot;[].{UPN:userPrincipalName}&quot; --output table</code></pre>
 <p>Règles d'or :</p>
 <ul>
 <li>Pas de credentials longue durée sur les machines : utiliser des <strong>Instance Profiles / Managed Identities / Workload Identity</strong>.</li>
 <li>Séparer les comptes par environnement (dev / staging / prod) avec <strong>AWS Organizations SCPs</strong> ou <strong>Azure Management Groups</strong>.</li>
-<li>Imposer MFA via une SCP/Policy bloquant toutes les actions si MFA absent.</li>
+<li>Imposer MFA aux utilisateurs humains via une politique bloquant toutes les actions si MFA absent.</li>
 </ul>
-<pre><code class="lang-json">// AWS SCP — forcer MFA
+<pre><code class="lang-jsonc">// AWS — politique IAM à attacher aux groupes d'utilisateurs humains : tout refuser sans MFA
 {
-  &quot;Effect&quot;: &quot;Deny&quot;,
-  &quot;NotAction&quot;: [&quot;iam:CreateVirtualMFADevice&quot;,&quot;iam:EnableMFADevice&quot;,&quot;sts:GetSessionToken&quot;],
-  &quot;Resource&quot;: &quot;*&quot;,
-  &quot;Condition&quot;: {&quot;BoolIfExists&quot;: {&quot;aws:MultiFactorAuthPresent&quot;: &quot;false&quot;}}
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [{
+    &quot;Sid&quot;: &quot;DenyAllExceptListedIfNoMFA&quot;,
+    &quot;Effect&quot;: &quot;Deny&quot;,
+    &quot;NotAction&quot;: [
+      &quot;iam:CreateVirtualMFADevice&quot;, &quot;iam:EnableMFADevice&quot;, &quot;iam:GetUser&quot;, &quot;iam:ListMFADevices&quot;,
+      &quot;iam:ListVirtualMFADevices&quot;, &quot;iam:ResyncMFADevice&quot;, &quot;sts:GetSessionToken&quot;
+    ],
+    &quot;Resource&quot;: &quot;*&quot;,
+    &quot;Condition&quot;: {&quot;BoolIfExists&quot;: {&quot;aws:MultiFactorAuthPresent&quot;: &quot;false&quot;}}
+  }]
 }</code></pre>
+<blockquote><strong>Ne pas poser cette règle en SCP</strong> : elle s'appliquerait aussi aux rôles de service (EC2, Lambda, CI/CD), qui n'ont jamais de MFA, et bloquerait toute la production.</blockquote>
 <hr>
 <h3>2. Segmenter le réseau</h3>
-<pre><code class="lang-bash"># AWS — VPC avec sous-réseaux isolés (Terraform snippet)
+<pre><code class="lang-hcl"># AWS — VPC avec sous-réseaux isolés (Terraform snippet)
 resource &quot;aws_vpc&quot; &quot;main&quot; { cidr_block = &quot;10.0.0.0/16&quot; }
 resource &quot;aws_subnet&quot; &quot;public&quot;   { cidr_block = &quot;10.0.1.0/24&quot; ... }
 resource &quot;aws_subnet&quot; &quot;private&quot;  { cidr_block = &quot;10.0.2.0/24&quot; ... }
-resource &quot;aws_subnet&quot; &quot;data&quot;     { cidr_block = &quot;10.0.3.0/24&quot; ... }
-
-# Activer les VPC Flow Logs
+resource &quot;aws_subnet&quot; &quot;data&quot;     { cidr_block = &quot;10.0.3.0/24&quot; ... }</code></pre>
+<pre><code class="lang-bash"># Activer les VPC Flow Logs (rôle IAM autorisé à écrire dans CloudWatch Logs)
 aws ec2 create-flow-logs \
   --resource-type VPC --resource-ids vpc-xxx \
   --traffic-type ALL --log-destination-type cloud-watch-logs \
-  --log-group-name /vpc/flowlogs</code></pre>
+  --log-group-name /vpc/flowlogs \
+  --deliver-logs-permission-arn arn:aws:iam::123456789012:role/publishFlowLogs</code></pre>
 <p>Décision rapide :</p>
 <table><thead><tr><th>Ressource</th><th>Exposition autorisée</th></tr></thead><tbody><tr><td>Base de données</td><td>Jamais publique — Private endpoint obligatoire</td></tr><tr><td>Application web</td><td>Via ALB/WAF uniquement</td></tr><tr><td>API interne</td><td>Via VPN ou Service Mesh</td></tr><tr><td>Bucket/Blob</td><td>Jamais public sauf CDN explicite</td></tr></tbody></table>
 <hr>
@@ -151,25 +165,25 @@ az storage account update \
   --name monstorage --resource-group monrg \
   --encryption-key-source Microsoft.Keyvault \
   --encryption-key-vault https://monkeyvault.vault.azure.net/ \
-  --encryption-key-name maclé --encryption-key-version latest</code></pre>
+  --encryption-key-name ma-cle --encryption-key-version &quot;&quot;   # vide = suivre la rotation de la clé</code></pre>
 <p>Critères CMK vs clés gérées par le provider :</p>
 <ul>
 <li><strong>Clés provider (SSE-S3, Microsoft-managed)</strong> : acceptable pour données non réglementées.</li>
-<li><strong>CMK obligatoire</strong> : données médicales, financières, PII soumises à RGPD/HIPAA/PCI-DSS.</li>
+<li><strong>CMK recommandée</strong> : données médicales, financières, PII. RGPD, HIPAA et PCI-DSS n'imposent pas une clé gérée par le client ; un contrat ou une politique interne peut l'exiger.</li>
 <li>Activer la <strong>rotation automatique annuelle</strong> des CMK.</li>
 </ul>
 <hr>
 <h3>4. Gérer les secrets sans les exposer</h3>
-<pre><code class="lang-bash"># AWS — créer un secret avec rotation
+<pre><code class="lang-bash"># AWS — créer un secret avec rotation (fichier temporaire hors dépôt, à supprimer ensuite :
+# une valeur passée en argument reste dans l'historique du shell)
 aws secretsmanager create-secret \
   --name prod/myapp/db-password \
-  --secret-string '{&quot;username&quot;:&quot;admin&quot;,&quot;password&quot;:&quot;xxx&quot;}'
+  --secret-string file://secret.json
 
 aws secretsmanager rotate-secret \
   --secret-id prod/myapp/db-password \
-  --rotation-lambda-arn arn:aws:lambda:...
-
-# Récupérer au runtime (Python)
+  --rotation-lambda-arn arn:aws:lambda:...</code></pre>
+<pre><code class="lang-python"># Récupérer au runtime
 import boto3, json
 secret = json.loads(
   boto3.client(&quot;secretsmanager&quot;).get_secret_value(SecretId=&quot;prod/myapp/db-password&quot;)[&quot;SecretString&quot;]
@@ -181,28 +195,33 @@ secret = json.loads(
 </ul>
 <hr>
 <h3>5. Déployer un CSPM et automatiser la remédiation</h3>
-<pre><code class="lang-bash"># AWS Security Hub — activer CIS Benchmark
+<pre><code class="lang-bash"># AWS Security Hub CSPM — activer CIS Benchmark
 aws securityhub enable-security-hub --enable-default-standards
 aws securityhub batch-enable-standards \
   --standards-subscription-requests '[
-    {&quot;StandardsArn&quot;:&quot;arn:aws:securityhub:::ruleset/cis-aws-foundations-benchmark/v/1.4.0&quot;}
+    {&quot;StandardsArn&quot;:&quot;arn:aws:securityhub:eu-west-3::standards/cis-aws-foundations-benchmark/v/5.0.0&quot;}
   ]'
 
-# Azure — activer Defender for Cloud sur tous les plans
+# Azure — activer Defender for Cloud pour les VM et le stockage (plans payants)
 az security pricing create -n VirtualMachines --tier Standard
 az security pricing create -n StorageAccounts --tier Standard</code></pre>
 <p>Remédiation automatique : utiliser <strong>AWS Config Remediation Actions</strong> ou <strong>Azure Policy DeployIfNotExists</strong> pour corriger automatiquement les findings récurrents (ex: activer CloudTrail si désactivé).</p>
 <hr>
 <h3>6. Détection de menaces et SIEM</h3>
-<pre><code class="lang-bash"># AWS — activer GuardDuty sur tous les comptes d'une org
-aws guardduty create-detector --enable --finding-publishing-frequency FIFTEEN_MINUTES
-# Déléguer à un compte sécurité centralisé
+<pre><code class="lang-bash"># AWS — GuardDuty sur toute l'organisation
+# 1. Depuis le compte de gestion : déléguer à un compte sécurité centralisé
 aws guardduty enable-organization-admin-account --admin-account-id 123456789012
+# 2. Depuis ce compte sécurité, dans chaque région utilisée : détecteur, puis tous les comptes membres
+aws guardduty list-detectors   # s'il est vide : aws guardduty create-detector --enable
+aws guardduty update-organization-configuration \
+  --detector-id &lt;detector-id&gt; --auto-enable-organization-members ALL
 
-# Centraliser les logs CloudTrail → S3 → CloudWatch → SIEM
+# Centraliser les logs CloudTrail → S3 → CloudWatch → SIEM (depuis le compte de gestion)
 aws cloudtrail create-trail \
   --name org-trail --s3-bucket-name audit-logs-bucket \
-  --is-multi-region-trail --enable-log-file-validation</code></pre>
+  --is-multi-region-trail --is-organization-trail --enable-log-file-validation
+# Un trail créé par la CLI n'enregistre rien tant qu'il n'est pas démarré
+aws cloudtrail start-logging --name org-trail</code></pre>
 <p>Alertes prioritaires à configurer :</p>
 <ul>
 <li>Root account login</li>
@@ -213,27 +232,33 @@ aws cloudtrail create-trail \
 </ul>
 <hr>
 <h3>7. Conformité as Code</h3>
-<pre><code class="lang-bash"># OPA — policy interdisant les buckets S3 publics (Rego)
-deny[msg] {
+<pre><code class="lang-rego"># OPA 1.x — policy interdisant les buckets S3 publics
+package s3
+
+deny contains msg if {
   input.resource.type == &quot;aws_s3_bucket&quot;
   input.resource.config.acl == &quot;public-read&quot;
   msg := sprintf(&quot;Bucket %v ne doit pas être public&quot;, [input.resource.name])
-}
-
-# AWS Config Rule custom
+}</code></pre>
+<pre><code class="lang-bash"># Règle AWS Config managée
 aws configservice put-config-rule --config-rule '{
   &quot;ConfigRuleName&quot;: &quot;s3-no-public-acl&quot;,
   &quot;Source&quot;: {&quot;Owner&quot;:&quot;AWS&quot;,&quot;SourceIdentifier&quot;:&quot;S3_BUCKET_PUBLIC_READ_PROHIBITED&quot;}
 }'</code></pre>
-<p>Mapping frameworks 2026 :</p>
-<table><thead><tr><th>Contrôle</th><th>CIS</th><th>ISO 27001</th><th>SOC 2</th><th>PCI-DSS</th></tr></thead><tbody><tr><td>MFA obligatoire</td><td>1.10</td><td>A.9.4.2</td><td>CC6.1</td><td>8.4</td></tr><tr><td>Chiffrement at-rest</td><td>2.1</td><td>A.10.1</td><td>CC6.7</td><td>3.4</td></tr><tr><td>Logs d'audit 12 mois</td><td>3.1</td><td>A.12.4</td><td>CC7.2</td><td>10.5</td></tr></tbody></table>
+<p>Mapping frameworks (versions en vigueur au 01/01/2027) :</p>
+<table><thead><tr><th>Contrôle</th><th>CIS AWS v5.0.0</th><th>ISO 27001:2022</th><th>SOC 2</th><th>PCI-DSS v4.0.1</th></tr></thead><tbody><tr><td>MFA obligatoire</td><td>1.9</td><td>A.8.5</td><td>CC6.1</td><td>8.4</td></tr><tr><td>Chiffrement at-rest</td><td>2.2.1 (RDS), 5.1.1 (EBS)</td><td>A.8.24</td><td>CC6.7</td><td>3.5</td></tr><tr><td>Logs d'audit 12 mois</td><td>3.1</td><td>A.8.15</td><td>CC7.2</td><td>10.5</td></tr></tbody></table>
 <hr>
 <h3>8. Réponse aux incidents cloud</h3>
 <p>Procédure d'isolation rapide :</p>
-<pre><code class="lang-bash"># AWS — isoler une instance compromise
-aws ec2 create-security-group --group-name quarantine --description &quot;No ingress/egress&quot;
+<pre><code class="lang-bash"># AWS — isoler une instance compromise (groupe sans aucune règle, dans le même VPC)
+aws ec2 create-security-group --group-name quarantine --vpc-id vpc-xxxx \
+  --description &quot;No ingress/egress&quot;   # renvoie l'identifiant sg-xxxx
+# Un groupe neuf autorise TOUTE la sortie : retirer cette règle, sinon l'exfiltration continue
+aws ec2 revoke-security-group-egress --group-id sg-xxxx \
+  --ip-permissions '[{&quot;IpProtocol&quot;:&quot;-1&quot;,&quot;IpRanges&quot;:[{&quot;CidrIp&quot;:&quot;0.0.0.0/0&quot;}]}]'
 aws ec2 modify-instance-attribute \
-  --instance-id i-xxxx --groups sg-quarantine
+  --instance-id i-xxxx --groups sg-xxxx
+# Les connexions déjà établies ne sont pas coupées aussitôt : ajouter un refus par NACL si besoin
 
 # Snapshot pour préservation des preuves
 aws ec2 create-snapshot --volume-id vol-xxxx \
@@ -243,11 +268,11 @@ aws ec2 create-snapshot --volume-id vol-xxxx \
 <ol>
 <li>Isoler SANS éteindre (préserver la mémoire volatile si forensics nécessaire).</li>
 <li>Révoquer les credentials immédiatement (pas juste désactiver).</li>
-<li>Notifier le DPO si données personnelles concernées (RGPD : 72h).</li>
+<li>Prévenir aussitôt le DPO si des données personnelles sont concernées : la notification à la CNIL est due sous 72 h après la prise de connaissance (RGPD, art. 33).</li>
 </ol>
 <hr>
 <h2>Anti-patterns et pièges</h2>
-<table><thead><tr><th>Piège</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td>IAM <code>*:*</code> sur un rôle Lambda</td><td>Blast radius total si compromis</td><td>Scope minimal sur les ARNs nécessaires</td></tr><tr><td>Bucket S3 public &quot;pour simplifier&quot;</td><td>Fuite de données, amende RGPD</td><td>CloudFront + OAC obligatoire</td></tr><tr><td>Secrets dans les variables Terraform en clair</td><td>Exposés dans le state</td><td><code>sensitive = true</code> + state chiffré + backend sécurisé</td></tr><tr><td>MFA uniquement sur root, pas sur les admins</td><td>Élévation facile via un compte admin</td><td>SCP MFA obligatoire sur tous les comptes humains</td></tr><tr><td>CloudTrail désactivé en dev</td><td>Pas de traces en cas d'incident</td><td>Trail org couvrant tous les comptes y compris dev</td></tr><tr><td>Rotation des clés KMS jamais activée</td><td>Clé compromise = données indéchiffrables à terme</td><td>Rotation automatique annuelle</td></tr><tr><td>Partage de credentials entre services</td><td>Traçabilité impossible</td><td>Une identité par service (service account / role)</td></tr><tr><td>Security groups <code>0.0.0.0/0</code> en entrée</td><td>Exposition totale</td><td>Restreindre au CIDR minimal ou au SG source</td></tr></tbody></table>
+<table><thead><tr><th>Piège</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td>IAM <code>*:*</code> sur un rôle Lambda</td><td>Blast radius total si compromis</td><td>Scope minimal sur les ARNs nécessaires</td></tr><tr><td>Bucket S3 public &quot;pour simplifier&quot;</td><td>Fuite de données, amende RGPD</td><td>CloudFront + OAC obligatoire</td></tr><tr><td>Secrets dans les variables Terraform en clair</td><td>Exposés dans le state</td><td><code>sensitive = true</code> + state chiffré + backend sécurisé</td></tr><tr><td>MFA uniquement sur root, pas sur les admins</td><td>Élévation facile via un compte admin</td><td>Politique MFA obligatoire pour tous les comptes humains</td></tr><tr><td>CloudTrail désactivé en dev</td><td>Pas de traces en cas d'incident</td><td>Trail org couvrant tous les comptes y compris dev</td></tr><tr><td>Rotation des clés KMS jamais activée</td><td>Clé compromise = toutes les données chiffrées avec elle exposées</td><td>Rotation automatique annuelle</td></tr><tr><td>Partage de credentials entre services</td><td>Traçabilité impossible</td><td>Une identité par service (service account / role)</td></tr><tr><td>Security groups <code>0.0.0.0/0</code> en entrée</td><td>Exposition totale</td><td>Restreindre au CIDR minimal ou au SG source</td></tr></tbody></table>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>

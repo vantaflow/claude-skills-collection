@@ -107,7 +107,9 @@ cp -r claude-skills-collection/skills/finance-expense-analyzer ~/.claude/skills/
 <p>Exemple de normalisation rapide (Python) :</p>
 <pre><code class="lang-python">import pandas as pd
 
-df = pd.read_csv(&quot;releve.csv&quot;, sep=&quot;;&quot;, parse_dates=[&quot;Date&quot;])
+# format français : virgule décimale, espace des milliers, jour en premier
+df = pd.read_csv(&quot;releve.csv&quot;, sep=&quot;;&quot;, decimal=&quot;,&quot;, thousands=&quot; &quot;,
+                 parse_dates=[&quot;Date&quot;], dayfirst=True)
 df.columns = [&quot;date&quot;, &quot;libelle&quot;, &quot;debit&quot;, &quot;credit&quot;]
 df[&quot;montant&quot;] = df[&quot;debit&quot;].fillna(0) - df[&quot;credit&quot;].fillna(0)
 df = df[df[&quot;montant&quot;] &gt; 0]  # garder uniquement les dépenses</code></pre>
@@ -174,7 +176,7 @@ Abonnements  : jan 95 €  → fév 95 €  → mar 120 € (+26 %, nouvel abonn
 <p>Exemples :</p>
 <ul>
 <li>&quot;Cumul abonnements streaming : 35 €/mois. Conserver 1 seul → économie 25 €/mois = <strong>300 €/an</strong>.&quot;</li>
-<li>&quot;Frais bancaires : 7 €/mois. Compte en ligne (Boursorama, Fortuneo) : 0 €. → <strong>84 €/an</strong>.&quot;</li>
+<li>&quot;Frais bancaires : 7 €/mois. Compte en ligne (BoursoBank, Fortuneo) : 0 €. → <strong>84 €/an</strong>.&quot;</li>
 <li>&quot;Restaurants midi : 18 repas × 14 € = 252 €/mois. Panier repas 3j/sem → <strong>-90 €/mois</strong>.&quot;</li>
 </ul>
 <p>Ne propose pas d'optimisation sur les postes déjà raisonnables (logement dans la moyenne régionale, mutuelle obligatoire, etc.).</p>

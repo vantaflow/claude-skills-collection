@@ -107,12 +107,12 @@ cp -r claude-skills-collection/skills/legal-gdpr-checklist ~/.claude/skills/</di
 <li><strong>Qui traite</strong> ? (vous seul, sous-traitants : Stripe, Mailchimp, Datadog, Sentry…)</li>
 <li><strong>Volume</strong> : moins de 250 salariés ? Traitement à grande échelle ? Données sensibles (art. 9) ?</li>
 </ol>
-<blockquote>Si données de santé, biométriques, origine raciale, opinions politiques/syndicales, orientation sexuelle → règles renforcées, DPIA obligatoire.</blockquote>
+<blockquote>Si données de santé, biométriques, origine raciale, opinions politiques/syndicales, orientation sexuelle → règles renforcées (art. 9), DPIA à prévoir dès qu'un second critère de l'étape 8 s'ajoute (grande échelle, personnes vulnérables…).</blockquote>
 <hr>
 <h2>Étape 2 — Registre des traitements (art. 30)</h2>
 <p>Obligation dès que vous traitez des données pour compte propre ou en tant que sous-traitant.</p>
 <table><thead><tr><th>Traitement</th><th>Finalité</th><th>Base légale</th><th>Données</th><th>Durée conservation</th><th>Destinataires</th><th>Transfert hors EU</th></tr></thead><tbody><tr><td>Analytics</td><td>Mesure d'audience</td><td>Intérêt légitime / Consentement</td><td>IP anonymisée, pages vues</td><td>13 mois</td><td>Plausible / Matomo</td><td>Non</td></tr><tr><td>Newsletter</td><td>Marketing</td><td>Consentement</td><td>Email, prénom</td><td>Jusqu'au désabonnement</td><td>Mailchimp (USA)</td><td>Oui — SCCs</td></tr></tbody></table>
-<p><strong>Conseil pratique :</strong> utilisez un tableur ou un outil DPO (Axeptio, Didomi, Witik) pour maintenir ce registre vivant.</p>
+<p><strong>Conseil pratique :</strong> utilisez le <a href="https://www.cnil.fr/fr/RGPD-le-registre-des-activites-de-traitement" target="_blank" rel="noopener">modèle de registre de la CNIL</a>, un tableur ou un outil DPO (ex. Witik) pour maintenir ce registre vivant. Axeptio et Didomi gèrent le consentement, pas le registre.</p>
 <hr>
 <h2>Étape 3 — Bases légales (art. 6)</h2>
 <p>Chaque traitement doit reposer sur <strong>une seule</strong> base légale clairement documentée :</p>
@@ -122,7 +122,7 @@ cp -r claude-skills-collection/skills/legal-gdpr-checklist ~/.claude/skills/</di
 <li><strong>Obligation légale</strong> : factures, déclarations fiscales.</li>
 <li><strong>Intérêts vitaux</strong> : cas d'urgence médicale uniquement.</li>
 <li><strong>Mission d'intérêt public</strong> : réservé aux organismes publics.</li>
-<li><strong>Intérêt légitime</strong> : possible si l'intérêt ne prévaut pas sur les droits de la personne (test LIA requis). <strong>Non applicable</strong> au marketing direct vers des particuliers sans consentement.</li>
+<li><strong>Intérêt légitime</strong> : possible si l'intérêt ne prévaut pas sur les droits de la personne (test LIA requis). <strong>Insuffisant</strong> pour la prospection par email ou SMS vers des particuliers : consentement préalable requis (art. L34-5 CPCE), sauf clients existants pour des produits ou services similaires, avec opposition possible à chaque envoi. Le démarchage téléphonique des particuliers exige aussi un consentement préalable depuis le 11/08/2026.</li>
 </ul>
 <hr>
 <h2>Étape 4 — Consentement &amp; cookies (ePrivacy + RGPD)</h2>
@@ -131,7 +131,7 @@ cp -r claude-skills-collection/skills/legal-gdpr-checklist ~/.claude/skills/</di
 ✅ Bouton &quot;Refuser tout&quot; aussi visible (même niveau, même couleur)
 ✅ Lien &quot;Personnaliser&quot; fonctionnel
 ✅ Cookies analytics/pub bloqués AVANT clic
-✅ Choix mémorisé 6 mois max (CNIL) puis redemande
+✅ Choix (accord ou refus) mémorisé 6 mois (bonne pratique CNIL) puis redemande
 ✅ Retrait du consentement aussi simple que le don</code></pre>
 <p><strong>Cookies strictement nécessaires</strong> (pas de consentement requis) : session de connexion, panier, CSRF token, équilibrage de charge.</p>
 <p><strong>Exemple de vérification rapide en console :</strong></p>
@@ -191,7 +191,7 @@ cp -r claude-skills-collection/skills/legal-gdpr-checklist ~/.claude/skills/</di
 </ul>
 <hr>
 <h2>Étape 8 — DPIA (art. 35) — Quand est-elle obligatoire ?</h2>
-<p>Obligatoire si au moins deux critères parmi :</p>
+<p>Obligatoire si le traitement figure sur la liste de la CNIL (voir Ressources) ; présumée requise si au moins deux critères parmi :</p>
 <ul>
 <li>Profilage ou décision automatisée</li>
 <li>Données sensibles (santé, biométrie, etc.)</li>
@@ -217,8 +217,8 @@ cp -r claude-skills-collection/skills/legal-gdpr-checklist ~/.claude/skills/</di
 <hr>
 <h2>Ressources de référence</h2>
 <ul>
-<li>CNIL — guides sectoriels : <a href="https://www.cnil.fr/fr/les-guides-de-la-cnil" target="_blank" rel="noopener">cnil.fr/fr/les-guides-de-la-cnil</a></li>
-<li>Liste des traitements nécessitant une DPIA : <a href="https://www.cnil.fr/fr/les-traitements-qui-requirent-une-aipd" target="_blank" rel="noopener">cnil.fr/fr/DPIA</a></li>
+<li>CNIL — outils et guides de conformité : <a href="https://www.cnil.fr/fr/ma-conformite-au-rgpd/les-outils-de-la-conformite" target="_blank" rel="noopener">cnil.fr — les outils de la conformité</a></li>
+<li>Liste des traitements nécessitant une DPIA : <a href="https://www.cnil.fr/fr/liste-traitements-aipd-requise" target="_blank" rel="noopener">cnil.fr — liste AIPD requise</a></li>
 <li>Data Privacy Framework (transferts US) : <a href="https://www.dataprivacyframework.gov" target="_blank" rel="noopener">dataprivacyframework.gov</a></li>
 <li>Texte consolidé RGPD : <a href="https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX%3A32016R0679" target="_blank" rel="noopener">eur-lex.europa.eu — Règlement 2016/679</a></li>
 </ul>

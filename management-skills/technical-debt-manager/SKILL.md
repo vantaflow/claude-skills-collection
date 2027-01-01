@@ -40,7 +40,8 @@ jscpd --min-lines 10 --reporters json src/
 dotnet list package --outdated --format json
 
 # Couverture de tests .NET
-dotnet test --collect:"XPlat Code Coverage" && reportgenerator -reports:coverage.xml -targetdir:report
+dotnet test --collect:"XPlat Code Coverage" && \
+  reportgenerator -reports:"**/coverage.cobertura.xml" -targetdir:report
 ```
 
 ---
@@ -82,7 +83,7 @@ Exemple de tableau :
 | Auth sans refresh token | 4 | 5 | 2 | 10 | Sprint suivant |
 | README obsolète | 2 | 2 | 1 | 4 | Quick win (< 2h) |
 | ORM N+1 sur /orders | 3 | 4 | 3 | 4 | Planifier |
-| Migration Node 16→20 | 5 | 4 | 2 | 10 | Sprint suivant |
+| Migration Node 16→24 | 5 | 4 | 2 | 10 | Sprint suivant |
 
 ---
 
@@ -110,8 +111,8 @@ Exemple de tableau :
 
 | Stratégie | Quand l'utiliser | Exemple |
 |---|---|---|
-| **Règle 20%** (1 jour/sprint) | Dette diffuse, équipe stable | Chaque sprint : 1 jour refacto |
-| **Sprint technique dédié** | Dette localisée bloquante | Sprint "migration Node 20" |
+| **Règle 20%** (1 jour/semaine) | Dette diffuse, équipe stable | Sprint de 2 semaines : 2 jours refacto par personne |
+| **Sprint technique dédié** | Dette localisée bloquante | Sprint "migration Node 24" |
 | **Boy Scout Rule** | Culture quotidienne | "Leave the code cleaner than you found it" |
 | **Strangler Fig** | Remplacement progressif d'un module | Nouveau service en parallèle, migration par route |
 | **Branch by abstraction** | Gros refacto sans arrêt | Interface + implémentation legacy → nouvelle implémentation |
@@ -139,11 +140,11 @@ Mesurer **avant** de commencer, **après** chaque remboursement :
 jest --coverage --coverageReporters=json-summary
 cat coverage/coverage-summary.json | jq '.total.lines.pct'
 
-# Complexité moyenne (Python)
-radon mi src/ -s | awk '{sum+=$NF; count++} END {print sum/count}'
+# Indice de maintenabilité moyen (Python, 0 à 100, plus haut = mieux)
+radon mi src/ -s | awk '{gsub(/[()]/, "", $NF); sum+=$NF; count++} END {if (count) print sum/count}'
 
-# Taille du bundle (webpack)
-npx webpack-bundle-analyzer stats.json --mode=json | jq '.assets[].size' | paste -sd+ | bc
+# Taille du bundle en octets (webpack --profile --json > stats.json)
+jq '[.assets[].size] | add' stats.json
 ```
 
 KPIs à suivre en dashboard (Jira, ADO, Notion) :
@@ -162,7 +163,7 @@ KPIs à suivre en dashboard (Jira, ADO, Notion) :
 Traduire la dette en langage décisionnel :
 
 - **"Ce module prend 3× plus de temps à modifier"** → "Chaque feature dans ce périmètre coûte 2 jours de plus."
-- **"Dépendance EOL fin 2026"** → "Risque de 0 patch de sécurité après décembre, exposition CVE permanente."
+- **"Dépendance EOL en avril 2027"** (ex : Node 22) → "Plus aucun patch de sécurité après le 30 avril, exposition CVE permanente."
 - **"Pas de tests"** → "Chaque déploiement est un pari. Incident toutes les N semaines = X heures de prod perdues."
 
 Template slide PO/PM :

@@ -14,7 +14,7 @@ Avant de choisir un broker, répondre à ces questions :
 | Question | Impact |
 |---|---|
 | Un seul consumer ou plusieurs ? | Point-to-point vs Pub/Sub |
-| Rejouer les messages après coup ? | Kafka / event log ; RabbitMQ non |
+| Rejouer les messages après coup ? | Kafka / event log ; RabbitMQ seulement avec ses *streams* |
 | Volume cible (msg/s) ? | < 10k → RabbitMQ/ASB ; > 100k → Kafka |
 | Latence acceptable ? | < 5 ms → NATS/Kafka ; > 100 ms → ASB OK |
 | Cloud imposé ? | Azure → ASB ; AWS → SQS/SNS/MSK ; GCP → Pub/Sub |
@@ -42,11 +42,19 @@ notifications.email.requested.v1
 
 **RabbitMQ** — exchange topic + binding :
 ```bash
-# Déclarer l'exchange et la queue, créer le binding
-rabbitmqadmin declare exchange name=orders type=topic durable=true
-rabbitmqadmin declare queue name=orders.processing durable=true
-rabbitmqadmin declare binding source=orders \
-  destination=orders.processing routing_key="orders.created.*"
+# rabbitmqadmin v2 (RabbitMQ 4.x) — exchange principal, exchange et queue d'erreurs
+rabbitmqadmin exchanges declare --name orders --type topic --durable true
+rabbitmqadmin exchanges declare --name orders.dlx --type fanout --durable true
+rabbitmqadmin queues declare --name orders.dead --type quorum --durable true
+rabbitmqadmin bindings declare --source orders.dlx --destination-type queue \
+  --destination orders.dead --routing-key ""
+
+# Queue de travail, reliée à l'exchange d'erreurs dès sa création :
+# les arguments d'une queue existante ne se changent plus (PRECONDITION_FAILED)
+rabbitmqadmin queues declare --name orders.processing --type quorum --durable true \
+  --arguments '{"x-dead-letter-exchange":"orders.dlx","x-delivery-limit":5}'
+rabbitmqadmin bindings declare --source orders --destination-type queue \
+  --destination orders.processing --routing-key "orders.created.*"
 ```
 
 **Kafka** — créer un topic avec partitions :
@@ -68,7 +76,7 @@ Règle partitions : `nb_partitions >= nb_consumers_max` ; clé de partition = id
   "type": "OrderCreated",
   "version": "1",
   "source": "order-service",
-  "payload": { ... }
+  "payload": { "orderId": "42" }
 }
 ```
 
@@ -82,7 +90,7 @@ Règle partitions : `nb_partitions >= nb_consumers_max` ; clé de partition = id
 |---|---|---|
 | At-most-once | fire & forget, no ack | métriques, logs non critiques |
 | At-least-once | ack après traitement, idempotence consumer | cas général (défaut recommandé) |
-| Exactly-once | Outbox Pattern + transaction DB | paiements, comptabilité |
+| « Effectivement une fois » | Outbox Pattern (publie au moins une fois) **+** consumer idempotent | paiements, comptabilité |
 
 **Outbox Pattern (C# / EF Core)** :
 ```csharp
@@ -105,13 +113,11 @@ await ProcessAsync(message);
 await _cache.SetAsync($"msg:{message.MessageId}", 1, TimeSpan.FromHours(24));
 ```
 
+Suffisant pour un email, **pas pour de l'argent** : deux livraisons simultanées passent le test, et un plantage après `ProcessAsync` rejoue le message. Pour un paiement, insérer `MessageId` dans une table à contrainte UNIQUE **dans la même transaction** que l'écriture métier (pattern Inbox).
+
 ### 6. Configurer les erreurs et la DLQ
 
-**RabbitMQ** — dead letter exchange :
-```bash
-rabbitmqadmin declare queue name=orders.processing \
-  arguments='{"x-dead-letter-exchange":"orders.dlx","x-message-ttl":30000,"x-max-retries":3}'
-```
+**RabbitMQ** — dead letter exchange : c'est la déclaration de l'étape 3. Avec une queue *quorum*, `x-delivery-limit` envoie le message vers `orders.dlx` après N livraisons échouées (20 par défaut depuis RabbitMQ 4.0) ; il n'existe pas d'argument `x-max-retries`. Ne pas mettre `x-message-ttl` sur la queue de travail : au-delà du délai, des messages jamais traités partiraient en erreur dès que les consumers prennent du retard.
 
 **Stratégie de retry** : backoff exponentiel avec jitter
 ```
@@ -169,7 +175,7 @@ kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
 - **Message trop gros** : payload > 1 MB → stocker le payload en S3/Blob, mettre l'URL dans le message (Claim Check Pattern).
 - **Consumer synchrone bloquant** : appel HTTP dans le handler de message = couplage fort et latence imprévisible. Préférer async/await + timeout strict.
 - **Pas de schema registry** : changer un champ sans registry = casse silencieuse des consumers. Obligatoire dès que plusieurs équipes partagent un topic.
-- **Retention Kafka trop courte** : 24 h par défaut. Pour le replay en incident, prévoir au moins 7 jours.
+- **Retention Kafka mal réglée** : 7 jours par défaut (`log.retention.hours=168`), parfois moins chez un hébergeur. La fixer par topic selon le délai de replay voulu.
 - **Fan-out non maîtrisé** : un event → 50 consumers sans rate limiting = surcharge en cascade. Limiter les consumers par topic ou utiliser un bus d'événements intermédiaire.
 
 ## Bonnes pratiques 2026
@@ -177,8 +183,8 @@ kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
 - Préférer le **schema-first** : définir le contrat Protobuf/Avro avant le code producer et consumer.
 - Utiliser **CloudEvents** (CNCF) comme enveloppe standard pour l'interopérabilité multi-broker.
 - **Kafka Streams / ksqlDB** pour les transformations en temps réel sans orchestrateur externe.
-- **Azure Service Bus Premium** pour les sessions et la géo-redondance active-active (SLA 99,9 %).
-- **Wasm-based consumers** (Kafka + Wasm plugins) pour le filtrage en-broker sans code serveur dédié.
+- **Azure Service Bus Premium** pour la géo-réplication des données (une région secondaire, à promouvoir en cas de panne : actif/passif) et les messages jusqu'à 100 Mo ; les sessions existent dès le niveau Standard.
+- **Filtrage dans le broker en Wasm** : *data transforms* de Redpanda (compatible avec le protocole Kafka) ; Apache Kafka lui-même ne le propose pas.
 - Tester les consumers avec **Testcontainers** (RabbitMQ/Kafka embarqué en CI) : zéro mock, vrai broker.
 - Documenter chaque topic dans un **catalogue d'événements** (AsyncAPI spec) : déclenche la génération de code client.
 

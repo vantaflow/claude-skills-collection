@@ -89,7 +89,9 @@ log_type all
 
 Créer un utilisateur :
 ```bash
+# -c crée le fichier et ÉCRASE l'existant : seulement pour le premier utilisateur
 mosquitto_passwd -c /etc/mosquitto/passwd device01
+mosquitto_passwd /etc/mosquitto/passwd device02
 ```
 
 Fichier ACL (`/etc/mosquitto/acl`) :
@@ -114,8 +116,8 @@ Checklist obligatoire en production :
 - [ ] TLS 1.3 activé, port 8883 uniquement (bannir le port 1883 non chiffré)
 - [ ] Authentification par certificats clients (x.509) pour les appareils embarqués
 - [ ] ACL par device_id : chaque appareil ne peut publier que sur ses propres topics
-- [ ] Rotation des certificats automatisée (Let's Encrypt ou PKI interne)
-- [ ] Rate-limiting côté broker (EMQX : `max_publish_rate`, Mosquitto : plugin externe)
+- [ ] Rotation des certificats automatisée : Let's Encrypt possible pour le broker, **PKI interne** pour les appareils (Let's Encrypt n'émet plus de certificats clients depuis juillet 2026)
+- [ ] Rate-limiting côté broker (EMQX 5+ : `messages_rate`, `bytes_rate`, `max_conn_rate` sur le listener ; Mosquitto : plugin externe)
 - [ ] Isolation réseau : broker non exposé directement sur Internet (reverse proxy ou VPN)
 
 Rotation de mot de passe sans redémarrage Mosquitto :
@@ -141,7 +143,7 @@ def on_connect(client, userdata, flags, rc, props=None):
     else:
         print(f"Erreur connexion : {rc}")
 
-def on_disconnect(client, userdata, rc, props=None):
+def on_disconnect(client, userdata, flags, rc, props=None):  # 5 arguments en VERSION2
     print(f"Déconnecté ({rc}), reconnexion auto...")
 
 client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="device01")
@@ -169,12 +171,16 @@ while True:
 **Request / Response** (MQTT 5 `response_topic`) :
 ```python
 # Publisher envoie avec response_topic
-props = mqtt.Properties(mqtt.PacketTypes.PUBLISH)
+# Le client doit être créé en MQTT 5 : mqtt.Client(..., protocol=mqtt.MQTTv5)
+from paho.mqtt.packettypes import PacketTypes
+from paho.mqtt.properties import Properties
+
+props = Properties(PacketTypes.PUBLISH)
 props.ResponseTopic = "response/device01/restart"
 client.publish("cmd/device01/restart", "{}", qos=1, properties=props)
 ```
 
-**Shared Subscriptions** (consommateurs multiples, EMQX/HiveMQ) :
+**Shared Subscriptions** (consommateurs multiples, MQTT 5 : EMQX, HiveMQ, Mosquitto) :
 ```
 $share/groupe-workers/tel/+/temperature
 ```
@@ -206,12 +212,15 @@ mosquitto_sub -t '$SYS/#' -v
 # $SYS/broker/publish/messages/dropped
 ```
 
-Intégration Prometheus via `mqtt_exporter` :
+Intégration Prometheus :
 ```bash
-docker run -d -p 9234:9234 \
-  -e MQTT_BROKER_HOST=broker.example.com \
-  -e MQTT_BROKER_PORT=8883 \
-  hikhvar/mqtt2prometheus:latest
+# État du broker (topics $SYS) — métriques sur :9234 ; 1883 = écouteur interne, non exposé
+docker run -d -p 9234:9234 sapcc/mosquitto-exporter:0.8.0 \
+  --endpoint tcp://mosquitto:1883
+
+# Valeurs des capteurs (payload JSON) — broker et topics décrits dans config.yaml, métriques sur :9641
+docker run -d -p 9641:9641 -v "$(pwd)/config.yaml:/config.yaml" \
+  ghcr.io/hikhvar/mqtt2prometheus:latest
 ```
 
 Alertes critiques à configurer :
@@ -238,5 +247,5 @@ Alertes critiques à configurer :
 - **Payload : JSON + Timestamp** : inclure toujours `ts` (epoch Unix) dans chaque message pour la traçabilité et la déduplication.
 - **Schema registry** : documenter le format de chaque topic dans un fichier `topics.yaml` versionné dans le dépôt.
 - **Edge buffering** : sur appareils avec connectivité intermittente, utiliser une file locale (SQLite ou LevelDB) et vider vers MQTT à la reconnexion.
-- **Compression** : activer la compression Zstandard côté broker (EMQX 5.x natif) pour les payloads > 512 octets sur réseau contraint.
+- **Compression** : MQTT n'en définit aucune ; sur réseau contraint, compresser le payload dans le client (gzip, zstd, ou format binaire CBOR/Protobuf) et l'indiquer dans la propriété MQTT 5 `Content Type` ou une `User Property`.
 - **MQTT over WebSocket** : port 9001/9443 pour les clients navigateur — sécuriser avec les mêmes ACL que le port 8883.

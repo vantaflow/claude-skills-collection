@@ -7,25 +7,27 @@ description: Guide de développement React Native avec Expo et navigation. Se d�
 
 ## 1. Choix du workflow — critères de décision
 
-| Critère | Expo Managed | Expo Bare | RN CLI pur |
+| Critère | Expo avec CNG (`android/` et `ios/` générés) | Expo, dossiers natifs versionnés | RN CLI pur |
 |---|---|---|---|
 | Démarrage rapide | ✅ | ✅ | ❌ |
-| Accès natif complet | ❌ | ✅ | ✅ |
-| EAS Build/Update | ✅ | ✅ | ❌ |
-| SDK Expo prêt à l'emploi | ✅ | Partiel | ❌ |
+| Accès natif complet | ✅ via development build + config plugins | ✅ | ✅ |
+| EAS Build/Update | ✅ | ✅ | ✅ (Update : installer les modules Expo) |
+| SDK Expo prêt à l'emploi | ✅ | ✅ | Après installation des modules Expo |
 | Maintenance long terme | Facile | Moyenne | Élevée |
 
-Règle : commencer **Expo Managed**, migrer en Bare uniquement si un module natif custom est indispensable.
+Règle : commencer avec **Expo et CNG** (`npx expo prebuild` régénère les dossiers natifs). Un module natif custom n'oblige pas à en sortir : config plugin ou Expo Modules API. Expo Go ne charge que les modules du SDK ; pour les autres, faire un development build.
 
 ```bash
-# Expo SDK 52 (LTS 2026), TypeScript, file-based routing
-npx create-expo-app@latest MyApp --template blank-typescript
-cd MyApp && npx expo install expo-router react-native-safe-area-context react-native-screens
+# Expo SDK 58 (React Native 0.88, Node 22.13+) : TypeScript et Expo Router déjà configurés
+npx create-expo-app@latest MyApp
+cd MyApp && npx expo start
 ```
+
+Il n'existe pas de SDK Expo à support long (LTS) : trois SDK sortent par an, chacun lié à une version de React Native. Prévoir une mise à jour régulière (`npx expo install expo@latest`, `npx expo install --fix`, puis `npx expo-doctor`).
 
 ## 2. Navigation — Expo Router (recommandé 2026)
 
-Expo Router v3+ : routing basé sur les fichiers, deep linking automatique, typages TypeScript natifs.
+Expo Router (même numéro de version que le SDK) : routing basé sur les fichiers, deep linking automatique, typages TypeScript natifs.
 
 ```
 app/
@@ -51,7 +53,7 @@ router.push('/profile');
 router.push({ pathname: '/[id]', params: { id: '42' } });
 ```
 
-Si React Navigation v6 standalone : préférer `createNativeStackNavigator` (performances natives) sur `createStackNavigator` (JS pur).
+Si React Navigation v7 standalone : préférer `createNativeStackNavigator` (performances natives) sur `createStackNavigator` (JS pur).
 
 ## 3. State management — arbre de décision
 
@@ -84,7 +86,7 @@ const { data, isLoading, error } = useQuery({
 
 - **StyleSheet natif** : seule option garantissant les perfs sur les deux plateformes.
 - **NativeWind v4** : Tailwind CSS → StyleSheet, sans overhead runtime.
-- **Animations** : toujours `react-native-reanimated` v3 (thread UI) ; éviter `Animated` de RN core pour tout ce qui dépasse un simple fade.
+- **Animations** : toujours `react-native-reanimated` v4 (thread UI, nouvelle architecture seulement ; `npx expo install react-native-reanimated react-native-worklets`) ; éviter `Animated` de RN core pour tout ce qui dépasse un simple fade.
 
 ```tsx
 // Reanimated — animation sur le thread UI
@@ -109,10 +111,11 @@ import { FlashList } from '@shopify/flash-list';
 <FlashList
   data={items}
   renderItem={({ item }) => <ItemCard item={item} />}
-  estimatedItemSize={80}   // ← obligatoire, détermine les perfs
   keyExtractor={(item) => item.id}
 />
 ```
+
+FlashList v2 (nouvelle architecture seulement) ne demande plus `estimatedItemSize`, obligatoire en v1.
 
 ## 6. Stockage local
 
@@ -124,20 +127,21 @@ import { FlashList } from '@shopify/flash-list';
 | Sécurisé (tokens) | `expo-secure-store` |
 
 ```ts
-// MMKV — synchrone, 10x plus rapide qu'AsyncStorage
-import { MMKV } from 'react-native-mmkv';
-const storage = new MMKV();
-storage.set('token', 'abc123');
-const token = storage.getString('token'); // synchrone
+// MMKV v4 — synchrone (npx expo install react-native-mmkv react-native-nitro-modules)
+import { createMMKV } from 'react-native-mmkv';
+const storage = createMMKV(); // avant la v4 : new MMKV()
+storage.set('theme', 'dark');
+const theme = storage.getString('theme'); // synchrone
+// Jamais un token ici : non chiffré par défaut → expo-secure-store
 ```
 
 ## 7. Modules natifs et nouvelle architecture
 
-React Native 0.74+ : nouvelle architecture activée par défaut (JSI, Fabric, TurboModules).
+Nouvelle architecture (JSI, Fabric, TurboModules) activée par défaut depuis React Native 0.76, et seule possible depuis la 0.82 (Expo SDK 55).
 
 ```bash
-# Vérifier la compatibilité d'un package
-npx react-native-new-architecture-check
+# Vérifier la compatibilité des dépendances (données de reactnative.directory)
+npx expo-doctor@latest
 ```
 
 Ordre de priorité pour les modules natifs :
@@ -165,8 +169,9 @@ eas login && eas build:configure
 eas build --platform ios --profile production
 eas build --platform android --profile production
 
-# OTA update (sans passer par le store)
-eas update --branch production --message "fix: crash liste"
+# OTA update (sans passer par le store) : JS et assets seulement, tout changement natif exige un build
+eas update:configure                     # une fois : runtimeVersion + updates.url
+eas update --channel production --environment production --message "fix: crash liste"
 
 # Soumettre au store
 eas submit --platform ios
@@ -186,13 +191,13 @@ eas submit --platform android
 
 ## 9. Performance — checklist
 
-- [ ] Hermes activé (`"jsEngine": "hermes"` dans app.json)
+- [ ] Hermes actif (moteur par défaut : ne pas le remplacer)
 - [ ] FlashList à la place de FlatList pour listes > 20 items
 - [ ] `React.memo` sur les composants pures de liste
 - [ ] `useCallback` sur les handlers passés en props
 - [ ] Animations sur thread UI via Reanimated (jamais `Animated.event` JS-driven)
 - [ ] Images : `expo-image` (cache LRU, formats WebP/AVIF, placeholder blurhash)
-- [ ] Lazy loading des écrans : `React.lazy` + `Suspense` ou `lazyComponent` d'Expo Router
+- [ ] Composants lourds chargés à la demande : `React.lazy` + `Suspense` (les routes asynchrones d'Expo Router ne servent qu'au web en production)
 
 ## 10. Garde-fous et anti-patterns
 
@@ -226,11 +231,11 @@ useEffect(() => { const sub = subscribe(); return () => sub.remove(); }, []);
 - Permissions (caméra, localisation) : demander au runtime, jamais assumer l'accord.
 - SafeAreaView : utiliser `react-native-safe-area-context` (pas le composant RN core) pour un comportement cohérent sur les notches et Dynamic Island.
 - Metro bundler cache corrompu : `npx expo start --clear` ou `npx react-native start --reset-cache`.
-- Nouvelle architecture : certains packages populaires restent incompatibles — vérifier `reactnative.directory` avant toute installation.
+- Nouvelle architecture : un package non maintenu peut rester incompatible, sans retour possible à l'ancienne — vérifier `reactnative.directory` avant toute installation.
 
 ## Références rapides
 
 - [expo.dev/changelog](https://expo.dev/changelog) — SDK changelog
 - [reactnative.directory](https://reactnative.directory) — compatibilité nouvelle architecture
 - [docs.expo.dev/router](https://docs.expo.dev/router/introduction/) — Expo Router
-- [rnr.io](https://rnr.io) — React Native Reusables (composants accessibles + NativeWind)
+- [reactnativereusables.com](https://reactnativereusables.com) — React Native Reusables (composants accessibles + NativeWind)

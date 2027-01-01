@@ -152,11 +152,13 @@ export class ConfirmOrderUseCase {
     if (!order) throw new NotFoundException('Order not found');
 
     order.confirm();
-    await this.payment.charge(order.total, cmd.paymentToken);
+    const payment = await this.payment.charge(order.total, cmd.paymentToken);
+    if (!payment.success) throw new PaymentRefusedError(order.id); // rien n'est enregistré
     await this.orders.save(order);
     await this.events.publish(order.pullEvents());
   }
 }</code></pre>
+<p>En production, passer une clé d'idempotence au paiement : si <code>save</code> échoue après le débit, le rejeu ne doit pas débiter deux fois.</p>
 <p><strong>Règles use case :</strong></p>
 <ul>
 <li>Ne retourne que des types simples ou DTOs (jamais d'Entity du domaine vers l'extérieur)</li>
@@ -206,12 +208,21 @@ public class EfOrderRepository : IOrderRepository
 builder.Services.AddScoped&lt;IOrderRepository, EfOrderRepository&gt;();
 builder.Services.AddScoped&lt;IPaymentGateway, StripePaymentAdapter&gt;();
 builder.Services.AddScoped&lt;ConfirmOrderUseCase&gt;();</code></pre>
-<pre><code class="lang-typescript">// NestJS Module
+<pre><code class="lang-typescript">// NestJS Module — une interface TypeScript n'existe plus à l'exécution : il faut des jetons
+export const ORDER_REPOSITORY = Symbol('IOrderRepository');
+export const PAYMENT_GATEWAY = Symbol('IPaymentGateway');
+export const EVENT_BUS = Symbol('IEventBus');
+
 @Module({
   providers: [
-    ConfirmOrderUseCase,
-    { provide: IOrderRepository, useClass: TypeOrmOrderRepository },
-    { provide: IPaymentGateway, useClass: StripeAdapter },
+    { provide: ORDER_REPOSITORY, useClass: TypeOrmOrderRepository },
+    { provide: PAYMENT_GATEWAY, useClass: StripeAdapter },
+    { provide: EVENT_BUS, useClass: InMemoryEventBus },
+    {
+      provide: ConfirmOrderUseCase, // le use case reste sans décorateur NestJS
+      inject: [ORDER_REPOSITORY, PAYMENT_GATEWAY, EVENT_BUS],
+      useFactory: (orders, payment, events) =&gt; new ConfirmOrderUseCase(orders, payment, events),
+    },
   ],
 })
 export class OrderModule {}</code></pre>

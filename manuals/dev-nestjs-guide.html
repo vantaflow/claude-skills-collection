@@ -97,7 +97,8 @@ cp -r claude-skills-collection/skills/dev-nestjs-guide ~/.claude/skills/</div><b
 <h1 style="margin-top:2.5rem">📖 Manuel</h1>
 <h1>Guide NestJS</h1>
 <h2>1. Bootstrap du projet</h2>
-<pre><code class="lang-bash">npm i -g @nestjs/cli
+<pre><code class="lang-bash"># CLI NestJS 12 : Node 22.22.3+, 24.15+ ou 26+ (prendre la LTS active)
+npm i -g @nestjs/cli
 nest new my-api --strict          # TypeScript strict activé d'emblée
 cd my-api
 nest g resource users             # CRUD complet : module + controller + service + dto + entity</code></pre>
@@ -204,6 +205,9 @@ export class RolesGuard implements CanActivate {
   }
 }
 
+// roles.decorator.ts — même clé 'roles' que dans le guard
+export const Roles = (...roles: string[]) =&gt; SetMetadata('roles', roles);
+
 // usage
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('admin')
@@ -215,7 +219,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(cfg: ConfigService) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
-      secretOrKey: cfg.get('JWT_SECRET'),
+      secretOrKey: cfg.getOrThrow&lt;string&gt;('JWT_SECRET'),
     });
   }
   validate(payload: JwtPayload) { return payload; }
@@ -254,6 +258,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 <pre><code class="lang-typescript">app.useGlobalFilters(new AllExceptionsFilter());
 app.useGlobalInterceptors(new TransformInterceptor());</code></pre>
 <h2>7. Configuration et variables d'environnement</h2>
+<p>Avec <code>@nestjs/config</code> 12, <code>validationSchema</code> accepte tout schéma « Standard Schema » (Zod, Valibot…) ; un schéma Joi exige Joi 18+.</p>
 <pre><code class="lang-typescript">// app.module.ts
 ConfigModule.forRoot({
   isGlobal: true,
@@ -264,7 +269,8 @@ ConfigModule.forRoot({
   }),
 }),</code></pre>
 <h2>8. Tests</h2>
-<pre><code class="lang-typescript">// users.service.spec.ts
+<p>NestJS 12 : un projet ESM est généré avec Vitest, un projet CommonJS avec Jest. Jest ne charge les paquets v12 qu'à partir de Node 24.9.</p>
+<pre><code class="lang-typescript">// users.service.spec.ts — createMock vient de @golevelup/ts-jest (ou @golevelup/ts-vitest)
 describe('UsersService', () =&gt; {
   let service: UsersService;
   let repo: jest.Mocked&lt;Repository&lt;User&gt;&gt;;
@@ -288,7 +294,7 @@ describe('UsersService', () =&gt; {
 <p>Test e2e :</p>
 <pre><code class="lang-bash">npm run test:e2e   # utilise supertest + app.init()</code></pre>
 <h2>9. Anti-patterns et pièges</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Correction</th></tr></thead><tbody><tr><td>Logique métier dans le controller</td><td>Couplage HTTP/métier</td><td>Déplacer dans le service</td></tr><tr><td><code>any</code> sur les corps de requête</td><td>Bypass de validation</td><td>DTO + <code>ValidationPipe</code> obligatoire</td></tr><tr><td>Module circulaire</td><td>Erreur runtime</td><td><code>forwardRef(() =&gt; ModuleB)</code> ou refactorer</td></tr><tr><td>Pas de <code>whitelist: true</code></td><td>Propriétés injectées silencieuses</td><td>Toujours activer</td></tr><tr><td><code>new Service()</code> manuel</td><td>Échappe au DI, non testable</td><td>Injecter via constructeur</td></tr><tr><td>Secrets hardcodés</td><td>Fuite de sécurité</td><td><code>ConfigService</code> + <code>.env</code> validé par Joi</td></tr><tr><td>N+1 queries</td><td>Perf dégradée</td><td><code>relations</code> dans <code>findOne</code> ou QueryBuilder</td></tr><tr><td>Pas de graceful shutdown</td><td>Requêtes coupées</td><td><code>app.enableShutdownHooks()</code></td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Correction</th></tr></thead><tbody><tr><td>Logique métier dans le controller</td><td>Couplage HTTP/métier</td><td>Déplacer dans le service</td></tr><tr><td><code>any</code> sur les corps de requête</td><td>Bypass de validation</td><td>DTO + <code>ValidationPipe</code> obligatoire</td></tr><tr><td>Module circulaire</td><td>Erreur runtime</td><td><code>forwardRef(() =&gt; ModuleB)</code> ou refactorer</td></tr><tr><td>Pas de <code>whitelist: true</code></td><td>Propriétés injectées silencieuses</td><td>Toujours activer</td></tr><tr><td><code>new Service()</code> manuel</td><td>Échappe au DI, non testable</td><td>Injecter via constructeur</td></tr><tr><td>Secrets hardcodés</td><td>Fuite de sécurité</td><td><code>ConfigService</code> + <code>.env</code> validé par Joi</td></tr><tr><td>Renvoyer l'entité telle quelle</td><td>Hash du mot de passe dans la réponse</td><td>DTO de sortie, ou <code>@Exclude()</code> + <code>ClassSerializerInterceptor</code></td></tr><tr><td>N+1 queries</td><td>Perf dégradée</td><td><code>relations</code> dans <code>findOne</code> ou QueryBuilder</td></tr><tr><td>Pas de graceful shutdown</td><td>Requêtes coupées</td><td><code>app.enableShutdownHooks()</code></td></tr></tbody></table>
 <h2>10. Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>Versioning API</strong> : <code>app.enableVersioning({ type: VersioningType.URI })</code> + <code>@Version('2')</code> sur le controller.</li>
@@ -296,8 +302,8 @@ describe('UsersService', () =&gt; {
 <li><strong>Swagger automatique</strong> : <code>@nestjs/swagger</code> + <code>PluginOptions</code> dans <code>nest-cli.json</code> pour inférer les types sans décorateurs redondants.</li>
 <li><strong>Health checks</strong> : <code>@nestjs/terminus</code> — exposer <code>/health</code> avec checks DB, Redis, mémoire.</li>
 <li><strong>Logging structuré</strong> : remplacer le logger par défaut par <code>pino</code> via <code>nestjs-pino</code> (JSON en prod, pretty en dev).</li>
-<li><strong>Sécurité</strong> : <code>helmet()</code>, CORS strict, <code>express-rate-limit</code>, et jamais <code>app.enableCors()</code> sans <code>origin</code> explicite.</li>
-<li><strong>Docker</strong> : image multi-stage, <code>node:20-alpine</code>, copier uniquement <code>dist/</code> + <code>node_modules</code> pruned.</li>
+<li><strong>Sécurité</strong> : <code>helmet()</code>, CORS strict, et jamais <code>app.enableCors()</code> sans <code>origin</code> explicite.</li>
+<li><strong>Docker</strong> : image multi-stage, <code>node:24-alpine</code> (LTS jusqu'au 30/04/2028 ; Node 20 n'est plus maintenu depuis le 30/04/2026), copier uniquement <code>dist/</code> + <code>node_modules</code> pruned.</li>
 </ul>
 </article>
 </main>

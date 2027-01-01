@@ -37,7 +37,7 @@ Identifier : branche courante, commits non-pushés, fichiers modifiés/stagés, 
 3. Éditer chaque fichier : supprimer les marqueurs `<<<<<<<`, `=======`, `>>>>>>>`, garder le bon code.
 4. Marquer comme résolu et continuer :
    ```bash
-   git add <fichier-résolu>
+   git add chemin/du/fichier-resolu
    git merge --continue     # ou git rebase --continue
    ```
 5. En cas d'impasse, annuler proprement :
@@ -58,11 +58,11 @@ git mergetool               # ouvre vimdiff, VS Code, IntelliJ selon config
 |---|---|---|
 | Défaire le dernier commit (garder les modifs) | `git reset --soft HEAD~1` | Faible |
 | Défaire le dernier commit (perdre les modifs) | `git reset --hard HEAD~1` | **Destructif** |
-| Corriger le message du dernier commit | `git commit --amend --no-edit` | Faible si pas pushé |
+| Corriger le message du dernier commit | `git commit --amend -m "nouveau message"` (`--no-edit` garde l'ancien message : sert à ajouter un fichier oublié) | Faible si pas pushé |
 | Annuler un commit déjà pushé (safe) | `git revert <sha>` | Nul — crée un commit inverse |
 | Supprimer un commit du milieu de l'historique | `git rebase -i HEAD~N` | Modéré |
 
-**Règle d'or :** ne jamais `--force-push` sur `main`/`master`. Sur une branche feature partagée, prévenir l'équipe.
+**Règle d'or :** ne jamais `git push --force` sur `main`/`master`. Sur une branche feature partagée, prévenir l'équipe.
 
 ---
 
@@ -157,7 +157,7 @@ git stash push -m "backup avant rebase 2026-06-24"
   ```
 - Oublier `git fetch` avant un rebase : on rebase sur une base obsolète
 - `git stash pop` sur le mauvais contexte : toujours vérifier `git stash list` avant
-- Fichiers binaires en conflit : privilégier `git checkout --ours <fichier>` ou `--theirs`
+- Fichiers binaires en conflit : choisir une version avec `git checkout --ours <fichier>` ou `--theirs`. Pendant un **rebase**, le sens est inversé : `--ours` est la branche cible, `--theirs` votre commit
 
 ---
 
@@ -173,7 +173,9 @@ git config --global push.default current
 git config --global pull.rebase true
 git config --global rerere.enabled true   # mémorise les résolutions de conflits
 
-# Signer les commits (recommandé en équipe)
+# Signer les commits (recommandé en équipe) — déclarer la clé AVANT, sinon chaque commit échoue
+git config --global gpg.format ssh
+git config --global user.signingkey ~/.ssh/id_ed25519.pub
 git config --global commit.gpgsign true
 ```
 
@@ -184,15 +186,16 @@ git config --global commit.gpgsign true
 ```bash
 # Retrouver un commit "perdu" après reset --hard
 git reflog
-git checkout <sha-perdu>     # inspecter
-git branch recovery/ma-branche <sha-perdu>   # restaurer
+SHA=abc1234                  # le SHA lu dans le reflog
+git show "$SHA"              # inspecter
+git branch recovery/ma-branche "$SHA"   # restaurer
 
 # Retrouver un fichier supprimé
 git log --all --full-history -- chemin/fichier.txt
-git checkout <sha>^ -- chemin/fichier.txt
+git checkout "$SHA^" -- chemin/fichier.txt   # $SHA = commit qui l'a supprimé
 ```
 
-`git reflog` conserve l'historique local des mouvements HEAD pendant ~90 jours.
+`git reflog` conserve l'historique local des mouvements HEAD pendant 90 jours, mais **30 jours** seulement pour les commits devenus inaccessibles (le cas après un `reset --hard`) : récupérer sans attendre.
 
 
 ## Communication Rules — MANDATORY

@@ -12,7 +12,6 @@ description: GitOps avec ArgoCD incluant applications, sync, rollbacks, multi-cl
 helm repo add argo https://argoproj.github.io/argo-helm
 helm install argocd argo/argo-cd \
   --namespace argocd --create-namespace \
-  --set server.insecure=false \
   --set configs.params."server\.insecure"=false \
   -f argocd-values.yaml
 
@@ -140,7 +139,8 @@ spec:
     namespace: argocd
   syncPolicy:
     automated:
-      prune: true
+      prune: false         # true : retirer un fichier d'apps/prod supprime l'Application, et par son
+                           # finalizer toutes les ressources du workload
       selfHeal: true
 ```
 
@@ -161,7 +161,7 @@ spec:
     - clusters:
         selector:
           matchLabels:
-            env: production
+            env: prod                # même nom que le dossier overlays/prod
   template:
     metadata:
       name: "my-app-{{name}}"
@@ -181,7 +181,7 @@ spec:
 # Le context kubeconfig doit pointer sur le cluster cible
 argocd cluster add prod-eu-west \
   --name prod-eu-west \
-  --label env=production
+  --label env=prod
 ```
 
 ---
@@ -196,7 +196,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "-1"
 ---
-# Job de migration en wave 0
+# Job de migration : hook PreSync, donc lancé avant TOUTES les waves de la phase Sync (CRD comprise)
 metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "0"
@@ -217,7 +217,10 @@ metadata:
 # Lister l'historique
 argocd app history my-app-prod
 
-# Rollback vers une révision précédente (ID depuis history)
+# 1. Couper l'auto-sync : tant qu'il est actif, Argo CD refuse le rollback
+argocd app set my-app-prod --sync-policy none
+
+# 2. Rollback vers une révision précédente (ID depuis history)
 argocd app rollback my-app-prod <revision-id>
 
 # Forcer un sync sur un commit Git précis
@@ -225,10 +228,7 @@ argocd app set my-app-prod --revision abc1234
 argocd app sync my-app-prod
 ```
 
-Après rollback manuel, désactiver l'auto-sync sinon ArgoCD re-synce immédiatement vers HEAD :
-```bash
-argocd app set my-app-prod --sync-policy none
-```
+Ne réactiver l'auto-sync (`--sync-policy automated`) qu'une fois le commit fautif annulé dans Git, sinon ArgoCD re-synce aussitôt vers HEAD.
 
 ---
 
@@ -242,7 +242,7 @@ argocd app set my-app-prod --sync-policy none
 
 ```yaml
 # ExternalSecret (ESO)
-apiVersion: external-secrets.io/v1beta1
+apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   name: db-creds
@@ -264,17 +264,19 @@ spec:
 
 ## 9. Monitoring et notifications
 
-```bash
-# Métriques Prometheus exposées par argocd-metrics:8082
-# Alertes utiles :
-# argocd_app_sync_total{phase="Error"} > 0
-# argocd_app_health_status{health_status!="Healthy"} > 0
+```promql
+# Métriques Prometheus exposées par argocd-metrics:8082 — alertes utiles :
+increase(argocd_app_sync_total{phase=~"Error|Failed"}[10m]) > 0
+argocd_app_info{health_status!="Healthy"} == 1
 ```
 
 **Notification Slack (argocd-notifications) :**
 ```yaml
-# argocd-notifications-cm
+# argocd-notifications-cm (le jeton slack-token est dans argocd-notifications-secret)
+# Abonnement, sur l'Application : notifications.argoproj.io/subscribe.on-sync-failed.slack: <canal>
 data:
+  service.slack: |
+    token: $slack-token
   trigger.on-sync-failed: |
     - when: app.status.operationState.phase in ['Error', 'Failed']
       send: [app-sync-failed]
@@ -317,9 +319,9 @@ return hs
 
 ## Bonnes pratiques 2026
 
-- Utiliser **ArgoCD v2.12+** (image pull policy configurable, ApplicationSet matrix generator stable).
+- Utiliser une version **ArgoCD v3.x maintenue** (3.4 à 3.6 au 01/01/2027) ; la branche v2 n'est plus corrigée.
 - Activer le **server-side apply** (`ServerSideApply=true` dans syncOptions) pour éviter les conflits de field managers.
 - Préférer **Kustomize** pour les overlays d'environnement et **Helm** pour les charts de librairies tierces.
 - Brancher **Argo Rollouts** pour les déploiements progressifs (canary, blue-green) plutôt que les rolling updates natifs K8s.
 - Versionner les `AppProject` et les `ApplicationSet` dans Git comme toute autre ressource ArgoCD.
-- Activer `impersonation` (ArgoCD 2.10+) pour que chaque Application s'exécute avec un ServiceAccount dédié, limitant le blast radius.
+- Activer `impersonation` (en bêta depuis la v3.5) pour que chaque Application s'exécute avec un ServiceAccount dédié, limitant le blast radius.

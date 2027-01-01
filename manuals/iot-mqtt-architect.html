@@ -150,7 +150,9 @@ persistence_location /var/lib/mosquitto/
 log_dest file /var/log/mosquitto/mosquitto.log
 log_type all</code></pre>
 <p>Créer un utilisateur :</p>
-<pre><code class="lang-bash">mosquitto_passwd -c /etc/mosquitto/passwd device01</code></pre>
+<pre><code class="lang-bash"># -c crée le fichier et ÉCRASE l'existant : seulement pour le premier utilisateur
+mosquitto_passwd -c /etc/mosquitto/passwd device01
+mosquitto_passwd /etc/mosquitto/passwd device02</code></pre>
 <p>Fichier ACL (<code>/etc/mosquitto/acl</code>) :</p>
 <pre><code># device01 ne publie que sur ses propres topics
 user device01
@@ -167,8 +169,8 @@ topic read  cmd/device01/#</code></pre>
 <li>[ ] TLS 1.3 activé, port 8883 uniquement (bannir le port 1883 non chiffré)</li>
 <li>[ ] Authentification par certificats clients (x.509) pour les appareils embarqués</li>
 <li>[ ] ACL par device_id : chaque appareil ne peut publier que sur ses propres topics</li>
-<li>[ ] Rotation des certificats automatisée (Let's Encrypt ou PKI interne)</li>
-<li>[ ] Rate-limiting côté broker (EMQX : <code>max_publish_rate</code>, Mosquitto : plugin externe)</li>
+<li>[ ] Rotation des certificats automatisée : Let's Encrypt possible pour le broker, <strong>PKI interne</strong> pour les appareils (Let's Encrypt n'émet plus de certificats clients depuis juillet 2026)</li>
+<li>[ ] Rate-limiting côté broker (EMQX 5+ : <code>messages_rate</code>, <code>bytes_rate</code>, <code>max_conn_rate</code> sur le listener ; Mosquitto : plugin externe)</li>
 <li>[ ] Isolation réseau : broker non exposé directement sur Internet (reverse proxy ou VPN)</li>
 </ul>
 <p>Rotation de mot de passe sans redémarrage Mosquitto :</p>
@@ -189,7 +191,7 @@ def on_connect(client, userdata, flags, rc, props=None):
     else:
         print(f&quot;Erreur connexion : {rc}&quot;)
 
-def on_disconnect(client, userdata, rc, props=None):
+def on_disconnect(client, userdata, flags, rc, props=None):  # 5 arguments en VERSION2
     print(f&quot;Déconnecté ({rc}), reconnexion auto...&quot;)
 
 client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=&quot;device01&quot;)
@@ -213,10 +215,14 @@ while True:
 <h3>7. Patterns avancés</h3>
 <p><strong>Request / Response</strong> (MQTT 5 <code>response_topic</code>) :</p>
 <pre><code class="lang-python"># Publisher envoie avec response_topic
-props = mqtt.Properties(mqtt.PacketTypes.PUBLISH)
+# Le client doit être créé en MQTT 5 : mqtt.Client(..., protocol=mqtt.MQTTv5)
+from paho.mqtt.packettypes import PacketTypes
+from paho.mqtt.properties import Properties
+
+props = Properties(PacketTypes.PUBLISH)
 props.ResponseTopic = &quot;response/device01/restart&quot;
 client.publish(&quot;cmd/device01/restart&quot;, &quot;{}&quot;, qos=1, properties=props)</code></pre>
-<p><strong>Shared Subscriptions</strong> (consommateurs multiples, EMQX/HiveMQ) :</p>
+<p><strong>Shared Subscriptions</strong> (consommateurs multiples, MQTT 5 : EMQX, HiveMQ, Mosquitto) :</p>
 <pre><code>$share/groupe-workers/tel/+/temperature</code></pre>
 <p>Charge répartie entre tous les subscribers du groupe — équivalent Kafka consumer group.</p>
 <p><strong>Bridge entre brokers</strong> (site → cloud) dans <code>mosquitto.conf</code> :</p>
@@ -235,11 +241,14 @@ bridge_cafile /etc/mosquitto/certs/ca.crt</code></pre>
 # $SYS/broker/clients/connected
 # $SYS/broker/messages/received
 # $SYS/broker/publish/messages/dropped</code></pre>
-<p>Intégration Prometheus via <code>mqtt_exporter</code> :</p>
-<pre><code class="lang-bash">docker run -d -p 9234:9234 \
-  -e MQTT_BROKER_HOST=broker.example.com \
-  -e MQTT_BROKER_PORT=8883 \
-  hikhvar/mqtt2prometheus:latest</code></pre>
+<p>Intégration Prometheus :</p>
+<pre><code class="lang-bash"># État du broker (topics $SYS) — métriques sur :9234 ; 1883 = écouteur interne, non exposé
+docker run -d -p 9234:9234 sapcc/mosquitto-exporter:0.8.0 \
+  --endpoint tcp://mosquitto:1883
+
+# Valeurs des capteurs (payload JSON) — broker et topics décrits dans config.yaml, métriques sur :9641
+docker run -d -p 9641:9641 -v &quot;$(pwd)/config.yaml:/config.yaml&quot; \
+  ghcr.io/hikhvar/mqtt2prometheus:latest</code></pre>
 <p>Alertes critiques à configurer :</p>
 <ul>
 <li><code>clients/connected</code> chute brutale → déconnexion en masse</li>
@@ -254,7 +263,7 @@ bridge_cafile /etc/mosquitto/certs/ca.crt</code></pre>
 <li><strong>Payload : JSON + Timestamp</strong> : inclure toujours <code>ts</code> (epoch Unix) dans chaque message pour la traçabilité et la déduplication.</li>
 <li><strong>Schema registry</strong> : documenter le format de chaque topic dans un fichier <code>topics.yaml</code> versionné dans le dépôt.</li>
 <li><strong>Edge buffering</strong> : sur appareils avec connectivité intermittente, utiliser une file locale (SQLite ou LevelDB) et vider vers MQTT à la reconnexion.</li>
-<li><strong>Compression</strong> : activer la compression Zstandard côté broker (EMQX 5.x natif) pour les payloads &gt; 512 octets sur réseau contraint.</li>
+<li><strong>Compression</strong> : MQTT n'en définit aucune ; sur réseau contraint, compresser le payload dans le client (gzip, zstd, ou format binaire CBOR/Protobuf) et l'indiquer dans la propriété MQTT 5 <code>Content Type</code> ou une <code>User Property</code>.</li>
 <li><strong>MQTT over WebSocket</strong> : port 9001/9443 pour les clients navigateur — sécuriser avec les mêmes ACL que le port 8883.</li>
 </ul>
 </article>

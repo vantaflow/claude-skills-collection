@@ -8,14 +8,12 @@ description: Développement d'applications Vue.js 3 avec Composition API, Pinia,
 ## 1. Scaffolding du projet
 
 ```bash
-# Nouveau projet Vite + Vue 3 + TS
-npm create vite@latest mon-app -- --template vue-ts
+# Nouveau projet Vue 3 + TS (outil officiel : configure aussi l'alias @ vers src/)
+npm create vue@latest mon-app -- --ts --router --pinia --vitest
 cd mon-app && npm install
-
-# Ajout immédiat des dépendances core
-npm install pinia vue-router@4
-npm install -D vitest @vue/test-utils jsdom
 ```
+
+Vue Router 5 s'utilise comme la version 4 (aucune rupture, sauf routage par fichiers avec `unplugin-vue-router`).
 
 **Arborescence cible :**
 ```
@@ -77,14 +75,16 @@ import { ref, computed } from 'vue'
 
 export const useUserStore = defineStore('user', () => {
   const name = ref('')
-  const isAdmin = computed(() => name.value.startsWith('admin_'))
+  const role = ref('')
+  const isAdmin = computed(() => role.value === 'admin') // affichage seulement : le serveur décide des droits
 
   async function fetchUser(id: string) {
     const data = await api.get(`/users/${id}`)
     name.value = data.name
+    role.value = data.role
   }
 
-  return { name, isAdmin, fetchUser }
+  return { name, role, isAdmin, fetchUser }
 })
 ```
 
@@ -115,6 +115,7 @@ pinia.use(piniaPluginPersistedstate)
 ```ts
 // src/router/index.ts
 import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -129,11 +130,12 @@ const router = createRouter({
       component: () => import('@/views/UserProfile.vue'),
       props: true,  // injecte :id comme prop
     },
+    { path: '/login', name: 'Login', component: () => import('@/views/Login.vue') },
   ],
 })
 
 router.beforeEach((to) => {
-  const auth = useAuthStore()
+  const auth = useAuthStore() // dans le guard, pas en haut du module : Pinia doit déjà être installé
   if (to.meta.requiresAuth && !auth.isLoggedIn) {
     return { name: 'Login', query: { redirect: to.fullPath } }
   }
@@ -157,8 +159,10 @@ export function useFetch<T>(url: string) {
 
   async function execute() {
     loading.value = true
+    error.value = null
     try {
       const res = await fetch(url)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`) // fetch ne rejette pas sur 404 ou 500
       data.value = await res.json()
     } catch (e) {
       error.value = e as Error
@@ -219,6 +223,7 @@ const HeavyChart = defineAsyncComponent({
 
 ```ts
 // src/components/__tests__/Counter.spec.ts
+import { test, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 import Counter from '../Counter.vue'
 

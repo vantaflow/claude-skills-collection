@@ -10,10 +10,10 @@ description: Mise en production d'un modèle ML déjà entraîné (MLOps) — pa
 | Cas d'usage | Volume | Stack recommandée |
 |---|---|---|
 | MVP / POC rapide | < 100 req/s | FastAPI + Docker + MLflow |
-| Real-time faible latence | 100–10k req/s | BentoML ou TorchServe + K8s |
+| Real-time faible latence | 100–10k req/s | BentoML, Ray Serve ou KServe + K8s (TorchServe est archivé depuis août 2025) |
 | Batch nuit/semaine | très grand | Spark ML / Airflow batch job |
 | Multi-framework / GPU | élevé | NVIDIA Triton Inference Server |
-| Edge / embarqué | N/A | ONNX Runtime / TFLite |
+| Edge / embarqué | N/A | ONNX Runtime / LiteRT (ex-TFLite) |
 | Géré full-cloud | variable | SageMaker / Azure ML / Vertex AI |
 
 ---
@@ -29,16 +29,16 @@ Choisir le format selon le framework :
 import joblib
 joblib.dump(model, "model.joblib")
 
-# PyTorch → TorchScript (portable, pas besoin du code source)
-scripted = torch.jit.script(model)
-scripted.save("model.pt")
+# PyTorch → torch.export (remplace TorchScript / torch.jit, déprécié)
+import torch
+program = torch.export.export(model.eval(), (dummy_input,))
+torch.export.save(program, "model.pt2")
 
-# TensorFlow → SavedModel
-model.save("saved_model/")
+# TensorFlow / Keras 3 → SavedModel pour le serving (model.save n'accepte plus que .keras ou .h5)
+model.export("saved_model/")
 
 # Convertir en ONNX (interopérabilité max)
-import torch.onnx
-torch.onnx.export(model, dummy_input, "model.onnx", opset_version=17)
+torch.onnx.export(model.eval(), (dummy_input,), "model.onnx")
 ```
 
 Créer une **model card** minimale (YAML dans le registre) :
@@ -56,15 +56,19 @@ known_limitations: "Biais sous-représentation < 25 ans"
 
 ### 2. Enregistrer dans le Model Registry
 
-```bash
-# MLflow — enregistrement depuis le training run
-mlflow models register \
-  --model-uri "runs:/RUN_ID/model" \
-  --name "churn-predictor"
+```python
+import mlflow
+from mlflow import MlflowClient
 
-# Passer en Staging puis Production via API
-mlflow models transition-version-stage \
-  --name "churn-predictor" --version 3 --stage Production
+# MLflow — enregistrement depuis le training run
+version = mlflow.register_model("runs:/RUN_ID/model", "churn-predictor")
+
+# Désigner la version en production par un alias (les stages Staging/Production sont dépréciés)
+client = MlflowClient()
+client.set_registered_model_alias("churn-predictor", "champion", version.version)
+
+# Côté serving : toujours charger l'alias
+model = mlflow.pyfunc.load_model("models:/churn-predictor@champion")
 ```
 
 Alternatives : W&B Artifacts (`wandb.log_artifact`), Azure ML Registry (`az ml model create`), SageMaker (`create_model`).
@@ -82,7 +86,12 @@ COPY model.joblib .
 COPY app.py .
 
 # Health check obligatoire
-HEALTHCHECK --interval=30s --timeout=5s CMD curl -f http://localhost:8000/health || exit 1
+# (curl est absent des images slim : avec lui, le conteneur resterait « unhealthy »)
+HEALTHCHECK --interval=30s --timeout=5s \
+  CMD python -c "import urllib.request as u; u.urlopen('http://localhost:8000/health', timeout=4)" || exit 1
+
+# Ne pas tourner en root
+USER nobody
 
 EXPOSE 8000
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
@@ -117,7 +126,7 @@ def predict(req: PredictRequest):
     return {"churn_proba": round(float(proba), 4)}
 ```
 
-Pour **TorchServe** ou **Triton**, exporter en TorchScript / ONNX puis déclarer le model config.
+Pour **Triton**, exporter en ONNX (ou TensorRT) puis déclarer le model config.
 
 ### 5. CI/CD ML — gates de qualité
 
@@ -136,8 +145,10 @@ Pour **TorchServe** ou **Triton**, exporter en TorchScript / ONNX puis déclarer
     docker build -t $IMAGE_TAG .
     docker push $IMAGE_TAG
 
+# Le Deployment canary est distinct ; la part de trafic (5 %) est fixée par le routage de l'étape 6.
+# Changer l'image du Deployment principal basculerait 100 % du trafic.
 - name: Deploy canary (5%)
-  run: kubectl set image deployment/churn-api churn-api=$IMAGE_TAG
+  run: kubectl set image deployment/churn-api-v2 churn-api=$IMAGE_TAG
 ```
 
 Gate minimal : AUC/F1 ≥ baseline − 1 %, latence p99 < seuil, fairness check sur sous-groupes sensibles.
@@ -147,9 +158,24 @@ Gate minimal : AUC/F1 ≥ baseline − 1 %, latence p99 < seuil, fairness check 
 ```bash
 # Canary K8s — 5 % du trafic sur la nouvelle version
 kubectl apply -f - <<EOF
-apiVersion: networking.istio.io/v1alpha3
-kind: VirtualService
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: churn-api
 spec:
+  host: churn-api
+  subsets:
+  - name: v1
+    labels: {version: v1}
+  - name: v2
+    labels: {version: v2}
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: churn-api
+spec:
+  hosts: [churn-api]
   http:
   - route:
     - destination: {host: churn-api, subset: v2}
@@ -174,12 +200,12 @@ Métriques à surveiller :
 
 ```python
 # Evidently — rapport drift hebdomadaire
-from evidently.report import Report
-from evidently.metric_preset import DataDriftPreset
+from evidently import Report
+from evidently.presets import DataDriftPreset
 
-report = Report(metrics=[DataDriftPreset()])
-report.run(reference_data=ref_df, current_data=prod_df)
-report.save_html("drift_report.html")
+report = Report([DataDriftPreset()])
+result = report.run(prod_df, ref_df)  # données actuelles d'abord, référence ensuite
+result.save_html("drift_report.html")
 ```
 
 ### 8. Rollback automatique
@@ -187,16 +213,8 @@ report.save_html("drift_report.html")
 ```python
 # Pseudo-code — watcher de métriques
 if current_auc < baseline_auc * 0.97:
-    mlflow.models.transition_version_stage(
-        name="churn-predictor",
-        version=current_version,
-        stage="Archived"
-    )
-    mlflow.models.transition_version_stage(
-        name="churn-predictor",
-        version=previous_version,
-        stage="Production"
-    )
+    # Remettre l'alias sur l'ancienne version, puis recharger les instances de serving
+    client.set_registered_model_alias("churn-predictor", "champion", previous_version)
     alert("Rollback automatique déclenché — v{} → v{}".format(
         current_version, previous_version))
 ```
@@ -205,7 +223,7 @@ if current_auc < baseline_auc * 0.97:
 
 ## Anti-patterns / pièges
 
-- **Pickle sans version** : un modèle pickle ne se recharge pas si la version scikit-learn change. Toujours épingler la version dans `requirements.txt` et préférer `joblib` ou ONNX.
+- **Pickle sans version** : un modèle pickle ne se recharge pas si la version scikit-learn change. Toujours épingler la version dans `requirements.txt` et préférer ONNX ou `skops` : `joblib` repose sur pickle, avec la même limite. Ne jamais charger un fichier pickle/joblib d'origine inconnue, il peut exécuter du code.
 - **Pas de health check** : un pod K8s sans `/health` peut router du trafic vers une instance cassée pendant des minutes.
 - **Monitoring absent au lancement** : le data drift peut dégrader silencieusement le modèle pendant des semaines. Instrumenter *avant* le go-live.
 - **Feature store absent** : différence entre features d'entraînement et features runtime (training-serving skew) = première cause de régression en production.
@@ -221,7 +239,7 @@ if current_auc < baseline_auc * 0.97:
 - **Model cards standardisées** (Hugging Face format) pour auditabilité et conformité IA Act.
 - **Feature store** (Feast, Tecton, Redis) pour éviter le training-serving skew dès que plusieurs modèles partagent des features.
 - **Quantization** (INT8 / FP16) pour réduire la latence et les coûts GPU sans perte significative de qualité.
-- **LLM serving** : vLLM ou TGI (Text Generation Inference) pour les modèles de langage ; ne pas utiliser un endpoint FastAPI naïf pour des LLM (pas de batching continu).
+- **LLM serving** : vLLM ou SGLang pour les modèles de langage (TGI, de Hugging Face, est archivé) ; ne pas utiliser un endpoint FastAPI naïf pour des LLM (pas de batching continu).
 
 
 ## Communication Rules — MANDATORY

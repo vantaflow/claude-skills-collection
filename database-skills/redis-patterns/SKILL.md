@@ -39,7 +39,7 @@ Critères :
 
 ### 3. Définir les TTL
 
-```bash
+```redis
 # Cache applicatif : TTL court
 SET product:sku:A123 '{"price":29.99}' EX 300
 
@@ -59,6 +59,7 @@ Politique d'éviction conseillée :
 ```bash
 redis-cli CONFIG SET maxmemory-policy allkeys-lfu
 redis-cli CONFIG SET maxmemory 2gb
+redis-cli CONFIG REWRITE   # sinon le réglage est perdu au redémarrage
 ```
 
 ### 4. Implémenter les patterns courants
@@ -80,7 +81,9 @@ def get_product(sku: str) -> dict:
     return product
 ```
 
-#### Rate limiting (fenêtre glissante)
+#### Rate limiting (fenêtre fixe)
+
+Simple, mais laisse passer jusqu'à deux fois la limite à cheval sur deux fenêtres ; pour une vraie fenêtre glissante, utiliser un Sorted Set.
 
 ```python
 import time
@@ -109,12 +112,12 @@ for message in pubsub.listen():
 
 #### Redis Streams (file durable avec consumer groups)
 
-```bash
+```redis
 # Publier un événement
 XADD orders:stream * order_id 99 amount 150 status pending
 
-# Créer un consumer group
-XGROUP CREATE orders:stream processors $ MKSTREAM
+# Créer un consumer group (0 = tout le stream ; $ = ignorer les messages déjà publiés)
+XGROUP CREATE orders:stream processors 0 MKSTREAM
 
 # Consommer (atomique, at-least-once)
 XREADGROUP GROUP processors worker1 COUNT 10 BLOCK 2000 STREAMS orders:stream >
@@ -125,12 +128,12 @@ XACK orders:stream processors <message-id>
 
 #### Leaderboard (Sorted Set)
 
-```bash
+```redis
 # Ajouter / mettre à jour un score
-ZADD leaderboard:weekly NX 4250 "user:42"
+ZADD leaderboard:weekly 4250 "user:42"
 
 # Top 10
-ZREVRANGE leaderboard:weekly 0 9 WITHSCORES
+ZRANGE leaderboard:weekly 0 9 REV WITHSCORES
 
 # Rang d'un utilisateur (0-based)
 ZREVRANK leaderboard:weekly "user:42"
@@ -140,7 +143,7 @@ ZREVRANK leaderboard:weekly "user:42"
 
 ```python
 # Pipeline : batch de commandes, 1 aller-retour réseau
-pipe = r.pipeline()
+pipe = r.pipeline(transaction=False)   # sans cet argument, redis-py ajoute MULTI/EXEC
 pipe.set("key1", "v1", ex=60)
 pipe.incr("counter:daily")
 pipe.zadd("leaderboard:weekly", {"user:42": 100})
@@ -157,9 +160,9 @@ with r.pipeline() as pipe:
 ### 6. Haute disponibilité
 
 **Sentinel** (failover automatique, setup simple) :
-```bash
-# sentinel.conf
-sentinel monitor mymaster 127.0.0.1 6379 2
+```ini
+# sentinel.conf — adresse joignable par tous les Sentinels et clients (jamais 127.0.0.1)
+sentinel monitor mymaster 192.168.1.10 6379 2
 sentinel down-after-milliseconds mymaster 5000
 sentinel failover-timeout mymaster 10000
 ```
@@ -183,7 +186,7 @@ Critères de choix :
 redis-cli INFO stats | grep -E "keyspace_hits|keyspace_misses"
 redis-cli INFO memory | grep used_memory_human
 redis-cli INFO clients | grep connected_clients
-redis-cli SLOWLOG GET 10          # top 10 commandes lentes
+redis-cli SLOWLOG GET 10          # les 10 dernières commandes lentes
 
 # Hit ratio cible : > 90%
 # Formule : hits / (hits + misses)
@@ -201,7 +204,7 @@ Alertes à configurer :
 
 - **`KEYS *` en production** — bloque Redis (mono-thread). Remplacer par `SCAN 0 MATCH prefix:* COUNT 100`.
 - **Clés sans TTL** — mémoire croissante non contrôlée. Toujours définir ex/px sauf données permanentes avérées.
-- **Cache stampede** — multiples threads rechargent simultanément une clé expirée. Utiliser un verrou distribué (SETNX + TTL) ou probabilistic early expiration.
+- **Cache stampede** — multiples threads rechargent simultanément une clé expirée. Utiliser un verrou distribué (`SET verrou id NX EX 10`, atomique) ou probabilistic early expiration.
 - **Sérialisation coûteuse** — éviter XML/YAML ; préférer JSON compact ou MessagePack.
 - **Valeurs trop grandes** — une valeur > 1 MB impacte la latence. Chunker ou stocker en DB avec pointeur Redis.
 - **Transactions sur Cluster** — MULTI/EXEC ne fonctionne que si toutes les clés sont dans le même slot. Utiliser les hash tags : `{user:42}:cart` et `{user:42}:session`.
@@ -211,9 +214,9 @@ Alertes à configurer :
 
 ## Bonnes pratiques 2026
 
-- Utiliser **Redis 7.x+** : LMPOP, ZMPOP, SINTERCARD, expiration de champs de hash natifs (Hash field TTL).
+- Utiliser une version maintenue : **Redis 8.x** (licence au choix RSALv2, SSPLv1 ou AGPLv3) ou **Valkey** (BSD). LMPOP, ZMPOP, SINTERCARD depuis 7.0 ; expiration de champs de hash (`HEXPIRE`) depuis Redis 7.4.
 - Activer **ACL** (Access Control Lists) pour segmenter les accès par service.
 - **TLS** obligatoire en production (`tls-port 6380`, certificats Let's Encrypt ou PKI interne).
-- Prefer **RESP3** (Redis 7 default) pour les clients modernes : meilleur typage, push notifications.
-- **Keyspace notifications** (`notify-keyspace-events Ex`) pour réagir aux expirations sans polling.
+- Préférer **RESP3** pour les clients modernes : meilleur typage, push notifications. Une connexion démarre en RESP2 : l'activer avec `HELLO 3` ou l'option du client (`protocol=3`).
+- **Keyspace notifications** (`notify-keyspace-events Ex`) pour réagir aux expirations sans polling — envoyées en Pub/Sub, donc perdues si l'abonné est déconnecté.
 - Tester les patterns de charge avec `redis-benchmark -n 100000 -c 50 -d 256`.

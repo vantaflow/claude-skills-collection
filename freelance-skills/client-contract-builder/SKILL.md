@@ -138,7 +138,7 @@ Les CGV doivent être annexées et acceptées **avant** la signature du contrat 
 
 ### 8. Relecture et envoi
 
-- Utiliser [DocuSign](https://www.docusign.com), [Yousign](https://yousign.com) ou [Signaturit](https://www.signaturit.com) pour signature électronique (valeur légale en France).
+- Utiliser [DocuSign](https://www.docusign.com), [Youtrust](https://youtrust.com) (ex-Yousign) ou [Signaturit](https://www.signaturit.com) pour signature électronique (valeur légale en France).
 - Conserver une copie signée au format PDF archivé ≥ 5 ans.
 - Pour les contrats > 5 000 € ou avec clause d'exclusivité, recommander une relecture par avocat spécialisé IT/PI.
 
@@ -160,7 +160,7 @@ Les CGV doivent être annexées et acceptées **avant** la signature du contrat 
 
 ## Bonnes pratiques 2026
 
-- **Signature électronique qualifiée eIDAS** : préférer ce niveau pour les contrats > 10 000 € (Yousign qualifié, DocuSign Advanced).
+- **Signature électronique qualifiée eIDAS** : préférer ce niveau pour les contrats > 10 000 € (offre qualifiée de Youtrust, ex-Yousign, ou « EU Qualified » de Docusign ; « EU Advanced » n'est que le niveau avancé).
 - **RGPD / DPA** : si la mission implique un accès à des données personnelles du client, annexer un DPA (Data Processing Agreement) — obligation légale depuis 2018, encore souvent oubliée.
 - **IA et droits d'auteur** : si des livrables sont générés ou assistés par IA, préciser explicitement dans le contrat à qui appartiennent ces éléments et les outils utilisés (risque de contestation de la cession PI).
 - **Indexation tarifaire** : intégrer une clause d'indexation annuelle sur l'indice SYNTEC pour les contrats longue durée.

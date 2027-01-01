@@ -115,7 +115,7 @@ class AgentProfile:
     weight: float = 1.0
     active_tasks: int = 0
     total_tasks: int = 0
-    error_count: int = 0
+    outcomes: list[bool] = field(default_factory=list)  # True = succès
     latencies: list[float] = field(default_factory=list)
     healthy: bool = True
     canary_traffic_pct: float = 100.0
@@ -126,7 +126,8 @@ class AgentProfile:
 
     @property
     def error_rate(self) -&gt; float:
-        return self.error_count / max(self.total_tasks, 1)</code></pre>
+        recent = self.outcomes[-20:]  # sur les 20 dernières tâches, comme les seuils d'alerte
+        return recent.count(False) / len(recent) if recent else 0.0</code></pre>
 <p><strong>Checklist profil agent :</strong></p>
 <ul>
 <li>[ ] Capabilities déclarées (types de tâches maîtrisées)</li>
@@ -218,7 +219,18 @@ class AgentLoadBalancer:
             return min(candidates, key=lambda a: a.cost_per_1k_tokens)
         return random.choice(candidates)</code></pre>
 <h3>3. Implémenter le health monitoring</h3>
-<pre><code class="lang-python">    def mark_unhealthy(self, agent_id: str, recovery_pct: float = 5.0):
+<pre><code class="lang-python">    # À appeler autour de chaque tâche : sans ces mises à jour, least-connections
+    # renvoie toujours le premier agent et error_rate reste à 0
+    def start_task(self, agent: AgentProfile):
+        agent.active_tasks += 1
+
+    def finish_task(self, agent: AgentProfile, latency_s: float, ok: bool):
+        agent.active_tasks -= 1
+        agent.total_tasks += 1
+        agent.latencies.append(latency_s)
+        agent.outcomes.append(ok)
+
+    def mark_unhealthy(self, agent_id: str, recovery_pct: float = 5.0):
         &quot;&quot;&quot;Exclure un agent et préparer sa réintroduction à 5% du trafic.&quot;&quot;&quot;
         for a in self.agents:
             if a.id == agent_id:

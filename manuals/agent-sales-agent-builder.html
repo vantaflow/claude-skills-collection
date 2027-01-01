@@ -102,8 +102,8 @@ cp -r claude-skills-collection/skills/agent-sales-agent-builder ~/.claude/skills
 <h2>Workflow en étapes</h2>
 <h3>1. Choix du mode d'autonomie</h3>
 <p>Avant de coder : décide du niveau d'autonomie selon la maturité de l'équipe.</p>
-<table><thead><tr><th>Mode</th><th>Comportement</th><th>Quand l'utiliser</th></tr></thead><tbody><tr><td><strong>Human-in-the-loop</strong></td><td>Propose les emails, attend validation avant envoi</td><td>Phase initiale (&lt; 100 emails validés)</td></tr><tr><td><strong>Semi-autonome</strong></td><td>Envoie automatiquement les templates approuvés, escalade les cas ambigus</td><td>Taux de réponse &gt; 10% confirmé</td></tr><tr><td><strong>Fully autonomous</strong></td><td>Gère l'intégralité du cycle sans intervention</td><td>Après 3+ mois de données, superviseur actif</td></tr></tbody></table>
-<p><strong>Toujours démarrer en human-in-the-loop.</strong> Passer en semi-autonome uniquement après validation de 100 emails minimum et taux de réponse &gt; 10%.</p>
+<table><thead><tr><th>Mode</th><th>Comportement</th><th>Quand l'utiliser</th></tr></thead><tbody><tr><td><strong>Human-in-the-loop</strong></td><td>Propose les emails, attend validation avant envoi</td><td>Phase initiale (&lt; 100 emails validés)</td></tr><tr><td><strong>Semi-autonome</strong></td><td>Envoie automatiquement les templates approuvés, escalade les cas ambigus</td><td>Taux de réponse &gt; 5% confirmé</td></tr><tr><td><strong>Fully autonomous</strong></td><td>Gère l'intégralité du cycle sans intervention</td><td>Après 3+ mois de données, superviseur actif</td></tr></tbody></table>
+<p><strong>Toujours démarrer en human-in-the-loop.</strong> Passer en semi-autonome uniquement après validation de 100 emails minimum et taux de réponse &gt; 5%.</p>
 <hr>
 <h3>2. Architecture des cinq modules</h3>
 <pre><code>┌─────────────────────────────────────────────────────┐
@@ -139,23 +139,25 @@ import requests
 
 def enrich_lead(lead: dict, api_key: str) -&gt; dict:
     resp = requests.post(
-        &quot;https://api.apollo.io/v1/people/match&quot;,
-        json={
+        &quot;https://api.apollo.io/api/v1/people/match&quot;,
+        params={
             &quot;first_name&quot;: lead[&quot;first_name&quot;],
             &quot;last_name&quot;: lead[&quot;last_name&quot;],
             &quot;organization_name&quot;: lead[&quot;company&quot;],
-            &quot;api_key&quot;: api_key,
         },
+        headers={&quot;x-api-key&quot;: api_key},   # clé dans l'en-tête, jamais dans le corps ou l'URL
         timeout=10,
     )
     resp.raise_for_status()
-    person = resp.json().get(&quot;person&quot;, {})
+    person = resp.json().get(&quot;person&quot;) or {}
+    org = person.get(&quot;organization&quot;) or {}
     return {
         &quot;title&quot;: person.get(&quot;title&quot;),
         &quot;linkedin_url&quot;: person.get(&quot;linkedin_url&quot;),
         &quot;seniority&quot;: person.get(&quot;seniority&quot;),
-        &quot;company_size&quot;: person.get(&quot;employment_history&quot;, [{}])[0].get(&quot;organization&quot;, {}).get(&quot;estimated_num_employees&quot;),
-        &quot;technologies&quot;: person.get(&quot;organization&quot;, {}).get(&quot;current_technologies&quot;, []),
+        &quot;company_size&quot;: org.get(&quot;estimated_num_employees&quot;),
+        &quot;industry&quot;: org.get(&quot;industry&quot;),
+        &quot;technologies&quot;: [t.get(&quot;name&quot;) for t in org.get(&quot;current_technologies&quot;) or []],
     }</code></pre>
 <p><strong>Critère de décision :</strong> si l'enrichissement retourne &lt; 3 champs fiables, marquer le lead <code>enrichment_incomplete</code> et ne pas l'inclure dans les séquences automatiques avant revue manuelle.</p>
 <hr>
@@ -166,10 +168,11 @@ def enrich_lead(lead: dict, api_key: str) -&gt; dict:
     score = 0
     reasons = []
 
-    # Budget (0-25)
-    if lead.get(&quot;company_size&quot;, 0) &gt; 200:
+    # Budget (0-25) — l'enrichissement peut renvoyer None
+    size = lead.get(&quot;company_size&quot;) or 0
+    if size &gt; 200:
         score += 25; reasons.append(&quot;Budget probable (&gt;200 employés)&quot;)
-    elif lead.get(&quot;company_size&quot;, 0) &gt; 50:
+    elif size &gt; 50:
         score += 15; reasons.append(&quot;Budget estimé moyen&quot;)
 
     # Authority (0-25)
@@ -179,7 +182,7 @@ def enrich_lead(lead: dict, api_key: str) -&gt; dict:
 
     # Need (0-25) — basé sur stack / industrie
     pain_industries = [&quot;fintech&quot;, &quot;ecommerce&quot;, &quot;saas&quot;]
-    if lead.get(&quot;industry&quot;, &quot;&quot;).lower() in pain_industries:
+    if (lead.get(&quot;industry&quot;) or &quot;&quot;).lower() in pain_industries:
         score += 20; reasons.append(&quot;Industrie cible prioritaire&quot;)
 
     # Timeline (0-25) — basé sur signaux (recrutement SDR, levée récente)
@@ -220,7 +223,7 @@ J15 — Email de rupture (&quot;Dois-je vous retirer de ma liste ?&quot;)</code>
 <p><strong>Script d'appel J10 généré par l'agent :</strong></p>
 <pre><code class="lang-python">CALL_SCRIPT_PROMPT = &quot;&quot;&quot;Génère un script d'appel de 60 secondes pour :
 - Lead : {lead_name}, {lead_title}
-- Contexte : a ouvert l'email J0 mais pas répondu
+- Contexte : a reçu l'email J0, pas de réponse
 - Pain point : {pain_point}
 Structure : accroche (10s) → raison de l'appel (15s) → question ouverte (10s) → CTA booking (10s)&quot;&quot;&quot;</code></pre>
 <hr>
@@ -241,6 +244,9 @@ Réponds avec le code catégorie uniquement.&quot;&quot;&quot;</code></pre>
 <hr>
 <h3>8. Intégration CRM</h3>
 <pre><code class="lang-python"># Mise à jour HubSpot après qualification (SDK officiel)
+# qualification_score et qualification_notes sont des propriétés personnalisées à créer d'abord.
+# hs_lead_status n'accepte que les valeurs internes du portail : les lire avec
+# GET /crm/v3/properties/contacts/hs_lead_status avant d'écrire.
 from hubspot import HubSpot
 
 client = HubSpot(access_token=HUBSPOT_TOKEN)
@@ -250,22 +256,25 @@ def update_lead_hubspot(contact_id: str, score: int, summary: str):
         contact_id=contact_id,
         simple_public_object_input={
             &quot;properties&quot;: {
-                &quot;hs_lead_status&quot;: &quot;QUALIFIED&quot; if score &gt;= 70 else &quot;IN_PROGRESS&quot;,
+                &quot;hs_lead_status&quot;: STATUS_QUALIFIED if score &gt;= 70 else STATUS_IN_PROGRESS,
                 &quot;qualification_score&quot;: str(score),
                 &quot;qualification_notes&quot;: summary,
                 &quot;lifecyclestage&quot;: &quot;salesqualifiedlead&quot; if score &gt;= 70 else &quot;lead&quot;,
             }
         },
     )</code></pre>
-<p>Actions minimales à logger dans le CRM pour chaque lead : email envoyé, email ouvert, réponse reçue, classification de la réponse, score de qualification, meeting booké.</p>
+<p>Actions minimales à logger dans le CRM pour chaque lead : email envoyé, réponse reçue, classification de la réponse, score de qualification, meeting booké.</p>
 <hr>
 <h3>9. Métriques à monitorer</h3>
-<table><thead><tr><th>Métrique</th><th>Cible</th><th>Alarme si</th></tr></thead><tbody><tr><td>Taux d'ouverture emails</td><td>&gt; 40%</td><td>&lt; 25%</td></tr><tr><td>Taux de réponse</td><td>&gt; 15%</td><td>&lt; 8%</td></tr><tr><td>Lead → meeting</td><td>&gt; 5%</td><td>&lt; 2%</td></tr><tr><td>Bounce rate</td><td>&lt; 2%</td><td>&gt; 3%</td></tr><tr><td>Spam rate</td><td>&lt; 0.1%</td><td>&gt; 0.08%</td></tr><tr><td>Pipeline généré (€)</td><td>Dépend du deal size</td><td>—</td></tr></tbody></table>
+<table><thead><tr><th>Métrique</th><th>Cible</th><th>Alarme si</th></tr></thead><tbody><tr><td>Taux de réponse</td><td>&gt; 5% (moyenne du marché : 1 à 5 % selon les études 2026)</td><td>&lt; 2%</td></tr><tr><td>Lead → meeting</td><td>À caler sur l'historique de l'équipe (forcément inférieur au taux de réponse)</td><td>Baisse de moitié</td></tr><tr><td>Bounce rate</td><td>&lt; 2%</td><td>&gt; 3%</td></tr><tr><td>Spam rate (Google Postmaster Tools)</td><td>&lt; 0.1%</td><td>≥ 0.1% ; ne jamais atteindre 0.3%</td></tr><tr><td>Pipeline généré (€)</td><td>Dépend du deal size</td><td>—</td></tr></tbody></table>
+<p>Ne pas piloter sur le <strong>taux d'ouverture</strong> : il est faussé par le préchargement des images (Apple Mail), et le pixel qui le mesure par destinataire exige un consentement préalable en France, y compris en B2B (<a href="https://cnil.fr/fr/faq-recommandation-pixels-courriers-electroniques" target="_blank" rel="noopener">FAQ de la CNIL</a>, recommandation du 14 avril 2026).</p>
 <p>Génère un rapport hebdomadaire automatique (Slack/email) pour le manager avec ces indicateurs et les top 3 emails par taux de réponse.</p>
 <hr>
 <h2>Garde-fous et conformité</h2>
 <ul>
-<li><strong>RGPD / CAN-SPAM</strong> : lien de désinscription fonctionnel dans chaque email. Respecter les opt-outs sous 48h. Ne jamais prospecter sur des listes achetées sans consentement documenté.</li>
+<li><strong>RGPD / CAN-SPAM</strong> : lien de désinscription fonctionnel dans chaque email. Respecter les opt-outs sous 48h. Ne jamais prospecter sur des listes achetées sans consentement documenté. En France, la prospection B2B par email est possible sans consentement préalable si la personne est informée, peut s'opposer, et si l'objet concerne sa profession ; vers un particulier, il faut son accord.</li>
+<li><strong>Appels sortants en France</strong> : depuis le 11 août 2026, appeler un <strong>consommateur</strong> sans son consentement préalable est interdit (<a href="https://entreprendre.service-public.gouv.fr/actualites/A19003" target="_blank" rel="noopener">loi n° 2025-594</a>). Réserver l'étape J10 au B2B.</li>
+<li><strong>Transparence IA (UE)</strong> : depuis le 2 août 2026, l'article 50 du règlement européen sur l'IA impose d'informer une personne qu'elle échange avec une IA. Un agent qui dialogue seul doit le dire.</li>
 <li><strong>Délivrabilité</strong> : maximum 100-200 emails/jour par domaine. Réchauffage progressif sur 4 semaines (10 → 30 → 80 → 150/jour). Surveiller bounce (&lt; 2%) et spam (&lt; 0.1%) en continu.</li>
 <li><strong>Escalade humaine obligatoire</strong> : toute réponse <code>INTERESTED</code> ou réponse ambiguë → transfer immédiat à un commercial avec contexte complet. L'agent ne négocie jamais seul.</li>
 <li><strong>Audit trail</strong> : chaque email envoyé par l'agent doit être loggé avec timestamp, version du template, données d'enrichissement utilisées. Conserve 12 mois minimum pour conformité.</li>
@@ -273,7 +282,7 @@ def update_lead_hubspot(contact_id: str, score: int, summary: str):
 <hr>
 <h2>Anti-patterns à éviter</h2>
 <ul>
-<li><strong>Générer des emails sans accroche contextualisée</strong> : &quot;J'espère que vous allez bien&quot; = taux de réponse &lt; 3%. L'accroche doit citer une donnée concrète.</li>
+<li><strong>Générer des emails sans accroche contextualisée</strong> : &quot;J'espère que vous allez bien&quot; ne dit rien au destinataire. L'accroche doit citer une donnée concrète.</li>
 <li><strong>Lancer la séquence complète avant validation</strong> : envoyer J0 à J15 sans analyser les réponses intermédiaires brûle les leads et risque le blacklistage.</li>
 <li><strong>Score de qualification sans justification</strong> : un score sans <code>reasons</code> est inexploitable par le commercial. Toujours fournir les critères.</li>
 <li><strong>Pas de limite de volume au démarrage</strong> : un nouveau domaine qui envoie 500 emails J1 sera blacklisté sous 48h. Respecter le réchauffage.</li>

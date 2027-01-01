@@ -23,7 +23,7 @@ description: Mécanismes de consensus et de vote entre agents pour prendre des d
 
 ### 1. Qualifier la décision
 
-Avant de lancer quoi que ce soit, score la décision sur 3 axes (0–3 chacun) :
+Avant de lancer quoi que ce soit, score la décision sur 3 axes :
 
 ```python
 def consensus_necessity_score(decision: dict) -> int:
@@ -110,6 +110,8 @@ AGENT_CONFIGS = [
 # Règle : jamais 2 agents avec le même role + temperature + framing
 ```
 
+**`temperature` n'est plus réglable partout** : Claude (4.7 et suivants) refuse toute valeur non par défaut (erreur 400), et des modèles de raisonnement OpenAI aussi. Ne pas envoyer le paramètre à ces modèles et différencier par rôle, framing, contexte partiel ou modèle.
+
 ### 5. Lancer les agents en parallèle (Round 1)
 
 ```python
@@ -153,7 +155,7 @@ async def run_debate(agents: list, question: str, options: list[str]) -> dict:
 Priorité décroissante :
 
 1. **Tiebreaker déterministe** : option la plus conservatrice/sûre gagne (pas de hasard)
-2. **Moderator agent** : agent supplémentaire invoqué avec le dossier complet (temperature=0.0)
+2. **Moderator agent** : agent supplémentaire invoqué avec le dossier complet (temperature=0.0 si le modèle l'accepte)
 3. **Escalation humaine** : présenter les options avec pro/contra à un humain
 4. **Random + logging explicite** : dernier recours, jamais silencieux
 
@@ -245,7 +247,7 @@ def build_audit_log(session_id: str, question: str, options: list,
 | Framework | Pattern recommandé |
 |---|---|
 | **LangGraph** | Nodes parallèles (`fan-out`) → nœud d'agrégation conditionnel |
-| **AutoGen** | `GroupChat` avec `speaker_selection="round_robin"`, `GroupChatManager` comme modérateur |
+| **AG2 Classic (ex-AutoGen)** | `GroupChat` avec `speaker_selection_method="round_robin"`, `GroupChatManager` comme modérateur |
 | **CrewAI** | `Crew` avec agents aux rôles distincts, `Process.hierarchical` pour le modérateur |
 | **Custom asyncio** | `asyncio.gather` + fonctions d'agrégation ci-dessus |
 

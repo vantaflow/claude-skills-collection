@@ -106,7 +106,8 @@ cp -r claude-skills-collection/skills/marketing-growth-hacking-strategist ~/.cla
 # Ex : 3 invitations × 0,25 de conversion = K 0,75</code></pre>
 <h3>2. Identifier le goulot d'étranglement prioritaire</h3>
 <p>Utiliser le framework ICE pour prioriser les expériences :</p>
-<pre><code>Score ICE = (Impact × Confiance × Facilité) / 3
+<pre><code>Score ICE = (Impact + Confiance + Facilité) / 3
+# Variante courante : Impact × Confiance × Facilité (sans diviser) ; garder la même méthode partout
 # Impact  : 1-10 (combien ça déplace la métrique nord ?)
 # Confiance : 1-10 (données probantes ?)
 # Facilité : 1-10 (effort d'implémentation inversé)</code></pre>
@@ -119,8 +120,8 @@ cp -r claude-skills-collection/skills/marketing-growth-hacking-strategist ~/.cla
 </ul>
 <h3>3. Acquisition — trouver les canaux rentables</h3>
 <p>Tester 3 à 5 canaux en parallèle avec un budget fixe, mesurer le CAC réel :</p>
-<pre><code class="lang-bash"># Template de suivi CAC par canal (CSV / Google Sheets)
-Canal,Dépense,Inscriptions,Activations,CAC_brut,CAC_activé
+<p>Template de suivi CAC par canal (CSV / Google Sheets) :</p>
+<pre><code class="lang-csv">Canal,Dépense,Inscriptions,Activations,CAC_brut,CAC_activé
 SEO,0,450,180,0,0
 Paid_Google,1200,95,62,12.6,19.4
 LinkedIn_Ads,800,40,28,20,28.6
@@ -152,7 +153,7 @@ for action in actions:
 <li>[ ] Supprimer tout champ de formulaire non-indispensable à l'étape 1</li>
 </ul>
 <h3>5. Rétention — analyser par cohorte</h3>
-<pre><code class="lang-sql">-- Courbe de rétention par semaine d'inscription (BigQuery / Redshift)
+<pre><code class="lang-sql">-- Courbe de rétention par semaine d'inscription (BigQuery ; Redshift : DATE_TRUNC('week', …) et DATEDIFF)
 SELECT
   DATE_TRUNC(first_seen, WEEK) AS cohort_week,
   DATE_DIFF(activity_date, first_seen, DAY) AS day_number,
@@ -208,7 +209,7 @@ Logo churn mensuel  &lt; 2 %   → rétention correcte</code></pre>
 <h2>Anti-patterns et pièges</h2>
 <ul>
 <li><strong>Scaler avant product-market fit</strong> : dépenser en paid ads quand la rétention J30 &lt; 20 % = argent brûlé.</li>
-<li><strong>Dark patterns</strong> : faux comptes à rebours, abonnements cachés, désinscription difficile — détruisent la confiance et exposent aux régulations (RGPD, DSA 2026).</li>
+<li><strong>Dark patterns</strong> : faux comptes à rebours, abonnements cachés, désinscription difficile — détruisent la confiance et exposent aux sanctions (RGPD, DSA art. 25 pour les plateformes en ligne, droit de la consommation).</li>
 <li><strong>Optimiser une étape isolée</strong> : améliorer le taux d'inscription sans regarder le taux d'activation fausse les métriques.</li>
 <li><strong>Tests A/B trop courts</strong> : conclure avant la taille d'échantillon requise → faux positifs. Utiliser un calculateur de puissance statistique.</li>
 <li><strong>Ignorer les cohortes</strong> : les métriques agrégées cachent la dégradation de rétention sur les nouvelles cohortes.</li>

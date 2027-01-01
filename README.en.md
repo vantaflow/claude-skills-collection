@@ -116,6 +116,7 @@ in the catalogue.
 ```bash
 npm run check          # strict frontmatter, collisions, lengths, links, counters, context cost
 npm run check:routing  # two skills competing for the same trigger words
+npm run check:examples # syntax of the bash, json and python examples
 npm test               # build-script tests
 npm run build          # check + routing + skills/ + manuals/ + catalogue + marketplace
 ```

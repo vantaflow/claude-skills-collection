@@ -102,6 +102,8 @@ Quand au moins 3-5 nuits sont disponibles, analyse :
 - Réveils nocturnes systématiques au même créneau horaire
 - Fatigue persistante malgré 8h de temps au lit (peut suggérer un sommeil non réparateur)
 - Ronflement signalé ou pauses respiratoires → orienter vers un médecin
+- Somnolence au volant ou au travail, endormissements involontaires → ne pas conduire, consulter rapidement
+- Insomnie avec idées noires → 3114 (France, 24h/24) ou 15/112 si danger immédiat
 
 ---
 

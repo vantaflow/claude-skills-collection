@@ -55,7 +55,7 @@ Points critiques :
 
 ```python
 # main.py — FastAPI avec health checks et streaming
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 import asyncio, uuid, os
@@ -91,7 +91,7 @@ async def run_agent(req: AgentRequest):
 
 ## Étape 4 — State management externalisé (obligatoire)
 
-Toute l'état doit vivre **hors du processus** pour permettre le scaling horizontal.
+Tout l'état doit vivre **hors du processus** pour permettre le scaling horizontal.
 
 ```python
 import redis.asyncio as redis
@@ -136,7 +136,7 @@ def run_long_agent(self, task_id: str, payload: dict):
 @app.post("/submit")
 async def submit(req: AgentRequest):
     task_id = str(uuid.uuid4())
-    run_long_agent.delay(task_id, req.dict())
+    run_long_agent.delay(task_id, req.model_dump())
     return {"task_id": task_id, "status_url": f"/status/{task_id}"}
 
 @app.get("/status/{task_id}")
@@ -171,15 +171,20 @@ spec:
         averageUtilization: 60
 ```
 
-**Circuit breaker avec tenacity :**
+**Retry avec tenacity** (ce n'est pas un circuit breaker : pour couper après N échecs, ajouter par exemple le paquet `circuitbreaker`) :
 ```python
-from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception
 import httpx
+
+def is_transient(exc: BaseException) -> bool:
+    if isinstance(exc, httpx.HTTPStatusError):  # ne pas rejouer une 400 ou une 401
+        return exc.response.status_code == 429 or exc.response.status_code >= 500
+    return isinstance(exc, httpx.TransportError)
 
 @retry(
     stop=stop_after_attempt(3),
     wait=wait_exponential(multiplier=1, min=2, max=10),
-    retry=retry_if_exception_type(httpx.HTTPError)
+    retry=retry_if_exception(is_transient)
 )
 async def call_llm(prompt: str) -> str:
     async with httpx.AsyncClient(timeout=25.0) as client:
@@ -219,12 +224,28 @@ Règle : `.env` uniquement en dev local. En prod → secret manager ou Kubernete
 kubectl rollout undo deployment/agent
 kubectl rollout status deployment/agent
 
-# Canary : 10% vers v2, 90% vers v1 (nginx ingress)
-# Annoter l'ingress canary :
-kubectl annotate ingress agent-canary \
-  nginx.ingress.kubernetes.io/canary="true" \
-  nginx.ingress.kubernetes.io/canary-weight="10"
 ```
+
+```yaml
+# Canary : 10% vers v2, 90% vers v1 (Gateway API)
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: agent
+spec:
+  parentRefs:
+  - name: <ma-gateway>
+  rules:
+  - backendRefs:
+    - name: agent-v1
+      port: 8080
+      weight: 90
+    - name: agent-v2
+      port: 8080
+      weight: 10
+```
+
+Ne plus déployer `ingress-nginx` (annotations `nginx.ingress.kubernetes.io/canary-*`) : le projet Kubernetes l'a retiré en mars 2026, sans correctif de sécurité depuis ([annonce](https://www.kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/)).
 
 ---
 

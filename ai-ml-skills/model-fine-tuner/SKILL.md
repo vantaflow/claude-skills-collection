@@ -51,24 +51,24 @@ Validation obligatoire avant entraînement :
 from datasets import load_dataset
 ds = load_dataset("json", data_files={"train": "train.jsonl", "test": "test.jsonl"})
 
-# Vérifier la distribution des labels
+# Vérifier la distribution des labels (format Alpaca : le label est dans "output")
 from collections import Counter
-Counter(ds["train"]["label"])
+print(Counter(ds["train"]["output"]).most_common(20))
 
 # Vérifier les longueurs de tokens
 from transformers import AutoTokenizer
 tok = AutoTokenizer.from_pretrained("mistralai/Mistral-7B-v0.3")
-lengths = [len(tok(x["instruction"] + x["output"])["input_ids"]) for x in ds["train"]]
+lengths = [len(tok(x["instruction"] + x["input"] + x["output"])["input_ids"]) for x in ds["train"]]
 print(f"max={max(lengths)}, p95={sorted(lengths)[int(0.95*len(lengths))]}")
 ```
 
-Règle : si p95 > `max_seq_length`, tronquer ou filtrer — ne jamais silencieusement perdre des tokens en production.
+Règle : si p95 > `max_length`, tronquer ou filtrer — ne jamais silencieusement perdre des tokens en production.
 
 ### 3. Configurer LoRA / QLoRA
 
 ```python
 from transformers import AutoModelForCausalLM, BitsAndBytesConfig
-from peft import LoraConfig, get_peft_model, TaskType
+from peft import LoraConfig, TaskType, prepare_model_for_kbit_training
 import torch
 
 # QLoRA 4-bit (≈ 5 Go pour 7B)
@@ -84,6 +84,7 @@ model = AutoModelForCausalLM.from_pretrained(
     quantization_config=bnb_config,
     device_map="auto",
 )
+model = prepare_model_for_kbit_training(model)
 
 lora_config = LoraConfig(
     r=16,              # rang : 8 (léger) → 64 (expressif)
@@ -94,9 +95,9 @@ lora_config = LoraConfig(
     task_type=TaskType.CAUSAL_LM,
 )
 
-model = get_peft_model(model)
-model.print_trainable_parameters()
-# → "trainable params: 4,194,304 || all params: 3,756,462,080 || trainable%: 0.1117"
+# Pas de get_peft_model ici : SFTTrainer pose l'adaptateur lui-même avec peft_config (étape 4).
+# Passer un PeftModel ET peft_config lève une erreur.
+# Ordre de grandeur attendu : 13,6 M paramètres entraînables sur 7,26 Md, soit 0,19 %
 ```
 
 Choix du rang `r` :
@@ -107,38 +108,50 @@ Choix du rang `r` :
 ### 4. Hyperparamètres d'entraînement
 
 ```python
-from transformers import TrainingArguments
-from trl import SFTTrainer
+# Syntaxe TRL 1.x / Transformers 5.x
+from trl import SFTConfig, SFTTrainer
 
-args = TrainingArguments(
+def to_text(ex):   # format Alpaca → texte ; inutile avec un dataset ChatML ("messages")
+    return (f"### Instruction:\n{ex['instruction']}\n\n### Entrée:\n{ex['input']}\n\n"
+            f"### Réponse:\n{ex['output']}")
+
+args = SFTConfig(
     output_dir="./checkpoints",
+    max_length=2048,                    # ex-max_seq_length ; défaut 1024 : le reste est tronqué
     num_train_epochs=3,
     per_device_train_batch_size=4,
     gradient_accumulation_steps=4,      # batch effectif = 16
     learning_rate=2e-4,                 # LoRA : 1e-4 à 3e-4 ; full FT : 5e-5
     lr_scheduler_type="cosine",
-    warmup_ratio=0.05,
+    warmup_steps=0.05,                  # < 1 : fraction des pas (remplace warmup_ratio)
     weight_decay=0.01,
     bf16=True,
     gradient_checkpointing=True,        # économise ~30 % VRAM
     logging_steps=10,
     save_strategy="epoch",
-    evaluation_strategy="epoch",
+    eval_strategy="epoch",              # ex-evaluation_strategy
     load_best_model_at_end=True,
+    metric_for_best_model="eval_loss",
     report_to="wandb",                  # ou "mlflow"
+    seed=42,
 )
+
+# Le meilleur checkpoint est choisi sur la validation ; le test set reste intact pour l'étape 6
+split = ds["train"].train_test_split(test_size=0.1, seed=42)
 
 trainer = SFTTrainer(
     model=model,
     args=args,
-    train_dataset=ds["train"],
-    eval_dataset=ds["test"],
-    dataset_text_field="text",
-    max_seq_length=2048,
+    train_dataset=split["train"],
+    eval_dataset=split["test"],
+    formatting_func=to_text,
     peft_config=lora_config,
 )
 trainer.train()
+trainer.save_model("./checkpoints/best")   # adaptateur seul, chemin utilisé à l'étape 7
 ```
+
+À l'inférence, reprendre exactement le même gabarit de texte, arrêté après `### Réponse:`.
 
 Référence GPU / batch size pour Mistral-7B QLoRA :
 
@@ -154,6 +167,8 @@ Référence GPU / batch size pour Mistral-7B QLoRA :
 ```python
 from transformers import EarlyStoppingCallback
 
+# Avant trainer.train(). Patience comptée en évaluations : avec 3 epochs et une évaluation par epoch,
+# une patience de 3 ne se déclenche jamais → évaluer plus souvent (eval_strategy="steps")
 trainer.add_callback(EarlyStoppingCallback(early_stopping_patience=3))
 ```
 
@@ -189,16 +204,17 @@ Tests manuels indispensables : 20–30 exemples représentatifs + 10 cas limites
 from peft import PeftModel
 
 base_model = AutoModelForCausalLM.from_pretrained(
-    "mistralai/Mistral-7B-v0.3", torch_dtype=torch.bfloat16
+    "mistralai/Mistral-7B-v0.3", dtype=torch.bfloat16
 )
 merged = PeftModel.from_pretrained(base_model, "./checkpoints/best")
 merged = merged.merge_and_unload()
 
-merged.save_pretrained("./final-model", safe_serialization=True)
-tokenizer.save_pretrained("./final-model")
+merged.save_pretrained("./final-model")   # safetensors, seul format depuis Transformers 5
+tok.save_pretrained("./final-model")
 
-# Export GGUF pour déploiement CPU/edge (via llama.cpp)
-# python llama.cpp/convert_hf_to_gguf.py ./final-model --outtype q5_k_m
+# Export GGUF pour déploiement CPU/edge (via llama.cpp) : convertir, PUIS quantifier
+# python llama.cpp/convert_hf_to_gguf.py ./final-model --outfile model-f16.gguf --outtype f16
+# llama-quantize model-f16.gguf model-q5_k_m.gguf Q5_K_M
 ```
 
 ### 8. Itération ciblée
@@ -206,11 +222,12 @@ tokenizer.save_pretrained("./final-model")
 Analyser les erreurs par catégorie :
 
 ```python
-errors = [(ex["input"], pred, ref) for pred, ref in zip(preds, refs) if pred != ref]
+errors = [(ex["input"], pred, ref) for ex, pred, ref in zip(eval_set, preds, refs) if pred != ref]
 # Regrouper par type d'erreur → enrichir le dataset là où ça échoue
+# eval_set = la validation : corriger d'après les erreurs du test set le contamine
 ```
 
-Ajouter des exemples synthétiques (GPT-4o, Claude) pour les cas rares, en vérifiant manuellement un échantillon de 10 %.
+Ajouter des exemples synthétiques pour les cas rares, en vérifiant manuellement un échantillon de 10 %. **Lire d'abord les conditions du fournisseur** : Anthropic interdit d'entraîner avec les sorties de Claude un modèle concurrent des siens ([règle officielle](https://support.claude.com/en/articles/12326764-can-i-use-my-outputs-to-train-an-ai-model)), et OpenAI a une clause proche. Un modèle ouvert à licence permissive évite la question.
 
 ---
 
@@ -232,14 +249,14 @@ Ajouter des exemples synthétiques (GPT-4o, Claude) pour les cas rares, en véri
 
 **Export**
 - Déployer l'adaptateur sans fusion → dépendance à la lib PEFT en production, latence supplémentaire.
-- Publier le modèle fusionné sans vérifier la licence de la base (ex: LLaMA 3 — usage commercial limité).
+- Publier le modèle fusionné sans vérifier la licence de la base (ex : licences Llama — nom et mentions imposés, accord de Meta au-delà de 700 M d'utilisateurs actifs par mois).
 
 ---
 
 ## Bonnes pratiques 2026
 
-- **unsloth** : bibliothèque qui accélère QLoRA de 2×, réduit la VRAM de 60 %, compatible HuggingFace. À préférer pour du fine-tuning mono-GPU.
-- **Flash Attention 2** : activer via `attn_implementation="flash_attention_2"` — réduit la VRAM quadratique en linéaire sur les longues séquences.
+- **unsloth** : bibliothèque qui accélère QLoRA jusqu'à 2×, réduit la VRAM jusqu'à 70 % (chiffres de l'éditeur), compatible HuggingFace. À préférer pour du fine-tuning mono-GPU.
+- **Attention optimisée** : SDPA est déjà actif par défaut dans PyTorch/Transformers. Flash Attention 2 (`attn_implementation="flash_attention_2"`, paquet `flash-attn`) sert surtout à l'entraînement sans padding.
 - **DPO / ORPO** après SFT : pour aligner le comportement sur des préférences humaines sans RLHF complet (TRL ≥ 0.9).
 - **Model card obligatoire** : documenter les données d'entraînement, les limites connues et les métriques avant tout déploiement.
-- **Reproductibilité** : fixer `seed=42` dans `TrainingArguments` et versionner le dataset avec `datasets` SHA ou DVC.
+- **Reproductibilité** : fixer `seed=42` dans `SFTConfig` et versionner le dataset avec `datasets` SHA ou DVC.

@@ -127,7 +127,7 @@ CMD [&quot;uvicorn&quot;, &quot;main:app&quot;, &quot;--host&quot;, &quot;0.0.0.
 <hr>
 <h2>Étape 3 — Wrapper API robuste</h2>
 <pre><code class="lang-python"># main.py — FastAPI avec health checks et streaming
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 import asyncio, uuid, os
@@ -159,7 +159,7 @@ async def run_agent(req: AgentRequest):
     return StreamingResponse(stream(), media_type=&quot;text/event-stream&quot;)</code></pre>
 <hr>
 <h2>Étape 4 — State management externalisé (obligatoire)</h2>
-<p>Toute l'état doit vivre <strong>hors du processus</strong> pour permettre le scaling horizontal.</p>
+<p>Tout l'état doit vivre <strong>hors du processus</strong> pour permettre le scaling horizontal.</p>
 <pre><code class="lang-python">import redis.asyncio as redis
 import json
 
@@ -198,7 +198,7 @@ def run_long_agent(self, task_id: str, payload: dict):
 @app.post(&quot;/submit&quot;)
 async def submit(req: AgentRequest):
     task_id = str(uuid.uuid4())
-    run_long_agent.delay(task_id, req.dict())
+    run_long_agent.delay(task_id, req.model_dump())
     return {&quot;task_id&quot;: task_id, &quot;status_url&quot;: f&quot;/status/{task_id}&quot;}
 
 @app.get(&quot;/status/{task_id}&quot;)
@@ -226,14 +226,19 @@ spec:
       target:
         type: Utilization
         averageUtilization: 60</code></pre>
-<p><strong>Circuit breaker avec tenacity :</strong></p>
-<pre><code class="lang-python">from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+<p><strong>Retry avec tenacity</strong> (ce n'est pas un circuit breaker : pour couper après N échecs, ajouter par exemple le paquet <code>circuitbreaker</code>) :</p>
+<pre><code class="lang-python">from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception
 import httpx
+
+def is_transient(exc: BaseException) -&gt; bool:
+    if isinstance(exc, httpx.HTTPStatusError):  # ne pas rejouer une 400 ou une 401
+        return exc.response.status_code == 429 or exc.response.status_code &gt;= 500
+    return isinstance(exc, httpx.TransportError)
 
 @retry(
     stop=stop_after_attempt(3),
     wait=wait_exponential(multiplier=1, min=2, max=10),
-    retry=retry_if_exception_type(httpx.HTTPError)
+    retry=retry_if_exception(is_transient)
 )
 async def call_llm(prompt: str) -&gt; str:
     async with httpx.AsyncClient(timeout=25.0) as client:
@@ -261,12 +266,24 @@ envFrom:
 <pre><code class="lang-bash"># Rollback immédiat Kubernetes
 kubectl rollout undo deployment/agent
 kubectl rollout status deployment/agent
-
-# Canary : 10% vers v2, 90% vers v1 (nginx ingress)
-# Annoter l'ingress canary :
-kubectl annotate ingress agent-canary \
-  nginx.ingress.kubernetes.io/canary=&quot;true&quot; \
-  nginx.ingress.kubernetes.io/canary-weight=&quot;10&quot;</code></pre>
+</code></pre>
+<pre><code class="lang-yaml"># Canary : 10% vers v2, 90% vers v1 (Gateway API)
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: agent
+spec:
+  parentRefs:
+  - name: &lt;ma-gateway&gt;
+  rules:
+  - backendRefs:
+    - name: agent-v1
+      port: 8080
+      weight: 90
+    - name: agent-v2
+      port: 8080
+      weight: 10</code></pre>
+<p>Ne plus déployer <code>ingress-nginx</code> (annotations <code>nginx.ingress.kubernetes.io/canary-*</code>) : le projet Kubernetes l'a retiré en mars 2026, sans correctif de sécurité depuis (<a href="https://www.kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/" target="_blank" rel="noopener">annonce</a>).</p>
 <hr>
 <h2>Étape 9 — Observabilité minimale obligatoire (dès J1)</h2>
 <pre><code class="lang-python"># Prometheus metrics — instrumenter dès le début

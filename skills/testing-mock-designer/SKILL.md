@@ -58,9 +58,10 @@ when(repo.findById(42L)).thenReturn(Optional.of(new Order(42L)));
 
 **JavaScript/TypeScript — Jest**
 ```ts
-jest.mock('../services/emailService');
-const emailService = emailService as jest.Mocked<typeof emailService>;
-emailService.send.mockResolvedValue({ messageId: 'abc' });
+import { emailService } from '../services/emailService';
+jest.mock('../services/emailService'); // remonté avant les imports par babel-jest / ts-jest
+const mocked = jest.mocked(emailService);
+mocked.send.mockResolvedValue({ messageId: 'abc' });
 ```
 
 **Python — unittest.mock**
@@ -83,7 +84,7 @@ repo.Setup(r => r.GetById(1)).ReturnsAsync(ValidOrder());
 repo.Setup(r => r.GetById(0)).ReturnsAsync((Order?)null);
 
 // Erreur infrastructure
-repo.Setup(r => r.GetById(99)).ThrowsAsync(new DbException("timeout"));
+repo.Setup(r => r.GetById(99)).ThrowsAsync(new TimeoutException()); // DbException est abstraite
 ```
 
 Utiliser un **Object Mother** pour factoriser les données de test :
@@ -91,6 +92,7 @@ Utiliser un **Object Mother** pour factoriser les données de test :
 public static class OrderMother
 {
     public static Order Valid() => new Order { Id = 1, Amount = 100m, Status = OrderStatus.Pending };
+    // `with` exige que Order soit un record
     public static Order Expired() => Valid() with { CreatedAt = DateTime.UtcNow.AddDays(-31) };
 }
 ```
@@ -158,7 +160,7 @@ public class OrderRepositoryMockBuilder
 
     public OrderRepositoryMockBuilder ThatThrowsOnSave()
     {
-        _mock.Setup(r => r.Save(It.IsAny<Order>())).ThrowsAsync(new DbException());
+        _mock.Setup(r => r.Save(It.IsAny<Order>())).ThrowsAsync(new TimeoutException());
         return this;
     }
 
@@ -180,7 +182,7 @@ var repo = new OrderRepositoryMockBuilder().WithOrder(OrderMother.Valid()).Build
 | `It.IsAny<T>()` partout | Assertions trop laxistes | Matcher sur les valeurs pertinentes |
 | Partial mock (Spy sur classe concrète) | Mélange réel/simulé → faux positifs | Extraire une interface |
 | Mock sans `Verify` | Interaction non testée, mock inutile | Supprimer ou ajouter `Verify` |
-| Setup non utilisé | Test trompeur | Activer `MockBehavior.Strict` (Moq) |
+| Setup non utilisé | Test trompeur | `mock.VerifyAll()` (Moq) ; Mockito le signale avec ses strict stubs |
 | Fake avec logique complexe | Le fake devient un bug en lui-même | Tester le fake séparément |
 
 ---
@@ -188,12 +190,12 @@ var repo = new OrderRepositoryMockBuilder().WithOrder(OrderMother.Valid()).Build
 ## Bonnes pratiques 2026
 
 - **Préférer les fakes aux mocks** pour les repositories : plus stables, moins de fragmentation setup/verify.
-- **MockBehavior.Strict** (Moq) ou `NSubstitute.CheckCallsFor` : faire échouer les appels non configurés — évite les silences trompeurs.
+- **MockBehavior.Strict** (Moq) : faire échouer les appels non configurés — évite les silences trompeurs. NSubstitute n'a pas de mode strict : ajouter le paquet `NSubstitute.Analyzers` et vérifier avec `Received()` / `DidNotReceive()`.
 - **Contract tests** : valider que les fakes respectent le même contrat que les vraies implémentations (ex: Pact, Spring Contract).
 - **Horloge injectable** : ne jamais appeler `DateTime.UtcNow` en direct ; injecter `IClock` / `TimeProvider` (.NET 8+) pour contrôler le temps dans les tests.
-- **Éviter `Thread.Sleep` / délais réels** : mocker les timers, utiliser `FakeTimeProvider` (.NET 8).
+- **Éviter `Thread.Sleep` / délais réels** : mocker les timers, utiliser `FakeTimeProvider` (paquet `Microsoft.Extensions.TimeProvider.Testing`).
 - **Un fichier de mocks partagé par domaine** : `Mocks/OrderMocks.cs`, pas de setup inline dupliqué dans chaque test.
-- **Réinitialiser les mocks entre les tests** : `MockRepository.VerifyAll()` dans `TearDown`, ou `jest.clearAllMocks()` dans `afterEach`.
+- **Réinitialiser les mocks entre les tests** : en .NET, créer de nouveaux mocks pour chaque test (xUnit recrée la classe de test) ; en Jest, `jest.resetAllMocks()` dans `afterEach` (`clearAllMocks()` n'efface que les appels et garde les valeurs de retour).
 
 
 ## Communication Rules — MANDATORY

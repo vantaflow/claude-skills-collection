@@ -58,7 +58,7 @@ Développeur web / fullstack ?
   ├── Oui → GitHub Pages + Astro ou Next.js (contrôle total, SEO natif)
   └── Non → Designer / no-code ?
         ├── Visuels importants (UX/UI, motion) → Framer ou Webflow
-        ├── Rapidité de mise en ligne → Notion + Super.so ou Read.cv
+        ├── Rapidité de mise en ligne → Notion + Super.so
         └── Communauté créative → Behance (design) / Dribbble (UI)
 ```
 
@@ -95,7 +95,7 @@ La première fenêtre visible sans scroll doit contenir :
 
 <!-- Open Graph (partage LinkedIn/Twitter) -->
 <meta property="og:title" content="..." />
-<meta property="og:image" content="/og-cover.png" /> <!-- 1200×630px -->
+<meta property="og:image" content="https://mon-site.fr/og-cover.png" /> <!-- URL absolue, 1200×630px -->
 ```
 
 Checklist performance :
@@ -114,13 +114,13 @@ Checklist performance :
 # Travaillons ensemble
 
 📅 Prochain slot disponible : **septembre 2026**
-💶 Tarif journalier : sur demande (fourchette visible sur demande)
+💶 Tarif journalier : [fourchette, ex. 550–700 € HT]
 
 [Réserver un appel 30 min →] (lien Calendly ou Cal.com)
 [m@email.com]
 ```
 
-Ne pas mettre un formulaire complexe. Un lien vers un agenda + un email suffisent. Cal.com (open-source) remplace Calendly gratuitement.
+Ne pas mettre un formulaire complexe. Un lien vers un agenda + un email suffisent. Cal.com remplace Calendly (offre gratuite ; code fermé depuis avril 2026, version communautaire à auto-héberger : Cal.diy, licence MIT).
 
 ---
 

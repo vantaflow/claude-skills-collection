@@ -233,7 +233,7 @@ esp_sleep_enable_timer_wakeup(30e6); // 30s
 esp_deep_sleep_start();</code></pre>
 <p>Consommation indicative :</p>
 <ul>
-<li>Uno actif : ~50 mA | sleep : ~35 µA avec watchdog</li>
+<li>Carte Uno active : ~50 mA | en sleep : encore ~35 <strong>mA</strong> (régulateur, puce USB et LED restent alimentés) — pour une batterie, prendre un ATmega328P nu ou un Pro Mini sans LED ni régulateur, qui descend sous le mA puis à quelques µA</li>
 <li>ESP32 actif : ~240 mA | deep sleep : ~10 µA</li>
 </ul>
 <hr>

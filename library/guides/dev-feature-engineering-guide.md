@@ -78,9 +78,10 @@ oe = OrdinalEncoder(categories=[["bas","moyen","haut"]])
 # ⚠ Toujours avec cross-validation pour éviter le leakage
 te = TargetEncoder(smooth="auto", cv=5)
 
-# Fréquence encoding (cardinalité très élevée, sans leakage)
-freq = df["col"].value_counts(normalize=True)
-df["col_freq"] = df["col"].map(freq)
+# Fréquence encoding (cardinalité très élevée) : fréquences calculées sur le train seul
+freq = X_train["col"].value_counts(normalize=True)
+X_train["col_freq"] = X_train["col"].map(freq)
+X_test["col_freq"]  = X_test["col"].map(freq).fillna(0)
 ```
 
 **Règle cardinale** : Un encoder appris (TargetEncoder, scaler) doit être `.fit()` **uniquement sur X_train**.
@@ -129,13 +130,13 @@ df["is_weekend"] = df["dow"].isin([5, 6]).astype(int)
 df["heure_sin"] = np.sin(2 * np.pi * df["heure"] / 24)
 df["heure_cos"] = np.cos(2 * np.pi * df["heure"] / 24)
 
-# Lag features (séries temporelles)
+# Lag features (séries temporelles, df trié par date)
 df["lag_1"]  = df["valeur"].shift(1)
 df["lag_7"]  = df["valeur"].shift(7)
 
-# Rolling stats
-df["roll_mean_7"] = df["valeur"].rolling(7).mean()
-df["roll_std_7"]  = df["valeur"].rolling(7).std()
+# Rolling stats : shift(1) d'abord, sinon la fenêtre contient la valeur du jour à prédire (leakage)
+df["roll_mean_7"] = df["valeur"].shift(1).rolling(7).mean()
+df["roll_std_7"]  = df["valeur"].shift(1).rolling(7).std()
 ```
 
 ---
@@ -174,7 +175,7 @@ from sklearn.feature_selection import VarianceThreshold
 vt = VarianceThreshold(threshold=0.01)
 
 # Supprimer les features très corrélées (> 0.95)
-corr_matrix = df.corr().abs()
+corr_matrix = df.corr(numeric_only=True).abs()
 upper = corr_matrix.where(np.triu(np.ones(corr_matrix.shape), k=1).astype(bool))
 to_drop = [col for col in upper.columns if any(upper[col] > 0.95)]
 
@@ -231,7 +232,7 @@ full_pipeline.fit(X_train, y_train)
 | **Target encoding sans CV** | Overfitting caché | Utiliser `TargetEncoder(cv=5)` ou leave-one-out |
 | **Normaliser des arbres** | Perte de temps, pas d'impact | Supprimer scalers pour XGBoost/LightGBM |
 | **Trop de features** | Curse of dimensionality, lenteur | Sélectionner < 50–100 features significatives |
-| **Log sur valeurs négatives** | NaN silencieux | Utiliser `log1p` ou Yeo-Johnson |
+| **Log sur valeurs négatives** | NaN silencieux | Utiliser Yeo-Johnson (`log1p` règle le 0, pas les valeurs ≤ -1) |
 | **Rolling sans groupby** | Fuite entre séries d'entités différentes | Toujours `df.groupby("entity_id")["val"].rolling(n)` |
 | **One-hot sur cardinalité > 50** | Explosion de dimensions | Target encoding ou embeddings |
 

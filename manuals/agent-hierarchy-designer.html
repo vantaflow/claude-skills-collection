@@ -201,30 +201,41 @@ class ManagerAgent:
         for w in idle[:-1]:  # Garder au moins 1 worker actif
             w.terminate()</code></pre>
 <h2>8. Implémentation par framework (2026)</h2>
-<p><strong>LangGraph Supervisor</strong> (recommandé pour hiérarchies dynamiques) :</p>
-<pre><code class="lang-python">from langgraph.prebuilt import create_react_agent
-from langgraph_supervisor import create_supervisor
+<p><strong>LangChain / LangGraph — superviseur avec sous-agents en outils</strong> (recommandé pour hiérarchies dynamiques) :</p>
+<pre><code class="lang-python">from langchain.agents import create_agent
+from langchain.tools import tool
 
-research = create_react_agent(model, [web_search, db_query], name=&quot;researcher&quot;)
-writer   = create_react_agent(model, [write_doc], name=&quot;writer&quot;)
+research = create_agent(model, [web_search, db_query], system_prompt=&quot;Tu es chercheur.&quot;)
+writer   = create_agent(model, [write_doc], system_prompt=&quot;Tu es rédacteur.&quot;)
 
-supervisor = create_supervisor(
-    agents=[research, writer],
-    model=model,
-    prompt=&quot;Coordonne la recherche et la rédaction. Agrège les résultats.&quot;
+@tool(&quot;researcher&quot;, description=&quot;Recherche d'informations (web, base de données).&quot;)
+def call_researcher(query: str) -&gt; str:
+    out = research.invoke({&quot;messages&quot;: [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: query}]})
+    return out[&quot;messages&quot;][-1].text
+
+@tool(&quot;writer&quot;, description=&quot;Rédaction à partir des informations fournies.&quot;)
+def call_writer(brief: str) -&gt; str:
+    out = writer.invoke({&quot;messages&quot;: [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: brief}]})
+    return out[&quot;messages&quot;][-1].text
+
+supervisor = create_agent(
+    model,
+    [call_researcher, call_writer],
+    system_prompt=&quot;Coordonne la recherche et la rédaction. Agrège les résultats.&quot;,
 )
 result = supervisor.invoke({&quot;messages&quot;: [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: task}]})</code></pre>
+<p><code>create_react_agent</code> (<code>langgraph.prebuilt</code>) est déprécié depuis LangGraph 1.0, et LangChain recommande ce schéma à la place de <code>langgraph-supervisor</code> (<a href="https://docs.langchain.com/oss/python/migrate/langgraph-supervisor" target="_blank" rel="noopener">migration</a>).</p>
 <p><strong>CrewAI Hierarchical Process</strong> (recommandé pour équipes à rôles fixes) :</p>
 <pre><code class="lang-python">from crewai import Crew, Process
 
 crew = Crew(
-    agents=[manager_agent, researcher, writer, validator],
+    agents=[researcher, writer, validator],  # le manager n'y figure jamais : CrewAI le refuse
     tasks=[research_task, write_task, validate_task],
     process=Process.hierarchical,
-    manager_llm=ChatOpenAI(model=&quot;gpt-4o&quot;),
+    manager_agent=manager_agent,  # ou manager_llm=&quot;gpt-6.2-sol&quot;
 )
 result = crew.kickoff()</code></pre>
-<p><strong>AutoGen GroupChatManager imbriqués</strong> (pour hiérarchies à 3+ niveaux) :</p>
+<p><strong>GroupChatManager imbriqués</strong> (pour hiérarchies à 3+ niveaux, code existant AG2 Classic — AutoGen est archivé par Microsoft, voir <code>autogen-guide</code>) :</p>
 <pre><code class="lang-python">from autogen import GroupChat, GroupChatManager
 
 inner_group = GroupChat(agents=[worker1, worker2], messages=[], max_round=5)

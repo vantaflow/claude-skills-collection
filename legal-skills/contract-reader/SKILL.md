@@ -137,6 +137,6 @@ Conclure par une synthèse à trois niveaux :
 
 - **Contrats SaaS / IA** : vérifier les clauses d'utilisation des données pour entraînement de modèles et la portabilité des données
 - **Contrats internationaux** : vérifier la conformité RGPD si transfert de données hors UE (clauses contractuelles types SCCs)
-- **Contrats de prestation freelance** : depuis la loi PACTE et ses décrets, vérifier la présomption de salariat dans les secteurs réglementés
+- **Contrats de prestation freelance** : un indépendant immatriculé est présumé non salarié (art. L8221-6 Code du travail), mais le juge peut requalifier en salariat s'il existe un lien de subordination permanente ; pour le travail de plateforme, suivre la transposition de la directive (UE) 2024/2831
 - **Baux commerciaux** : indexation ILAT ou ILC selon le secteur — bien vérifier l'indice contractualisé
 - **Archivage** : conseiller de conserver le contrat signé + échanges email associés pendant toute la durée + 5 ans minimum

@@ -44,7 +44,7 @@ Créatif/édito   : palette vive custom — jamais réutiliser les mêmes entre 
 Heading + Body             Caractère
 ─────────────────────────────────────────────────────
 Fraunces + DM Sans         Éditorial, premium
-Clash Display + Inter      Tech moderne, SaaS
+Clash Display + Inter      Tech moderne, SaaS (Clash Display : voir Fontshare ci-dessous)
 Playfair Display + Lato    Corporate élégant
 Syne + Manrope             Créatif, startup
 Space Grotesk + Nunito     Accessible, B2C
@@ -102,6 +102,10 @@ Space Grotesk + Nunito     Accessible, B2C
 </body>
 </html>
 ```
+
+Clash Display n'est pas sur Google Fonts (l'URL renvoie une erreur 400) : la charger depuis Fontshare avec `<link href="https://api.fontshare.com/v2/css?f[]=clash-display@400,500,600,700&display=swap" rel="stylesheet">` et garder Google Fonts pour l'autre police.
+
+Ce CDN sert Tailwind **v3** (la config `tailwind.config` ci-dessus ne vaut que pour la v3) et reste réservé aux maquettes : en production, compiler Tailwind et figer la version de Lucide au lieu de `@latest`.
 
 **Commande de livraison :**
 ```bash

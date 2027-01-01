@@ -102,7 +102,7 @@ sysbench oltp_write_only ... run
 # Règle de base : 70-80 % de la RAM dédiée MySQL
 innodb_buffer_pool_size      = 12G          # ex. serveur 16 Go
 innodb_buffer_pool_instances = 8            # 1 par Go, max 64
-innodb_log_file_size         = 1G           # viser 1 heure de redo log
+innodb_redo_log_capacity     = 2G           # viser 1 heure de redo log ; MariaDB : innodb_log_file_size
 innodb_flush_log_at_trx_commit = 1          # 0/2 = perf + risque perte données
 innodb_io_capacity           = 2000         # SSD NVMe ; 200 pour HDD
 innodb_io_capacity_max       = 4000
@@ -160,7 +160,7 @@ sync_binlog             = 1
 # Replica
 server_id               = 2
 relay_log               = /var/log/mysql/relaylog
-read_only               = ON
+super_read_only         = ON   # bloque aussi les comptes administrateurs (active read_only)
 replica_preserve_commit_order = ON   # MySQL 8.0+
 ```
 
@@ -171,6 +171,7 @@ CHANGE REPLICATION SOURCE TO
   SOURCE_HOST='192.168.1.10',
   SOURCE_USER='repl',
   SOURCE_PASSWORD='xxx',
+  SOURCE_SSL=1,              -- sans TLS, caching_sha2_password (défaut) exige GET_SOURCE_PUBLIC_KEY=1
   SOURCE_AUTO_POSITION=1;    -- GTID
 START REPLICA;
 SHOW REPLICA STATUS\G        -- vérifier Seconds_Behind_Source = 0
@@ -179,11 +180,15 @@ SHOW REPLICA STATUS\G        -- vérifier Seconds_Behind_Source = 0
 Distribuer les lectures avec **ProxySQL** :
 
 ```sql
--- ProxySQL admin
-INSERT INTO mysql_query_rules (rule_id, active, match_pattern, destination_hostgroup)
-VALUES (10, 1, '^SELECT', 20);  -- hostgroup 20 = replicas
+-- ProxySQL admin : hostgroup 10 = source, 20 = replicas (comptes avec default_hostgroup = 10)
+INSERT INTO mysql_query_rules (rule_id, active, match_digest, destination_hostgroup, apply) VALUES
+  (10, 1, '^SELECT.*FOR UPDATE', 10, 1),   -- lectures verrouillantes : sur la source
+  (20, 1, '^SELECT', 20, 1);
 LOAD MYSQL QUERY RULES TO RUNTIME;
+SAVE MYSQL QUERY RULES TO DISK;
 ```
+
+ProxySQL déconseille cette règle générique en production (transactions, variables de session, lecture d'une ligne pas encore répliquée) : repérer les SELECT coûteux dans `stats_mysql_query_digest` et ne router que ceux-là.
 
 ---
 
@@ -200,10 +205,11 @@ Métriques clés à surveiller (Prometheus + mysqld_exporter ou PMM) :
 | `mysql_global_status_aborted_connects` | > 0 croissant |
 
 ```bash
-# mysqld_exporter (Prometheus)
+# mysqld_exporter (Prometheus) — la variable DATA_SOURCE_NAME n'est plus lue.
+# exporter.cnf : section [client] avec host (pas localhost, qui désigne le conteneur), user et password
 docker run -d -p 9104:9104 \
-  -e DATA_SOURCE_NAME="exporter:xxx@tcp(localhost:3306)/" \
-  prom/mysqld-exporter
+  -v "$(pwd)/exporter.cnf:/.my.cnf:ro" \
+  prom/mysqld-exporter:v0.21.0
 ```
 
 ---
@@ -230,7 +236,7 @@ Archivage automatique des vieilles données : préférer le **partitionnement pa
 
 ## Garde-fous / Anti-patterns / Pièges
 
-- **Ne jamais toucher `innodb_log_file_size` à chaud** — nécessite un arrêt propre + suppression des anciens iblogfile* sous MySQL 5.x ; MySQL 8 gère ça dynamiquement.
+- **`innodb_log_file_size` ne se change pas à chaud** — arrêt propre nécessaire. MySQL 8.4 le déprécie au profit d'`innodb_redo_log_capacity`, modifiable par `SET GLOBAL`. Ne jamais supprimer à la main les fichiers de redo log d'un serveur arrêté brutalement.
 - **`query_cache` désactivé en MySQL 8+** — toute tentative de l'activer lève une erreur ; utiliser ProxySQL query cache ou un cache applicatif (Redis).
 - **`max_connections` × buffers_par_connexion** peut dépasser la RAM et tuer le serveur par OOM. Toujours calculer avant d'augmenter.
 - **Index sur colonnes de faible cardinalité** (ex. `status` avec 3 valeurs) inutile sauf en composite. L'optimiseur préférera un full scan.
@@ -241,7 +247,7 @@ Archivage automatique des vieilles données : préférer le **partitionnement pa
 
 ## Bonnes pratiques 2026
 
-- Utiliser **MySQL 8.4 LTS** ou **MariaDB 11.x** ; éviter les branches EOL.
+- Utiliser **MySQL 8.4 ou 9.7 LTS**, ou une LTS **MariaDB** (11.4, 11.8, 12.3) ; MySQL 8.0 n'est plus corrigé depuis avril 2026.
 - Activer les **histogrammes de colonnes** (`ANALYZE TABLE … UPDATE HISTOGRAM ON col`) pour les colonnes non-indexées dans les filtres.
 - Préférer **`gh-ost`** à `pt-osc` pour les ALTER sans verrou sur MySQL 8+ (meilleure gestion des GTID).
 - Déployer **ProxySQL 2.x** avec multiplexage de connexions pour réduire la pression sur `max_connections`.

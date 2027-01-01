@@ -99,6 +99,8 @@ Structure recommandée par exemple :
 
 Forcer le scratchpad uniquement quand nécessaire : chaque token de thinking augmente latence et coût.
 
+Sur un modèle à raisonnement intégré (Claude actuels, GPT-5 et suivants), ne pas l'imposer dans le prompt : régler l'effort via l'API (`output_config.effort` chez Claude, `reasoning.effort` chez OpenAI). Demander en plus un bloc `<thinking>` fait payer deux fois le raisonnement et peut être refusé par Claude (`stop_details.category: "reasoning_extraction"`).
+
 ### 6. Descriptions d'outils
 
 Modèle à suivre pour chaque outil :
@@ -111,10 +113,15 @@ Modèle à suivre pour chaque outil :
     "UTILISER pour : retrouver un virement, vérifier un débit. "
     "NE PAS UTILISER pour : calculs, infos non transactionnelles."
   ),
-  "parameters": {
-    "account_id": {"type": "string", "example": "123456"},
-    "date_from":  {"type": "string", "format": "YYYY-MM-DD"},
-    "limit":      {"type": "integer", "default": 20, "max": 100}
+  # JSON Schema — clé "input_schema" chez Anthropic, "parameters" chez OpenAI
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "account_id": {"type": "string", "description": "Identifiant du compte, ex : 123456"},
+      "date_from":  {"type": "string", "format": "date", "description": "AAAA-MM-JJ"},
+      "limit":      {"type": "integer", "description": "1 à 100, 20 par défaut"}
+    },
+    "required": ["account_id"]
   }
 }
 ```
@@ -141,13 +148,19 @@ variante_B = prompt modifié (une seule variable changée)
 
 Evaluer sur le dataset d'évaluation :
 - taux_succes_A vs taux_succes_B
-- p-value < 0.05 requis pour déployer (test de proportion z-test)
-- si delta < 2% : ne pas déployer, bruit statistique
+- p-value < 0.05 requis pour déployer
+- si delta < 2% : gain trop faible pour valoir le risque, même significatif
 
-# Exemple Python rapide (z-test sur taux de succès)
-from statsmodels.stats.proportion import proportions_ztest
-stat, p = proportions_ztest([ok_B, ok_A], [n_B, n_A])
-print(f"p={p:.4f} — {'DEPLOY' if p < 0.05 else 'SKIP'}")
+# A et B jugés sur les MÊMES cas → test apparié (McNemar), pas un z-test de proportions
+from statsmodels.stats.contingency_tables import mcnemar
+b_gagne = sum(b and not a for a, b in zip(ok_A, ok_B))   # listes de booléens, même ordre
+a_gagne = sum(a and not b for a, b in zip(ok_A, ok_B))
+p = mcnemar([[0, b_gagne], [a_gagne, 0]], exact=True).pvalue
+# Le test est bilatéral : p < 0.05 peut aussi vouloir dire que B est PIRE
+print(f"p={p:.4f} — {'DEPLOY' if p < 0.05 and b_gagne > a_gagne else 'SKIP'}")
+
+# Trafic réel réparti entre A et B (échantillons indépendants) :
+# proportions_ztest([ok_B, ok_A], [n_B, n_A], alternative="larger")
 ```
 
 Ne déployer une variante que si l'amélioration est significative ET si le gain justifie l'éventuelle augmentation de coût/latence.

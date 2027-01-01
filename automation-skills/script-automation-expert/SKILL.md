@@ -13,7 +13,7 @@ description: Automatisation par scripts (PowerShell, Python, Bash) pour tâches 
 | Manipulation fichiers | ✅ natif | ✅ natif | ✅ via `pathlib` |
 | API REST | `curl` | `Invoke-RestMethod` | `requests` / `httpx` |
 | Parsing JSON/XML | `jq` requis | natif `ConvertFrom-Json` | natif `json` |
-| Disponibilité par défaut | Linux/macOS | Windows Server 2016+ | à installer |
+| Disponibilité par défaut | Linux/macOS | Windows : 5.1 (`powershell`) ; la 7 (`pwsh`), utilisée ici, est à installer | Souvent sous Linux, sinon à installer |
 | Tests unitaires | `bats` | `Pester` | `pytest` |
 
 **Règle** : si le script tourne sur plusieurs OS ou consomme des API complexes → Python. Si c'est pur Windows/AD/Azure → PowerShell. Si c'est du glue CLI Linux → Bash.
@@ -137,7 +137,8 @@ Jamais de credential en clair. Options par priorité :
 ### Étape 4 — Gestion d'erreurs et retries
 
 ```python
-import time, functools
+import functools, time
+import requests
 
 def retry(max_attempts=3, backoff=2.0, exceptions=(Exception,)):
     def decorator(fn):
@@ -156,9 +157,12 @@ def retry(max_attempts=3, backoff=2.0, exceptions=(Exception,)):
         return wrapper
     return decorator
 
+# Réessayer seulement ce qui est temporaire, et jamais un POST non idempotent
 @retry(max_attempts=3, exceptions=(requests.Timeout, requests.ConnectionError))
 def fetch_data(url: str) -> dict:
-    return requests.get(url, timeout=10).json()
+    r = requests.get(url, timeout=10)
+    r.raise_for_status()  # sinon une page d'erreur 500 passe pour une réponse
+    return r.json()
 ```
 
 ### Étape 5 — Planifier l'exécution
@@ -182,14 +186,30 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 ```
+Le timer lance le service du même nom, à créer aussi :
+```ini
+# /etc/systemd/system/process.service
+[Unit]
+Description=Process invoices
+
+[Service]
+Type=oneshot
+User=process
+ExecStart=/usr/bin/python3 /opt/scripts/process.py --input-dir /data
+TimeoutStartSec=2h
+```
+Puis `sudo systemctl daemon-reload && sudo systemctl enable --now process.timer` ; contrôle : `systemctl list-timers` et `journalctl -u process.service`.
 
 **Windows Task Scheduler via PowerShell** :
 ```powershell
 $action  = New-ScheduledTaskAction -Execute "pwsh" -Argument "-File C:\scripts\process.ps1"
 $trigger = New-ScheduledTaskTrigger -Daily -At "02:30"
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+# Sans -Principal, la tâche ne tourne que si l'utilisateur a une session ouverte.
+# Compte de service géré (gMSA) à droits limités ; éviter -RunLevel Highest sans besoin réel.
+$principal = New-ScheduledTaskPrincipal -UserId 'DOMAINE\svc-process$' -LogonType Password
 Register-ScheduledTask -TaskName "ProcessInvoices" -Action $action `
-    -Trigger $trigger -Settings $settings -RunLevel Highest
+    -Trigger $trigger -Settings $settings -Principal $principal
 ```
 
 ### Étape 6 — Alertes en cas d'échec
@@ -210,9 +230,9 @@ def alert_failure(script_name: str, error: str):
 
 Slack (webhook) :
 ```bash
-curl -s -X POST "$SLACK_WEBHOOK" \
-  -H "Content-Type: application/json" \
-  -d "{\"text\":\"❌ *process.sh* en échec : $ERROR_MSG\"}"
+# jq échappe le message : un guillemet dans l'erreur casserait un JSON écrit à la main
+jq -n --arg t "❌ *process.sh* en échec : $ERROR_MSG" '{text: $t}' |
+  curl -sf --max-time 10 -X POST "$SLACK_WEBHOOK" -H "Content-Type: application/json" -d @-
 ```
 
 ### Étape 7 — Tester
@@ -263,7 +283,7 @@ my-script/
 ## 4. Bonnes pratiques 2026
 
 - **`set -euo pipefail`** en tête de tout script Bash — stoppe à la première erreur, détecte les variables non définies, propage les échecs dans les pipes.
-- **`uv`** remplace `pip` + `venv` pour Python : `uv run process.py` gère l'environnement isolé sans setup préalable.
+- **`uv`** remplace `pip` + `venv` pour Python : `uv run process.py` gère l'environnement isolé sans setup préalable, avec les dépendances du projet ou celles déclarées en tête du script (`uv add --script process.py requests`).
 - **Structured logging JSON** en production (Python `structlog`, PowerShell `Write-Information` avec tags) pour l'ingestion dans ELK/Loki.
 - **Limite de durée** sur les tâches planifiées : toujours définir un timeout max pour éviter les runs zombies.
 - **Atomicité** : écrire dans un fichier `.tmp` puis renommer — jamais écrire directement le fichier destination (évite les lectures partielles).

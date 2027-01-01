@@ -29,7 +29,9 @@ import subprocess, pathlib
 
 def read_file(path: str) -> dict:
     p = pathlib.Path(path)
-    return {"content": p.read_text(encoding="utf-8"), "exists": p.exists()}
+    if not p.exists():
+        return {"content": None, "exists": False}
+    return {"content": p.read_text(encoding="utf-8"), "exists": True}
 
 def write_file(path: str, content: str) -> dict:
     pathlib.Path(path).write_text(content, encoding="utf-8")
@@ -49,8 +51,9 @@ Outils minimaux requis : `read_file`, `write_file`, `run_command`, `search_code`
 
 **Docker** (auto-hébergé) :
 ```bash
+# --network=none : pas d'accès réseau
 docker run --rm \
-  --network=none \          # pas d'accès réseau
+  --network=none \
   --memory=512m \
   --cpus=1 \
   --read-only \
@@ -62,7 +65,7 @@ docker run --rm \
 **E2B** (sandbox managé, plus simple) :
 ```python
 from e2b_code_interpreter import Sandbox
-with Sandbox() as sbx:
+with Sandbox.create() as sbx:
     result = sbx.run_code("print('hello')")
     print(result.text)
 ```
@@ -101,7 +104,7 @@ Format de plan attendu en sortie LLM avant toute écriture :
 5. Risques identifiés : [liste]
 ```
 
-Utilise un modèle fort (Claude Opus / GPT-4o) pour la planification, un modèle plus rapide pour l'exécution. Sépare les deux appels.
+Utilise un modèle fort (Claude Opus 5.6 / GPT-6.3 Astra) pour la planification, un modèle plus rapide pour l'exécution. Sépare les deux appels.
 
 ### 5. Génération de code contextualisée
 
@@ -135,7 +138,7 @@ for attempt in range(MAX_ITER):
     result = run_tests("tests/")
     if result["returncode"] == 0:
         break
-    context += f"\n## Erreur tentative {attempt+1}\n{result['stderr']}"
+    context += f"\n## Erreur tentative {attempt+1}\n{result['stdout']}\n{result['stderr']}"  # pytest écrit ses échecs sur stdout
 else:
     raise RuntimeError("Agent bloqué après 8 tentatives — escalade manuelle requise")
 ```
@@ -150,7 +153,7 @@ semgrep --config=auto .               # patterns de vulnérabilité
 ```
 
 ```python
-def auto_review(files: list[str]) -> bool:
+def auto_review(files: list[str]) -> tuple[bool, list[str]]:
     critical_issues = []
     for tool, cmd in [("ruff", "ruff check {f}"), ("bandit", "bandit {f} -ll")]:
         for f in files:
@@ -197,11 +200,11 @@ Métriques clés : task completion rate, taux de vert au 1er essai, nb d'itérat
 
 ### 10. Benchmark et évaluation
 
-- **SWE-bench** : résolution de vraies issues GitHub — référence du secteur.
+- **SWE-bench** : résolution de vraies issues GitHub. À lire avec prudence : OpenAI n'utilise plus la variante *Verified* (contaminée par l'entraînement des modèles) et a retiré sa recommandation de *Pro* en juillet 2026 (environ 30 % de tâches défectueuses, [source](https://openai.com/index/separating-signal-from-noise-coding-evaluations/)).
 - **HumanEval / MBPP** : génération de fonctions isolées.
 - **Tests internes** : crée un jeu de 20 tâches représentatives de ton domaine, rejoue-les à chaque release.
 
-Seuils cibles pour un agent production-ready : >40% SWE-bench verified, >85% tests verts au 1er essai, <5 itérations en moyenne.
+Seuils cibles pour un agent production-ready, mesurés sur tes tests internes et non sur un score SWE-bench : >85% tests verts au 1er essai, <5 itérations en moyenne.
 
 ## Garde-fous et anti-patterns
 
@@ -217,11 +220,11 @@ Seuils cibles pour un agent production-ready : >40% SWE-bench verified, >85% tes
 
 ## Frameworks recommandés (2026)
 
-- **SWE-agent** : référence open-source pour agents SWE-bench.
+- **mini-SWE-agent** : open source, remplace SWE-agent (recommandé par la même équipe).
 - **Aider** : CLI mature, intègre git nativement, support multi-modèle.
-- **AutoGen** : multi-agents, bonne orchestration planner/executor.
+- **Microsoft Agent Framework** : multi-agents, orchestration planner/executor (successeur d'AutoGen, archivé par Microsoft).
 - **E2B** : sandboxing managé, prêt en 5 min, facturation à l'usage.
 - **LangChain Agents** : si tu as déjà l'écosystème LangChain.
-- **Claude Code SDK** (Anthropic) : pour intégrer directement dans des pipelines Claude.
+- **Claude Agent SDK** (Anthropic, ex-Claude Code SDK ; `claude-agent-sdk`) : pour intégrer directement dans des pipelines Claude.
 
 Priorise **fiabilité** (sandbox, tests, limites d'itérations) avant performance brute.

@@ -38,13 +38,13 @@ Charte minimale (artefact à créer dès le kick-off) :
 | Open-source / budget limité | **DataHub** (LinkedIn), Apache Atlas |
 | Cloud AWS | **AWS Glue Data Catalog** + DataHub |
 | Cloud Azure | **Microsoft Purview** |
-| Cloud GCP | **Dataplex** |
+| Cloud GCP | **Knowledge Catalog** (ex-Dataplex Universal Catalog) |
 | Enterprise avec budget | Collibra, Alation |
 | Stack dbt | **dbt Docs** + Elementary |
 
 **Ingestion automatique avec DataHub :**
 ```bash
-pip install acryl-datahub
+pip install 'acryl-datahub[postgres]'
 
 # Crawler PostgreSQL
 datahub ingest -c postgres_recipe.yaml
@@ -60,8 +60,10 @@ source:
     username: "datahub"
     password: "${POSTGRES_PASSWORD}"
     include_tables: true
-    profile_patterns:
-      allow: ["public.*"]
+    schema_pattern:
+      allow: ["public"]
+    profiling:
+      enabled: true
 
 sink:
   type: datahub-rest
@@ -108,8 +110,8 @@ upstream_lineage = UpstreamLineageClass(
 
 **Règle critique :** avant toute modification de schéma, exécuter l'analyse d'impact :
 ```bash
-# dbt — lister les modèles dépendants d'une colonne supprimée
-dbt ls --select "orders+"  # tout ce qui dépend de 'orders'
+# dbt — lister tout ce qui dépend du modèle 'orders' (au niveau modèle, pas colonne)
+dbt ls --select "orders+"
 ```
 
 ---
@@ -118,24 +120,26 @@ dbt ls --select "orders+"  # tout ce qui dépend de 'orders'
 
 **Framework Great Expectations — setup rapide :**
 ```bash
-pip install great-expectations
-great_expectations init
-great_expectations suite new
+pip install great_expectations   # 1.x : plus de commande `great_expectations`, tout passe par Python
 ```
 
 **Expectations copiables :**
 ```python
 import great_expectations as gx
 
-context = gx.get_context()
-ds = context.sources.add_pandas("my_ds")
+context = gx.get_context(mode="file")   # configuration gardée sur disque, à versionner
+ds = context.data_sources.add_pandas("my_ds")
 da = ds.add_dataframe_asset("orders")
-batch = da.add_batch_definition_whole_dataframe("batch").get_batch()
+batch = da.add_batch_definition_whole_dataframe("batch").get_batch(
+    batch_parameters={"dataframe": df}
+)
 
 suite = context.suites.add(gx.ExpectationSuite(name="orders_suite"))
 suite.add_expectation(gx.expectations.ExpectColumnValuesToNotBeNull(column="order_id"))
 suite.add_expectation(gx.expectations.ExpectColumnValuesToBeBetween(column="amount", min_value=0))
 suite.add_expectation(gx.expectations.ExpectColumnValuesToBeUnique(column="order_id"))
+
+print(batch.validate(suite).success)
 ```
 
 **Tests dbt (intégrer dans le pipeline CI/CD) :**
@@ -182,25 +186,31 @@ CONFIDENTIAL → accès restreint par rôle (ex : données RH)
 RESTRICTED  → chiffrement + audit log + accès nominatif (ex : données PII, PCI)
 ```
 
-**Masquage PII avec Python (anonymisation one-way) :**
+**Masquage PII avec Python (pseudonymisation, pas anonymisation) :** le résultat reste une donnée personnelle au sens du RGPD. Un hachage simple se retrouve en essayant des adresses connues : il faut une clé secrète, gardée à part.
 ```python
 import hashlib
+import hmac
+import os
+
+PSEUDO_KEY = os.environ["PSEUDO_KEY"].encode()   # depuis un coffre, jamais avec les données
 
 def mask_email(email: str) -> str:
-    """Pseudonymisation RGPD-compatible par hachage."""
-    return hashlib.sha256(email.lower().encode()).hexdigest()[:16] + "@masked.local"
+    """Pseudonymisation par HMAC : stable, non recalculable sans la clé."""
+    digest = hmac.new(PSEUDO_KEY, email.strip().lower().encode(), hashlib.sha256).hexdigest()
+    return digest[:32] + "@masked.invalid"
 
 def mask_phone(phone: str) -> str:
     return phone[:3] + "****" + phone[-2:]
 ```
 
-**Politique de rétention (modèle) :**
+**Politique de rétention (modèle France, au 01/01/2027 — à valider avec le DPO, durées sur cnil.fr et entreprendre.service-public.gouv.fr) :**
 ```
-Données transactionnelles    : 7 ans (obligations légales)
-Logs applicatifs             : 90 jours
-Données de session           : 30 jours
-Données marketing / cookies  : 13 mois (RGPD)
-Données RH                   : durée du contrat + 5 ans
+Pièces comptables et fiscales : 10 ans (le délai fiscal passe de 6 à 10 ans au 01/01/2027)
+Journaux d'accès (sécurité)   : 6 mois à 1 an (recommandation CNIL)
+Données de session            : 30 jours
+Prospects                     : 3 ans après leur dernier contact (référentiel CNIL)
+Traceurs de mesure d'audience : 13 mois pour le traceur, 25 mois pour les données collectées (CNIL)
+Données RH                    : durée du contrat + 5 ans (varie selon le document)
 ```
 
 ---
@@ -222,7 +232,7 @@ schema:
     required: true
     unique: true
   - name: amount
-    type: float
+    type: decimal             # jamais float pour un montant
     required: true
     minimum: 0
 
@@ -236,7 +246,7 @@ contact:
   slack: "#team-commerce-data"
 ```
 
-Outils : **Soda Data Contracts**, **OpenDataContracts** (spec open-source), **dbt contracts** (dbt Core 1.5+).
+Outils : **Soda Data Contracts**, **Open Data Contract Standard** (ODCS, spec open-source de Bitol), **dbt contracts** (dbt Core 1.5+).
 
 ```yaml
 # dbt model contract
@@ -293,7 +303,7 @@ ORDER BY avg_quality_score ASC;
 
 **Politique de rétention sans suppression effective** — Écrire la politique sans automatiser la suppression est un risque RGPD. Implémenter les jobs de purge dès le départ, pas après.
 
-**Classification à la main à grande échelle** — Au-delà de 100 datasets, utiliser des outils de découverte automatique (AWS Macie, Microsoft Purview scanner, Google DLP) pour détecter PII/PHI/PCI.
+**Classification à la main à grande échelle** — Au-delà de 100 datasets, utiliser des outils de découverte automatique (AWS Macie, Microsoft Purview scanner, Google Sensitive Data Protection) pour détecter PII/PHI/PCI.
 
 ---
 
@@ -303,4 +313,4 @@ ORDER BY avg_quality_score ASC;
 - **dbt Mesh** pour la gouvernance inter-domaines : chaque domaine expose des `public models` avec contrats enforced, les autres domaines ne consomment qu'au travers de ces interfaces stables.
 - **Data Mesh organisationnel** : gouvernance fédérée avec standards centraux (catalog, qualité, classification) mais ownership décentralisé par domaine métier.
 - **Shift-left quality** : les contrôles de qualité s'exécutent dans la CI/CD avant merge, pas seulement en production.
-- **Policies-as-code** : versionner les politiques d'accès (ex : Apache Ranger policies en YAML dans Git) pour auditabilité et rollback.
+- **Policies-as-code** : versionner les politiques d'accès (ex : politiques Apache Ranger exportées en JSON dans Git) pour auditabilité et rollback.

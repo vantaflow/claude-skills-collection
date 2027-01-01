@@ -101,9 +101,19 @@ cp -r claude-skills-collection/skills/api-gateway-yarp-gateway-designer ~/.claud
 <h2>Workflow en 6 étapes</h2>
 <h3>1. Installer le package</h3>
 <pre><code class="lang-bash">dotnet add package Yarp.ReverseProxy
-# Dernière version stable : 2.2.0 (LTS .NET 8/9)</code></pre>
+# Dernière version stable : 2.3.0 (au 01/01/2027, utilisable sur .NET 10)</code></pre>
 <h3>2. Enregistrer YARP dans Program.cs</h3>
-<pre><code class="lang-csharp">var builder = WebApplication.CreateBuilder(args);
+<pre><code class="lang-csharp">using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Sans schéma d'authentification, UseAuthentication() échoue (paquet Microsoft.AspNetCore.Authentication.JwtBearer)
+builder.Services.AddAuthentication(&quot;Bearer&quot;).AddJwtBearer(options =&gt;
+{
+    options.Authority = builder.Configuration[&quot;Jwt:Authority&quot;];
+    options.Audience  = builder.Configuration[&quot;Jwt:Audience&quot;];
+});
 
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection(&quot;ReverseProxy&quot;));
@@ -111,6 +121,7 @@ builder.Services.AddReverseProxy()
 // Optionnel : rate limiting (Microsoft.AspNetCore.RateLimiting)
 builder.Services.AddRateLimiter(options =&gt;
 {
+    // Compteur commun à tous les clients ; pour un quota par client, utiliser options.AddPolicy + RateLimitPartition
     options.AddFixedWindowLimiter(&quot;api-limit&quot;, opt =&gt;
     {
         opt.PermitLimit = 100;
@@ -139,7 +150,7 @@ app.Run();</code></pre>
           { &quot;RequestHeader&quot;: &quot;X-Gateway-Source&quot;, &quot;Set&quot;: &quot;yarp-gw&quot; }
         ],
         &quot;RateLimiterPolicy&quot;: &quot;api-limit&quot;,
-        &quot;AuthorizationPolicy&quot;: &quot;anonymous&quot;
+        &quot;AuthorizationPolicy&quot;: &quot;default&quot;
       },
       &quot;orders-route&quot;: {
         &quot;ClusterId&quot;: &quot;orders-cluster&quot;,
@@ -150,7 +161,7 @@ app.Run();</code></pre>
         &quot;Transforms&quot;: [
           { &quot;PathRemovePrefix&quot;: &quot;/api/orders&quot; }
         ],
-        &quot;AuthorizationPolicy&quot;: &quot;authenticated&quot;,
+        &quot;AuthorizationPolicy&quot;: &quot;default&quot;,
         &quot;RateLimiterPolicy&quot;: &quot;api-limit&quot;
       }
     },
@@ -164,8 +175,9 @@ app.Run();</code></pre>
             &quot;Timeout&quot;: &quot;00:00:10&quot;,
             &quot;Path&quot;: &quot;/health&quot;
           },
-          &quot;Passive&quot;: { &quot;Enabled&quot;: true }
+          &quot;Passive&quot;: { &quot;Enabled&quot;: true, &quot;Policy&quot;: &quot;TransportFailureRate&quot;, &quot;ReactivationPeriod&quot;: &quot;00:00:15&quot; }
         },
+        &quot;HttpRequest&quot;: { &quot;ActivityTimeout&quot;: &quot;00:00:30&quot; },
         &quot;Destinations&quot;: {
           &quot;primary&quot;:   { &quot;Address&quot;: &quot;https://payment-svc-1:8080&quot; },
           &quot;secondary&quot;: { &quot;Address&quot;: &quot;https://payment-svc-2:8080&quot; }
@@ -180,6 +192,7 @@ app.Run();</code></pre>
     }
   }
 }</code></pre>
+<p><code>default</code> exige un utilisateur authentifié, <code>anonymous</code> ouvre la route à tous ; tout autre nom doit être une politique déclarée avec <code>AddAuthorization</code>, sinon YARP refuse la configuration.</p>
 <h3>4. Ajouter des transformations par code (claims, tenant, corrélation)</h3>
 <pre><code class="lang-csharp">builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection(&quot;ReverseProxy&quot;))
@@ -188,6 +201,8 @@ app.Run();</code></pre>
         // Injecter le tenant depuis le JWT dans chaque requête proxiée
         ctx.AddRequestTransform(async reqCtx =&gt;
         {
+            // Toujours retirer d'abord la valeur envoyée par le client : sinon il peut usurper un autre tenant
+            reqCtx.ProxyRequest.Headers.Remove(&quot;X-Tenant-Id&quot;);
             var tenantId = reqCtx.HttpContext.User.FindFirst(&quot;tenant_id&quot;)?.Value;
             if (tenantId is not null)
                 reqCtx.ProxyRequest.Headers.TryAddWithoutValidation(&quot;X-Tenant-Id&quot;, tenantId);
@@ -198,62 +213,63 @@ app.Run();</code></pre>
         });
 
         // Masquer les headers internes sur la réponse
-        ctx.AddResponseTransform(async respCtx =&gt;
-        {
-            respCtx.ProxyResponse?.Headers.Remove(&quot;X-Internal-Node&quot;);
-            await Task.CompletedTask;
-        });
+        // (modifier respCtx.ProxyResponse ne sert à rien : les en-têtes sont déjà copiés)
+        ctx.AddResponseHeaderRemove(&quot;X-Internal-Node&quot;, ResponseCondition.Always);
     });</code></pre>
 <h3>5. Health check passif + circuit breaker (Polly)</h3>
+<p>Commencer par les mécanismes intégrés (JSON ci-dessus) : <code>HealthCheck.Passive</code> retire un backend qui échoue et le réessaie après <code>ReactivationPeriod</code>, <code>HttpRequest.ActivityTimeout</code> borne l'inactivité d'une requête (100 s par défaut). <code>AddResilienceHandler</code> n'existe pas sur YARP, qui n'utilise pas <code>IHttpClientFactory</code> : pour ajouter Polly, remplacer la fabrique de clients.</p>
 <pre><code class="lang-csharp">// Besoin : Microsoft.Extensions.Http.Resilience
-builder.Services.AddReverseProxy()
-    .LoadFromConfig(builder.Configuration.GetSection(&quot;ReverseProxy&quot;))
-    .ConfigureHttpClient((ctx, handler) =&gt;
+public sealed class ResilientHttpClientFactory : ForwarderHttpClientFactory
+{
+    protected override HttpMessageHandler WrapHandler(
+        ForwarderHttpClientContext context, HttpMessageHandler handler)
     {
-        // Timeout global par requête proxiée
-        handler.ActivityHeadersPropagator = null;
-    })
-    .AddResilienceHandler(&quot;circuit-breaker&quot;, builder =&gt;
-    {
-        builder.AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions
-        {
-            SamplingDuration = TimeSpan.FromSeconds(30),
-            FailureRatio = 0.5,
-            MinimumThroughput = 10,
-            BreakDuration = TimeSpan.FromSeconds(15)
-        });
-        builder.AddTimeout(TimeSpan.FromSeconds(5));
-    });</code></pre>
+        // Un circuit par cluster ; pas de retry ici, le corps de la requête est lu en flux
+        var pipeline = new ResiliencePipelineBuilder&lt;HttpResponseMessage&gt;()
+            .AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions
+            {
+                SamplingDuration = TimeSpan.FromSeconds(30),
+                FailureRatio = 0.5,
+                MinimumThroughput = 10,
+                BreakDuration = TimeSpan.FromSeconds(15)
+            })
+            .Build();
+        return new ResilienceHandler(pipeline) { InnerHandler = base.WrapHandler(context, handler) };
+    }
+}
+
+builder.Services.AddSingleton&lt;IForwarderHttpClientFactory, ResilientHttpClientFactory&gt;();</code></pre>
 <h3>6. Rechargement à chaud (hot reload) sans restart</h3>
-<pre><code class="lang-csharp">// Recharger les routes/clusters depuis n'importe quelle source dynamique
+<pre><code class="lang-csharp">// Avec LoadFromConfig, modifier appsettings.json suffit (rechargement automatique).
+// Le code ci-dessous suppose .LoadFromMemory(routes, clusters) au démarrage, à la place de LoadFromConfig.
 var proxyConfig = app.Services.GetRequiredService&lt;InMemoryConfigProvider&gt;();
 proxyConfig.Update(newRoutes, newClusters);
 // Pas besoin de redémarrer le process — YARP recharge instantanément.</code></pre>
 <p>Pour un chargement depuis une base de données ou un API config, implémenter <code>IProxyConfigProvider</code>.</p>
 <h2>Patterns de routing courants</h2>
-<table><thead><tr><th>Cas</th><th>Config YARP</th></tr></thead><tbody><tr><td>Path prefix routing</td><td><code>Match.Path: &quot;/api/svc/{**catch-all}&quot;</code> + <code>PathRemovePrefix</code></td></tr><tr><td>Header-based routing (versioning)</td><td><code>Match.Headers[].Values</code> + <code>Mode: ExactHeader</code></td></tr><tr><td>Query string routing</td><td><code>Match.QueryParameters[].Values</code></td></tr><tr><td>Host-based routing (multi-tenant)</td><td><code>Match.Hosts: [&quot;tenant1.api.com&quot;]</code></td></tr><tr><td>Weighted routing (canary)</td><td>Deux destinations, <code>Weight</code> dans les clusters</td></tr><tr><td>Rewrite complet de chemin</td><td><code>PathPattern: &quot;/v2/{**catch-all}&quot;</code></td></tr></tbody></table>
+<table><thead><tr><th>Cas</th><th>Config YARP</th></tr></thead><tbody><tr><td>Path prefix routing</td><td><code>Match.Path: &quot;/api/svc/{**catch-all}&quot;</code> + <code>PathRemovePrefix</code></td></tr><tr><td>Header-based routing (versioning)</td><td><code>Match.Headers[].Values</code> + <code>Mode: ExactHeader</code></td></tr><tr><td>Query string routing</td><td><code>Match.QueryParameters[].Values</code></td></tr><tr><td>Host-based routing (multi-tenant)</td><td><code>Match.Hosts: [&quot;tenant1.api.com&quot;]</code></td></tr><tr><td>Weighted routing (canary)</td><td>Pas de poids intégré : politique <code>ILoadBalancingPolicy</code> personnalisée, ou choix du cluster par middleware (<code>ReassignProxyRequest</code>)</td></tr><tr><td>Rewrite complet de chemin</td><td><code>PathPattern: &quot;/v2/{**catch-all}&quot;</code></td></tr></tbody></table>
 <h2>Politiques de load balancing</h2>
-<table><thead><tr><th>Politique</th><th>Usage</th></tr></thead><tbody><tr><td><code>RoundRobin</code></td><td>Distribution uniforme, cas général</td></tr><tr><td><code>LeastRequests</code></td><td>Backends hétérogènes (latence variable)</td></tr><tr><td><code>Random</code></td><td>Tests, benchmarks</td></tr><tr><td><code>PowerOfTwoChoices</code></td><td>Haute charge, meilleure distribution que RoundRobin</td></tr><tr><td><code>FirstAlphabetical</code></td><td>Failover ordonné, actif/passif</td></tr></tbody></table>
+<table><thead><tr><th>Politique</th><th>Usage</th></tr></thead><tbody><tr><td><code>RoundRobin</code></td><td>Distribution uniforme</td></tr><tr><td><code>LeastRequests</code></td><td>Backends hétérogènes (latence variable)</td></tr><tr><td><code>Random</code></td><td>Tests, benchmarks</td></tr><tr><td><code>PowerOfTwoChoices</code> (défaut)</td><td>Cas général et haute charge, meilleure distribution que RoundRobin</td></tr><tr><td><code>FirstAlphabetical</code></td><td>Failover ordonné, actif/passif</td></tr></tbody></table>
 <h2>Garde-fous et anti-patterns</h2>
 <p><strong>Ne pas faire :</strong></p>
 <ul>
 <li>Laisser les routes sans <code>AuthorizationPolicy</code> sur des endpoints sensibles (oubli silencieux — YARP ne bloque rien par défaut).</li>
 <li>Utiliser YARP comme orchestrateur BFF complexe avec logique métier — garder la gateway dumb, les services smart.</li>
 <li>Oublier <code>PassiveHealthCheck</code> : sans lui, un backend tombé reste dans la rotation jusqu'au prochain active check.</li>
-<li>Configurer <code>HttpClient</code> timeout à l'infini — toujours positionner un timeout explicite (<code>AddTimeout</code>).</li>
-<li>Exposer des headers internes (<code>X-Internal-*</code>, <code>Server</code>, <code>X-Powered-By</code>) aux clients — les supprimer dans <code>AddResponseTransform</code>.</li>
+<li>Configurer <code>HttpClient</code> timeout à l'infini — toujours positionner un timeout explicite (<code>HttpRequest.ActivityTimeout</code>).</li>
+<li>Exposer des headers internes (<code>X-Internal-*</code>, <code>Server</code>, <code>X-Powered-By</code>) aux clients — les supprimer avec <code>AddResponseHeaderRemove</code> (ou la transformation JSON <code>ResponseHeaderRemove</code>).</li>
 <li>Stocker les secrets de cluster (mots de passe mTLS, tokens) dans <code>appsettings.json</code> — utiliser <code>IConfiguration</code> + Azure Key Vault / environment variables.</li>
 </ul>
 <p><strong>Pièges courants :</strong></p>
 <ul>
-<li><code>PathRemovePrefix</code> est case-sensitive — tester avec <code>/Api/Payments</code> vs <code>/api/payments</code> si les clients varient.</li>
-<li>L'ordre des routes dans le JSON n'est pas garanti en .NET &lt; 8 — utiliser <code>Order</code> explicite sur chaque route si la priorité compte.</li>
+<li><code>PathRemovePrefix</code> ignore la casse mais ne retire que des segments entiers : <code>/api/pay</code> ne retire rien de <code>/api/payments</code>.</li>
+<li>L'ordre des routes dans le JSON ne compte pas : le routage ASP.NET Core choisit la plus précise, et deux routes équivalentes donnent une erreur d'ambiguïté — mettre un <code>Order</code> explicite si la priorité compte.</li>
 <li><code>AddReverseProxy().LoadFromConfig()</code> et <code>AddTransforms()</code> doivent être chaînés sur le <strong>même</strong> <code>IReverseProxyBuilder</code>, sinon les transforms ne s'appliquent pas.</li>
 <li>Le rate limiting <code>UseRateLimiter()</code> doit être appelé <strong>avant</strong> <code>MapReverseProxy()</code> dans le pipeline.</li>
 </ul>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>Observabilité</strong> : YARP expose des métriques OpenTelemetry natives (<code>Yarp.ReverseProxy</code> activity source) — les brancher sur Prometheus/Grafana ou Azure Monitor.</li>
+<li><strong>Observabilité</strong> : traces OpenTelemetry avec <code>AddSource(&quot;Yarp.ReverseProxy&quot;)</code> + <code>AddHttpClientInstrumentation()</code> ; métriques détaillées du proxy via le paquet <code>Yarp.Telemetry.Consumption</code>.</li>
 <li><strong>mTLS inter-services</strong> : configurer <code>SocketsHttpHandler</code> avec le certificat client dans <code>ConfigureHttpClient</code>.</li>
 <li><strong>Configuration dynamique</strong> : préférer <code>IProxyConfigProvider</code> avec rechargement depuis un config store (Consul, Azure App Configuration) plutôt que des restart.</li>
 <li><strong>Versioning</strong> : router par header <code>Accept-Version</code> ou par host <code>v2.api.company.com</code> plutôt que par path quand les backends sont stables.</li>

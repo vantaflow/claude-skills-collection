@@ -150,9 +150,10 @@ oe = OrdinalEncoder(categories=[[&quot;bas&quot;,&quot;moyen&quot;,&quot;haut&qu
 # ⚠ Toujours avec cross-validation pour éviter le leakage
 te = TargetEncoder(smooth=&quot;auto&quot;, cv=5)
 
-# Fréquence encoding (cardinalité très élevée, sans leakage)
-freq = df[&quot;col&quot;].value_counts(normalize=True)
-df[&quot;col_freq&quot;] = df[&quot;col&quot;].map(freq)</code></pre>
+# Fréquence encoding (cardinalité très élevée) : fréquences calculées sur le train seul
+freq = X_train[&quot;col&quot;].value_counts(normalize=True)
+X_train[&quot;col_freq&quot;] = X_train[&quot;col&quot;].map(freq)
+X_test[&quot;col_freq&quot;]  = X_test[&quot;col&quot;].map(freq).fillna(0)</code></pre>
 <p><strong>Règle cardinale</strong> : Un encoder appris (TargetEncoder, scaler) doit être <code>.fit()</code> <strong>uniquement sur X_train</strong>.</p>
 <hr>
 <h3>4. Transformations numériques</h3>
@@ -191,13 +192,13 @@ df[&quot;is_weekend&quot;] = df[&quot;dow&quot;].isin([5, 6]).astype(int)
 df[&quot;heure_sin&quot;] = np.sin(2 * np.pi * df[&quot;heure&quot;] / 24)
 df[&quot;heure_cos&quot;] = np.cos(2 * np.pi * df[&quot;heure&quot;] / 24)
 
-# Lag features (séries temporelles)
+# Lag features (séries temporelles, df trié par date)
 df[&quot;lag_1&quot;]  = df[&quot;valeur&quot;].shift(1)
 df[&quot;lag_7&quot;]  = df[&quot;valeur&quot;].shift(7)
 
-# Rolling stats
-df[&quot;roll_mean_7&quot;] = df[&quot;valeur&quot;].rolling(7).mean()
-df[&quot;roll_std_7&quot;]  = df[&quot;valeur&quot;].rolling(7).std()</code></pre>
+# Rolling stats : shift(1) d'abord, sinon la fenêtre contient la valeur du jour à prédire (leakage)
+df[&quot;roll_mean_7&quot;] = df[&quot;valeur&quot;].shift(1).rolling(7).mean()
+df[&quot;roll_std_7&quot;]  = df[&quot;valeur&quot;].shift(1).rolling(7).std()</code></pre>
 <hr>
 <h3>6. Features textuelles</h3>
 <pre><code class="lang-python">from sklearn.feature_extraction.text import TfidfVectorizer
@@ -226,7 +227,7 @@ from sklearn.feature_selection import VarianceThreshold
 vt = VarianceThreshold(threshold=0.01)
 
 # Supprimer les features très corrélées (&gt; 0.95)
-corr_matrix = df.corr().abs()
+corr_matrix = df.corr(numeric_only=True).abs()
 upper = corr_matrix.where(np.triu(np.ones(corr_matrix.shape), k=1).astype(bool))
 to_drop = [col for col in upper.columns if any(upper[col] &gt; 0.95)]
 
@@ -269,7 +270,7 @@ full_pipeline.fit(X_train, y_train)</code></pre>
 </ul>
 <hr>
 <h2>Anti-patterns et pièges</h2>
-<table><thead><tr><th>Piège</th><th>Symptôme</th><th>Correction</th></tr></thead><tbody><tr><td><strong>Data leakage</strong></td><td>Score parfait en validation, effondrement en prod</td><td>Fit les transformers uniquement sur train</td></tr><tr><td><strong>Target encoding sans CV</strong></td><td>Overfitting caché</td><td>Utiliser <code>TargetEncoder(cv=5)</code> ou leave-one-out</td></tr><tr><td><strong>Normaliser des arbres</strong></td><td>Perte de temps, pas d'impact</td><td>Supprimer scalers pour XGBoost/LightGBM</td></tr><tr><td><strong>Trop de features</strong></td><td>Curse of dimensionality, lenteur</td><td>Sélectionner &lt; 50–100 features significatives</td></tr><tr><td><strong>Log sur valeurs négatives</strong></td><td>NaN silencieux</td><td>Utiliser <code>log1p</code> ou Yeo-Johnson</td></tr><tr><td><strong>Rolling sans groupby</strong></td><td>Fuite entre séries d'entités différentes</td><td>Toujours <code>df.groupby(&quot;entity_id&quot;)[&quot;val&quot;].rolling(n)</code></td></tr><tr><td><strong>One-hot sur cardinalité &gt; 50</strong></td><td>Explosion de dimensions</td><td>Target encoding ou embeddings</td></tr></tbody></table>
+<table><thead><tr><th>Piège</th><th>Symptôme</th><th>Correction</th></tr></thead><tbody><tr><td><strong>Data leakage</strong></td><td>Score parfait en validation, effondrement en prod</td><td>Fit les transformers uniquement sur train</td></tr><tr><td><strong>Target encoding sans CV</strong></td><td>Overfitting caché</td><td>Utiliser <code>TargetEncoder(cv=5)</code> ou leave-one-out</td></tr><tr><td><strong>Normaliser des arbres</strong></td><td>Perte de temps, pas d'impact</td><td>Supprimer scalers pour XGBoost/LightGBM</td></tr><tr><td><strong>Trop de features</strong></td><td>Curse of dimensionality, lenteur</td><td>Sélectionner &lt; 50–100 features significatives</td></tr><tr><td><strong>Log sur valeurs négatives</strong></td><td>NaN silencieux</td><td>Utiliser Yeo-Johnson (<code>log1p</code> règle le 0, pas les valeurs ≤ -1)</td></tr><tr><td><strong>Rolling sans groupby</strong></td><td>Fuite entre séries d'entités différentes</td><td>Toujours <code>df.groupby(&quot;entity_id&quot;)[&quot;val&quot;].rolling(n)</code></td></tr><tr><td><strong>One-hot sur cardinalité &gt; 50</strong></td><td>Explosion de dimensions</td><td>Target encoding ou embeddings</td></tr></tbody></table>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>

@@ -26,7 +26,7 @@ Avant de créer quoi que ce soit, inventorier :
 
 Définir les tokens en JSON (style-dictionary) ou en CSS custom properties.
 
-**Structure recommandée (style-dictionary 4.x) :**
+**Structure recommandée (style-dictionary 5.x ; le format DTCG `$value`/`$type` est aussi accepté) :**
 
 ```json
 {
@@ -36,6 +36,8 @@ Définir les tokens en JSON (style-dictionary) ou en CSS custom properties.
       "100": { "value": "#F5F5F5" },
       "900": { "value": "#1A1A1A" }
     },
+    "green": { "500": { "value": "#1E8E3E" } },
+    "red":   { "600": { "value": "#D93025" } },
     "semantic": {
       "success": { "value": "{color.green.500}" },
       "error":   { "value": "{color.red.600}" }
@@ -78,12 +80,12 @@ npx style-dictionary build --config sd.config.json
 
 **Checklist WCAG 2.1 :**
 - Texte normal sur fond : ratio ≥ 4.5:1 (AA) ou ≥ 7:1 (AAA)
-- Texte large (≥18px bold) : ratio ≥ 3:1
+- Texte large (≥ 18 pt soit 24 px, ou ≥ 14 pt gras soit ~18,7 px) : ratio ≥ 3:1
 - Composants UI et icônes : ratio ≥ 3:1
 
 ```bash
-# Vérification rapide
-npx @adobe/leonardo-contrast-colors --bg "#FFFFFF" --fg "#1A73E8"
+# Vérification rapide (API publique de WebAIM, couleurs sans le #)
+curl -s "https://webaim.org/resources/contrastchecker/?fcolor=1A73E8&bcolor=FFFFFF&api"
 ```
 
 **Structure de palette :**
@@ -158,7 +160,7 @@ Assembler les atomiques. Critère : un composant moléculaire contient ≥ 2 ato
 ### 7. Documentation — Storybook
 
 ```bash
-npx storybook@latest init
+npm create storybook@latest
 # stories colocalisées : Button.stories.tsx à côté de Button.tsx
 ```
 
@@ -189,7 +191,8 @@ Activer `@storybook/addon-a11y` pour les audits d'accessibilité inline.
 **Option A — Tailwind config depuis tokens :**
 
 ```js
-// tailwind.config.js
+// tailwind.config.js (v3 ; en v4 : bloc @theme dans le CSS, ou ce fichier chargé avec @config)
+// JSON à plat produits par Style Dictionary, pas les sources { "value": … }
 module.exports = {
   theme: {
     colors: require('./tokens/colors.json'),
@@ -246,9 +249,9 @@ npm version minor -m "feat(button): add loading state"
 ## Références 2025-2026
 
 - **Radix UI** + **shadcn/ui** : composants headless + copier-coller, approche recommandée pour React
-- **Style Dictionary 4.x** : génération multi-plateforme depuis un JSON de tokens
+- **Style Dictionary 5.x** : génération multi-plateforme depuis un JSON de tokens
 - **Tokens Studio** (Figma plugin) : sync bidirectionnel Figma ↔ repo Git
-- **Storybook 8.x** : test visuel, a11y, interaction testing intégrés
+- **Storybook** (11.x au 01/01/2027) : test visuel, a11y, interaction testing intégrés
 - **WCAG 2.2** (2023) : nouveaux critères focus appearance, target size minimum 24×24px
 
 

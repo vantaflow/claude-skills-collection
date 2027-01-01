@@ -98,31 +98,22 @@ cp -r claude-skills-collection/skills/testing-selenium-guide ~/.claude/skills/</
 <h1>Selenium WebDriver Guide</h1>
 <h2>1. Configurer l'environnement</h2>
 <p><strong>Python (recommandé pour démarrer rapidement)</strong></p>
-<pre><code class="lang-bash">pip install selenium webdriver-manager pytest pytest-html</code></pre>
+<pre><code class="lang-bash">pip install selenium pytest pytest-html</code></pre>
 <pre><code class="lang-python">from selenium import webdriver
-from selenium.webdriver.chrome.service import Service
-from webdriver_manager.chrome import ChromeDriverManager
 
 options = webdriver.ChromeOptions()
 options.add_argument(&quot;--headless=new&quot;)   # headless pour CI
 options.add_argument(&quot;--no-sandbox&quot;)
 options.add_argument(&quot;--disable-dev-shm-usage&quot;)
 
-driver = webdriver.Chrome(
-    service=Service(ChromeDriverManager().install()),
-    options=options
-)
+driver = webdriver.Chrome(options=options)
 driver.implicitly_wait(0)  # toujours 0 avec explicit waits</code></pre>
+<p>Selenium Manager, intégré depuis Selenium 4.6, trouve et télécharge le bon driver (et Chrome s'il manque) : <code>webdriver-manager</code> et <code>WebDriverManager</code> ne sont plus nécessaires.</p>
 <p><strong>Java (Maven)</strong></p>
 <pre><code class="lang-xml">&lt;dependency&gt;
   &lt;groupId&gt;org.seleniumhq.selenium&lt;/groupId&gt;
   &lt;artifactId&gt;selenium-java&lt;/artifactId&gt;
-  &lt;version&gt;4.21.0&lt;/version&gt;
-&lt;/dependency&gt;
-&lt;dependency&gt;
-  &lt;groupId&gt;io.github.bonigarcia&lt;/groupId&gt;
-  &lt;artifactId&gt;webdrivermanager&lt;/artifactId&gt;
-  &lt;version&gt;5.9.1&lt;/version&gt;
+  &lt;version&gt;4.55.0&lt;/version&gt; &lt;!-- au 01/01/2027 : vérifier la dernière version --&gt;
 &lt;/dependency&gt;</code></pre>
 <hr>
 <h2>2. Choisir les locators — ordre de priorité</h2>
@@ -155,7 +146,7 @@ wait.until(EC.invisibility_of_element_located((By.CSS_SELECTOR, &quot;.loading-s
 # Attendre un texte précis
 wait.until(EC.text_to_be_present_in_element((By.ID, &quot;status&quot;), &quot;Succès&quot;))
 
-# Custom condition (requête AJAX terminée)
+# Custom condition : page chargée (ne dit rien des requêtes AJAX → attendre leur effet dans le DOM)
 wait.until(lambda d: d.execute_script(&quot;return document.readyState&quot;) == &quot;complete&quot;)</code></pre>
 <p><strong>Règle absolue</strong> : <code>driver.implicitly_wait(0)</code> + explicit waits exclusivement. Ne jamais mélanger les deux.</p>
 <hr>
@@ -210,11 +201,11 @@ class LoginPage(BasePage):
     def error_message(self):
         return self.wait.until(EC.visibility_of_element_located(self._ERROR)).text
 
-# tests/test_login.py
+# tests/test_login.py (from pages.login_page import LoginPage)
 def test_login_valide(driver):
     page = LoginPage(driver).open()
     page.login(&quot;admin@example.com&quot;, &quot;secret&quot;)
-    assert &quot;dashboard&quot; in driver.current_url
+    page.wait.until(EC.url_contains(&quot;dashboard&quot;))  # la redirection n'est pas immédiate
 
 def test_login_invalide(driver):
     page = LoginPage(driver).open()
@@ -223,14 +214,12 @@ def test_login_invalide(driver):
 <pre><code class="lang-python"># conftest.py
 import pytest
 from selenium import webdriver
-from selenium.webdriver.chrome.service import Service
-from webdriver_manager.chrome import ChromeDriverManager
 
 @pytest.fixture
 def driver():
     options = webdriver.ChromeOptions()
     options.add_argument(&quot;--headless=new&quot;)
-    drv = webdriver.Chrome(service=Service(ChromeDriverManager().install()), options=options)
+    drv = webdriver.Chrome(options=options)
     drv.set_window_size(1920, 1080)
     yield drv
     drv.quit()</code></pre>
@@ -271,11 +260,12 @@ alert.accept()    # ou alert.dismiss() / alert.send_keys(...)</code></pre>
 <pre><code class="lang-yaml"># docker-compose.yml
 services:
   selenium-hub:
-    image: selenium/hub:4.21
-    ports: [&quot;4442:4442&quot;, &quot;4443:4443&quot;, &quot;4444:4444&quot;]
+    image: selenium/hub:4.55.0
+    # Le Grid n'a pas d'authentification : localhost seulement. Les nœuds passent par le réseau Docker.
+    ports: [&quot;127.0.0.1:4444:4444&quot;]
 
   chrome:
-    image: selenium/node-chrome:4.21
+    image: selenium/node-chrome:4.55.0
     depends_on: [selenium-hub]
     environment:
       SE_EVENT_BUS_HOST: selenium-hub
@@ -286,7 +276,7 @@ services:
       replicas: 3
 
   firefox:
-    image: selenium/node-firefox:4.21
+    image: selenium/node-firefox:4.55.0
     depends_on: [selenium-hub]
     environment:
       SE_EVENT_BUS_HOST: selenium-hub</code></pre>
@@ -297,7 +287,7 @@ from selenium.webdriver.remote.webdriver import WebDriver as RemoteDriver
 
 options = webdriver.ChromeOptions()
 driver = RemoteDriver(
-    command_executor=&quot;http://localhost:4444/wd/hub&quot;,
+    command_executor=&quot;http://localhost:4444&quot;,
     options=options
 )</code></pre>
 <p><strong>pytest-xdist pour la parallélisation :</strong></p>
@@ -326,6 +316,9 @@ jobs:
             screenshots/</code></pre>
 <p><strong>Screenshot automatique à l'échec :</strong></p>
 <pre><code class="lang-python"># conftest.py
+from pathlib import Path
+import pytest
+
 @pytest.hookimpl(tryfirst=True, hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     outcome = yield
@@ -333,6 +326,7 @@ def pytest_runtest_makereport(item, call):
     if rep.when == &quot;call&quot; and rep.failed:
         driver = item.funcargs.get(&quot;driver&quot;)
         if driver:
+            Path(&quot;screenshots&quot;).mkdir(exist_ok=True)  # sinon rien n'est écrit, sans erreur
             driver.save_screenshot(f&quot;screenshots/{item.name}.png&quot;)</code></pre>
 <hr>
 <h2>8. Garde-fous et anti-patterns</h2>
@@ -342,11 +336,11 @@ def pytest_runtest_makereport(item, call):
 <li><strong>StaleElementReferenceException</strong> : l'élément a été rechargé par le JS ; ré-interroger le DOM après chaque action qui déclenche un re-render.</li>
 <li><strong>ElementClickInterceptedException</strong> : un overlay masque l'élément ; <code>wait.until(EC.invisibility_of_element_located(...))</code> sur l'overlay avant de cliquer.</li>
 <li><strong>Flaky en headless</strong> : résolution par défaut 800×600 ; toujours fixer <code>driver.set_window_size(1920, 1080)</code>.</li>
-<li><strong>Selenium 4 BiDi</strong> : pour écouter les events réseau (<code>driver.execute_cdp_cmd(...)</code>) sans proxy externe.</li>
+<li><strong>Selenium 4 BiDi</strong> : <code>options.enable_bidi = True</code>, puis <code>driver.script</code> (console, erreurs JS) et <code>driver.network</code>, sans proxy externe. <code>driver.execute_cdp_cmd(...)</code> est l'ancien protocole CDP, propre à Chromium et lié à sa version.</li>
 </ul>
 <hr>
 <h2>Critères de décision — Selenium vs alternatives</h2>
-<table><thead><tr><th>Besoin</th><th>Outil conseillé</th></tr></thead><tbody><tr><td>Tests multi-navigateurs (Chrome, Firefox, Safari, Edge)</td><td><strong>Selenium</strong></td></tr><tr><td>Tests uniquement Chromium/Firefox, setup rapide</td><td>Playwright</td></tr><tr><td>Tests composants React/Vue isolés</td><td>Cypress Component Testing</td></tr><tr><td>Mobile natif (Android/iOS)</td><td>Appium (basé sur WebDriver)</td></tr><tr><td>Performance / charge</td><td>k6, Gatling</td></tr></tbody></table>
+<table><thead><tr><th>Besoin</th><th>Outil conseillé</th></tr></thead><tbody><tr><td>Tests multi-navigateurs (Chrome, Firefox, Safari, Edge)</td><td><strong>Selenium</strong></td></tr><tr><td>Chromium, Firefox et WebKit (moteur de Safari, pas le vrai Safari), setup rapide</td><td>Playwright</td></tr><tr><td>Tests composants React/Vue isolés</td><td>Cypress Component Testing</td></tr><tr><td>Mobile natif (Android/iOS)</td><td>Appium (basé sur WebDriver)</td></tr><tr><td>Performance / charge</td><td>k6, Gatling</td></tr></tbody></table>
 </article>
 </main>
 <footer>Fait par <a href="https://github.com/vantaflow" target="_blank">@vantaflow</a> — MIT License</footer>

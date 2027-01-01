@@ -27,8 +27,8 @@ Reproduire en local ou staging d'abord ; profiler prod seulement si le bug est n
 
 ```
 .NET      → dotTrace (sampling/tracing), PerfView (ETW), BenchmarkDotNet, dotMemory
-Node.js   → clinic.js (doctor/flame/bubbleprof), --inspect + Chrome DevTools, 0x
-Python    → py-spy (sampling, zero overhead), cProfile + snakeviz, memray
+Node.js   → --inspect + Chrome DevTools, --cpu-prof, 0x (clinic.js n'est plus maintenu)
+Python    → py-spy (sampling, faible overhead), cProfile + snakeviz, memray
 Java/JVM  → async-profiler, JFR + JMC, VisualVM
 Go        → pprof (net/http/pprof), trace, benchstat
 Rust      → cargo flamegraph, criterion
@@ -43,17 +43,19 @@ Critère de choix : préférer le **sampling** (< 1 % overhead) en prod ; réser
 ### 3. Profiling CPU
 
 ```bash
+PID=1234   # process à profiler
+
 # py-spy — snapshot sans redémarrer le process
-py-spy record -o profile.svg --pid <PID> --duration 30
+py-spy record -o profile.svg --pid "$PID" --duration 30
 
-# async-profiler (JVM)
-./profiler.sh -d 30 -f flamegraph.html <PID>
+# async-profiler (JVM) — asprof remplace profiler.sh depuis la 3.0
+asprof -d 30 -f flamegraph.html "$PID"
 
-# Go — endpoint HTTP exposé
-go tool pprof -http=:8080 http://localhost:6060/debug/pprof/profile?seconds=30
+# Go — endpoint pprof : sur localhost seulement, jamais exposé sur Internet
+go tool pprof -http=:8080 "http://localhost:6060/debug/pprof/profile?seconds=30"
 
-# .NET — CLI
-dotnet-trace collect --process-id <PID> --duration 00:00:30
+# .NET — CLI (durée au format jj:hh:mm:ss)
+dotnet-trace collect --process-id "$PID" --duration 00:00:00:30
 dotnet-trace convert trace.nettrace --format Speedscope
 ```
 
@@ -79,7 +81,8 @@ node --inspect app.js
 # puis Chrome DevTools > Memory > Take snapshot
 
 # .NET — dotMemory CLI
-dotmemory attach <PID> --save-to-dir snapshots/ --trigger-timer:interval=60s
+dotMemory.sh get-snapshot "$PID" --save-to-dir=snapshots/        # process déjà lancé (dotMemory.exe sous Windows)
+dotMemory.sh start --trigger-timer=60s ./MonApp                  # un snapshot par minute
 
 # Go
 curl http://localhost:6060/debug/pprof/heap > heap.prof
@@ -105,7 +108,7 @@ GC pressure : si GC pause > 50 ms ou fréquence > 1 collection/s en Gen2 (.NET) 
 ```csharp
 // EF Core — activer logging des requêtes
 options.LogTo(Console.WriteLine, LogLevel.Information)
-       .EnableSensitiveDataLogging();
+       .EnableSensitiveDataLogging(); // en dev seulement : écrit les valeurs des paramètres
 // Chercher des SELECT répétés dans une boucle
 // Fix : .Include() ou projection explicite
 ```
@@ -113,7 +116,7 @@ options.LogTo(Console.WriteLine, LogLevel.Information)
 ```python
 # Django — django-debug-toolbar ou:
 from django.db import connection
-print(len(connection.queries))  # doit être constant
+print(len(connection.queries))  # doit être constant ; vide si DEBUG=False
 ```
 
 Commandes SQL diagnostics :
@@ -179,7 +182,7 @@ Règle : minimum **3 runs**, écarter les outliers, reporter **p50 / p95 / p99**
 - Index composites sur les colonnes filtrées ensemble fréquemment
 - `SELECT` uniquement les colonnes nécessaires, jamais `SELECT *` dans les hot paths
 - Read replicas pour les lectures intensives
-- Connection pool sizing : `max_connections` = (CPU cores × 2) + disks (formule HikariCP)
+- Connection pool sizing : taille du pool = (cœurs du serveur de BDD × 2) + disques (formule HikariCP), à répartir entre toutes les instances de l'app ; `max_connections` de PostgreSQL doit rester au-dessus du total
 
 ---
 

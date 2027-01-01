@@ -65,7 +65,7 @@ Format :
 [Persona] doit [situation actuelle] mais [friction/coût/risque].
 Cela coûte [chiffre €/$] par [unité de temps] à l'industrie.
 
-Exemple (SaaS RH) :
+Exemple (SaaS RH ; chiffres et source fictifs, à remplacer par des données vérifiables) :
 "Les PME de 50-500 employés gèrent les congés par email et Excel.
 Erreurs de paie, litiges RH → 8h perdues/semaine/manager.
 Coût secteur France : 2,3 Md€/an (source : INSEE 2024)."
@@ -87,7 +87,7 @@ TAM = marché total adressable (top-down, source fiable)
 SAM = segment que votre GTM peut atteindre (bottom-up)
 SOM = réaliste à 3 ans (SAM × taux pénétration cible)
 
-Exemple :
+Exemple (chiffres et source fictifs) :
 TAM : 12 Md€ (gestion RH PME Europe, Gartner 2025)
 SAM : 1,8 Md€ (PME 50-500 France+Bénélux, SaaS cloud)
 SOM : 54 M€ ARR en année 3 (3 % du SAM)
@@ -190,7 +190,7 @@ qui paient encore leurs employés en espèces, sans infrastructure bancaire."
 - **Data rooms** : Notion, Docsend ou Papermark pour tracker les ouvertures et le temps par slide
 - **Benchmarks sectoriels** : référencer Crunchbase, PitchBook ou Dealroom pour valider les multiples de valorisation
 - **Narration audio** : certains fonds demandent un Loom de 3 min du fondateur en plus du deck — préparer le script
-- **Version mobile** : 30 % des VCs ouvrent le deck sur mobile (Docsend 2025) — vérifier la lisibilité
+- **Version mobile** : environ un deck sur trois est ouvert sur mobile (32 % selon Storydoc, 2026) — vérifier la lisibilité
 
 ---
 

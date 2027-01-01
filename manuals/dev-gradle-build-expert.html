@@ -100,43 +100,47 @@ cp -r claude-skills-collection/skills/dev-gradle-build-expert ~/.claude/skills/<
 <h3>1. Lire et auditer la configuration existante</h3>
 <p>Avant tout changement, cartographier ce qui est en place :</p>
 <pre><code class="lang-bash">./gradlew projects          # liste les modules
-./gradlew dependencies      # arbre complet des dépendances du module :app
-./gradlew :app:dependencies --configuration releaseRuntimeClasspath
+./gradlew dependencies      # projet racine seulement
+./gradlew :app:dependencies --configuration releaseRuntimeClasspath   # module :app (avec flavors : prodReleaseRuntimeClasspath)
 ./gradlew buildEnvironment  # plugins et leurs versions</code></pre>
 <p>Points à vérifier : DSL (Groovy vs Kotlin), AGP version, Kotlin version, usage ou non du Version Catalog, présence de <code>buildSrc</code> ou <code>convention plugins</code>.</p>
 <hr>
 <h3>2. Migrer vers Kotlin DSL (si pas encore fait)</h3>
 <p>Renommer <code>build.gradle</code> → <code>build.gradle.kts</code>. Changements clés :</p>
 <pre><code class="lang-kotlin">// Groovy                          // Kotlin DSL
-apply plugin: 'kotlin-android'  →  plugins { id(&quot;org.jetbrains.kotlin.android&quot;) }
-compileSdkVersion 35             →  compileSdk = 35
+apply plugin: 'com.android.application'  →  plugins { id(&quot;com.android.application&quot;) }
+compileSdkVersion 37             →  compileSdk = 37
 buildConfigField &quot;String&quot;, &quot;A&quot;   →  buildConfigField(&quot;String&quot;, &quot;A&quot;, &quot;\&quot;val\&quot;&quot;)</code></pre>
+<p>Depuis <strong>AGP 9</strong>, Kotlin est intégré : retirer le plugin <code>org.jetbrains.kotlin.android</code> (<code>kotlin-android</code>), il fait échouer le build.</p>
 <p>Critère de décision : utiliser Kotlin DSL dès qu'il y a plus d'un module ou que l'on veut l'autocomplétion IDE.</p>
 <hr>
 <h3>3. Centraliser les versions avec Version Catalog</h3>
-<p><code>gradle/libs.versions.toml</code> :</p>
+<p><code>gradle/libs.versions.toml</code> (versions au 01/01/2027, à revérifier ; la compatibilité AGP ↔ Gradle ↔ Kotlin ↔ compileSdk est sur &lt;https://developer.android.com/build/releases/gradle-plugin&gt;) :</p>
 <pre><code class="lang-toml">[versions]
-agp             = &quot;8.5.2&quot;
-kotlin          = &quot;2.0.21&quot;
-compose-bom     = &quot;2024.12.01&quot;
-hilt            = &quot;2.52&quot;
-coroutines      = &quot;1.9.0&quot;
+agp             = &quot;9.5.3&quot;        # demande Gradle 9.6+ et JDK 17+
+kotlin          = &quot;2.4.21&quot;
+ksp             = &quot;2.3.16&quot;       # versions indépendantes de Kotlin depuis KSP 2.3
+compose-bom     = &quot;2026.12.00&quot;
+hilt            = &quot;2.61&quot;
+coroutines      = &quot;1.11.0&quot;
 
 [libraries]
-androidx-core-ktx         = { module = &quot;androidx.core:core-ktx&quot;,         version = &quot;1.15.0&quot; }
+androidx-core-ktx         = { module = &quot;androidx.core:core-ktx&quot;,         version = &quot;1.20.0&quot; }
 hilt-android              = { module = &quot;com.google.dagger:hilt-android&quot;,  version.ref = &quot;hilt&quot; }
 hilt-compiler             = { module = &quot;com.google.dagger:hilt-compiler&quot;, version.ref = &quot;hilt&quot; }
 compose-bom               = { module = &quot;androidx.compose:compose-bom&quot;,   version.ref = &quot;compose-bom&quot; }
 
 [plugins]
 android-application  = { id = &quot;com.android.application&quot;,           version.ref = &quot;agp&quot; }
-kotlin-android       = { id = &quot;org.jetbrains.kotlin.android&quot;,       version.ref = &quot;kotlin&quot; }
+kotlin-compose       = { id = &quot;org.jetbrains.kotlin.plugin.compose&quot;, version.ref = &quot;kotlin&quot; }
 hilt                 = { id = &quot;com.google.dagger.hilt.android&quot;,     version.ref = &quot;hilt&quot; }
 kotlin-ksp           = { id = &quot;com.google.devtools.ksp&quot;,            version.ref = &quot;ksp&quot; }</code></pre>
 <p>Référencer dans <code>build.gradle.kts</code> : <code>implementation(libs.hilt.android)</code>, <code>ksp(libs.hilt.compiler)</code>.</p>
 <hr>
 <h3>4. Structurer les Build Types et Product Flavors</h3>
 <pre><code class="lang-kotlin">android {
+    buildFeatures { buildConfig = true }   // obligatoire pour buildConfigField (désactivé par défaut depuis AGP 8)
+
     buildTypes {
         debug {
             applicationIdSuffix = &quot;.debug&quot;
@@ -164,9 +168,7 @@ kotlin-ksp           = { id = &quot;com.google.devtools.ksp&quot;,            ve
 org.gradle.parallel=true
 org.gradle.caching=true
 org.gradle.configuration-cache=true
-kotlin.incremental=true
-kotlin.incremental.useClasspathSnapshot=true
-android.enableR8.fullMode=true</code></pre>
+kotlin.incremental=true</code></pre>
 <p><strong>Cibles de performance (2026) :</strong></p>
 <table><thead><tr><th>Type de build</th><th>Cible</th></tr></thead><tbody><tr><td>Incremental (1 fichier)</td><td>&lt; 5 s</td></tr><tr><td>Clean build modulaire</td><td>&lt; 45 s</td></tr><tr><td>Clean build mono-module</td><td>&lt; 90 s</td></tr></tbody></table>
 <p>Diagnostiquer un build lent :</p>
@@ -197,14 +199,26 @@ android.enableR8.fullMode=true</code></pre>
     }
 }</code></pre>
 <p>Versioning automatique depuis git tags :</p>
-<pre><code class="lang-kotlin">fun gitVersionCode(): Int = &quot;git rev-list --count HEAD&quot;.execute().trim().toInt()
-fun gitVersionName(): String = &quot;git describe --tags --always&quot;.execute().trim()</code></pre>
+<pre><code class="lang-kotlin">// providers.exec : compatible avec le configuration cache (&quot;…&quot;.execute() n'existe qu'en Groovy)
+fun git(vararg args: String) = providers.exec { commandLine(&quot;git&quot;, *args) }
+    .standardOutput.asText.map { it.trim() }
+
+android.defaultConfig {
+    versionCode = git(&quot;rev-list&quot;, &quot;--count&quot;, &quot;HEAD&quot;).get().toInt()
+    versionName = git(&quot;describe&quot;, &quot;--tags&quot;, &quot;--always&quot;).get()
+}</code></pre>
+<p>En CI, cloner l'historique complet (<code>fetch-depth: 0</code> avec <code>actions/checkout</code>), sinon le compte vaut 1 et le Play Store refuse la version.</p>
 <hr>
 <h3>8. Intégration CI/CD (GitHub Actions)</h3>
-<pre><code class="lang-yaml">- name: Build release APK
+<pre><code class="lang-yaml">- name: Restaurer le keystore (secret encodé en base64)
+  run: echo &quot;$KEYSTORE_BASE64&quot; | base64 -d &gt; &quot;$RUNNER_TEMP/release.jks&quot;
+  env:
+    KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+
+- name: Build release APK
   run: ./gradlew :app:assembleProdRelease
   env:
-    KEYSTORE_PATH: ${{ secrets.KEYSTORE_PATH }}
+    KEYSTORE_PATH: ${{ runner.temp }}/release.jks
     KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
     KEY_ALIAS:     ${{ secrets.KEY_ALIAS }}
     KEY_PASS:      ${{ secrets.KEY_PASS }}
@@ -214,7 +228,7 @@ fun gitVersionName(): String = &quot;git describe --tags --always&quot;.execute(
 
 - name: Lint
   run: ./gradlew :app:lintProdRelease</code></pre>
-<p>Utiliser <code>gradle/actions/setup-gradle@v6</code> pour activer automatiquement le Build Cache sur CI.</p>
+<p>Utiliser <code>gradle/actions/setup-gradle</code> (v6, à figer sur un SHA) pour conserver le cache Gradle entre deux exécutions ; son cache « amélioré » est propriétaire et payant sur certains dépôts privés, <code>cache-provider: basic</code> reste gratuit.</p>
 <hr>
 <h3>9. Troubleshooting des erreurs fréquentes</h3>
 <p><strong>Conflit de dépendances :</strong></p>
@@ -227,18 +241,18 @@ fun gitVersionName(): String = &quot;git describe --tags --always&quot;.execute(
 <p>Ajouter dans <code>proguard-rules.pro</code> :</p>
 <pre><code>-keep class com.example.model.** { *; }
 -keepattributes Signature, InnerClasses</code></pre>
-<p>Tester le mapping : <code>build/outputs/mapping/release/mapping.txt</code>.</p>
+<p>Tester le mapping : <code>build/outputs/mapping/&lt;variante&gt;/mapping.txt</code> (ex. <code>prodRelease</code>).</p>
 <p><strong>Configuration Cache incompatible :</strong></p>
 <pre><code class="lang-bash">./gradlew assembleDebug --configuration-cache --info 2&gt;&amp;1 | grep &quot;configuration cache&quot;</code></pre>
-<p>Identifier le plugin incompatible et contacter le maintainer, ou l'exclure via <code>configurationCacheProblems = ConfigurationCacheProblems.WARN</code>.</p>
+<p>Identifier le plugin incompatible et contacter le maintainer, ou, le temps de la correction, passer les problèmes en avertissements : <code>org.gradle.configuration-cache.problems=warn</code> dans <code>gradle.properties</code>.</p>
 <hr>
 <h2>Anti-patterns et pièges</h2>
 <table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Correctif</th></tr></thead><tbody><tr><td><code>kapt</code> sur un projet KSP-ready</td><td>Build 2× plus lent</td><td>Migrer vers <code>ksp()</code></td></tr><tr><td><code>implementation fileTree(dir: 'libs')</code></td><td>Non reproducible, shadowing</td><td>Déclarer les AAR nommément</td></tr><tr><td>Versions en dur dans chaque module</td><td>Drift de versions</td><td>Version Catalog</td></tr><tr><td><code>buildSrc</code> sur projet &gt;5 modules</td><td>Recompilation globale trop fréquente</td><td>Convention plugins</td></tr><tr><td><code>resolutionStrategy.failOnVersionConflict()</code> sans alignment</td><td>Build cassé sur BOM</td><td>Utiliser <code>platform()</code> + BOM</td></tr><tr><td><code>minifyEnabled false</code> en release</td><td>APK non obfusqué, ressources non purgées</td><td>Toujours activer R8 en release</td></tr><tr><td>Stocker le keystore dans le repo</td><td>Fuite de clé privée</td><td>Variables d'environnement / secrets CI</td></tr></tbody></table>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>AGP 8.5+ / Gradle 8.10+</strong> : utiliser <code>declarativeDsl</code> (expérimental) pour simplifier la configuration.</li>
+<li><strong>AGP 9 / Gradle 9</strong> : rester sur le Kotlin DSL ; Declarative Gradle est encore expérimental, pas pour la production.</li>
 <li><strong>KSP</strong> remplace <code>kapt</code> pour tous les nouveaux projets (Hilt 2.48+, Room 2.6+, Moshi 1.15+).</li>
-<li><strong>Isolated Projects</strong> (Gradle 8.8+) : activer pour paralléliser la configuration et préparer la scalabilité.</li>
+<li><strong>Isolated Projects</strong> (<code>org.gradle.isolated-projects=true</code>, encore en incubation) : à tester sur une branche, beaucoup de plugins n'y sont pas prêts.</li>
 <li><strong>Baseline Profiles</strong> : générer via <code>./gradlew generateBaselineProfile</code> pour améliorer le startup de l'app en production.</li>
 <li><strong>Dependency Guard</strong> : ajouter <code>com.dropbox.dependency-guard</code> pour détecter les changements involontaires de dépendances en CI.</li>
 </ul>

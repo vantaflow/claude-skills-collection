@@ -115,7 +115,8 @@ jscpd --min-lines 10 --reporters json src/</code></pre>
 dotnet list package --outdated --format json
 
 # Couverture de tests .NET
-dotnet test --collect:&quot;XPlat Code Coverage&quot; &amp;&amp; reportgenerator -reports:coverage.xml -targetdir:report</code></pre>
+dotnet test --collect:&quot;XPlat Code Coverage&quot; &amp;&amp; \
+  reportgenerator -reports:&quot;**/coverage.cobertura.xml&quot; -targetdir:report</code></pre>
 <hr>
 <h2>2. Classification — Quadrant de Fowler</h2>
 <p>Positionner chaque élément sur deux axes :</p>
@@ -139,7 +140,7 @@ INADVERTANT &quot;On a appris un         &quot;On ne savait pas
 </ul>
 <p><strong>Score de priorité</strong> = (P × I) / C → plus le score est élevé, plus c'est urgent.</p>
 <p>Exemple de tableau :</p>
-<table><thead><tr><th>Item</th><th>P</th><th>I</th><th>C</th><th>Score</th><th>Action</th></tr></thead><tbody><tr><td>Auth sans refresh token</td><td>4</td><td>5</td><td>2</td><td>10</td><td>Sprint suivant</td></tr><tr><td>README obsolète</td><td>2</td><td>2</td><td>1</td><td>4</td><td>Quick win (&lt; 2h)</td></tr><tr><td>ORM N+1 sur /orders</td><td>3</td><td>4</td><td>3</td><td>4</td><td>Planifier</td></tr><tr><td>Migration Node 16→20</td><td>5</td><td>4</td><td>2</td><td>10</td><td>Sprint suivant</td></tr></tbody></table>
+<table><thead><tr><th>Item</th><th>P</th><th>I</th><th>C</th><th>Score</th><th>Action</th></tr></thead><tbody><tr><td>Auth sans refresh token</td><td>4</td><td>5</td><td>2</td><td>10</td><td>Sprint suivant</td></tr><tr><td>README obsolète</td><td>2</td><td>2</td><td>1</td><td>4</td><td>Quick win (&lt; 2h)</td></tr><tr><td>ORM N+1 sur /orders</td><td>3</td><td>4</td><td>3</td><td>4</td><td>Planifier</td></tr><tr><td>Migration Node 16→24</td><td>5</td><td>4</td><td>2</td><td>10</td><td>Sprint suivant</td></tr></tbody></table>
 <hr>
 <h2>4. Priorisation — critères de décision</h2>
 <p><strong>Traiter en priorité si :</strong></p>
@@ -163,7 +164,7 @@ INADVERTANT &quot;On a appris un         &quot;On ne savait pas
 </ul>
 <hr>
 <h2>5. Stratégies de remboursement</h2>
-<table><thead><tr><th>Stratégie</th><th>Quand l'utiliser</th><th>Exemple</th></tr></thead><tbody><tr><td><strong>Règle 20%</strong> (1 jour/sprint)</td><td>Dette diffuse, équipe stable</td><td>Chaque sprint : 1 jour refacto</td></tr><tr><td><strong>Sprint technique dédié</strong></td><td>Dette localisée bloquante</td><td>Sprint &quot;migration Node 20&quot;</td></tr><tr><td><strong>Boy Scout Rule</strong></td><td>Culture quotidienne</td><td>&quot;Leave the code cleaner than you found it&quot;</td></tr><tr><td><strong>Strangler Fig</strong></td><td>Remplacement progressif d'un module</td><td>Nouveau service en parallèle, migration par route</td></tr><tr><td><strong>Branch by abstraction</strong></td><td>Gros refacto sans arrêt</td><td>Interface + implémentation legacy → nouvelle implémentation</td></tr></tbody></table>
+<table><thead><tr><th>Stratégie</th><th>Quand l'utiliser</th><th>Exemple</th></tr></thead><tbody><tr><td><strong>Règle 20%</strong> (1 jour/semaine)</td><td>Dette diffuse, équipe stable</td><td>Sprint de 2 semaines : 2 jours refacto par personne</td></tr><tr><td><strong>Sprint technique dédié</strong></td><td>Dette localisée bloquante</td><td>Sprint &quot;migration Node 24&quot;</td></tr><tr><td><strong>Boy Scout Rule</strong></td><td>Culture quotidienne</td><td>&quot;Leave the code cleaner than you found it&quot;</td></tr><tr><td><strong>Strangler Fig</strong></td><td>Remplacement progressif d'un module</td><td>Nouveau service en parallèle, migration par route</td></tr><tr><td><strong>Branch by abstraction</strong></td><td>Gros refacto sans arrêt</td><td>Interface + implémentation legacy → nouvelle implémentation</td></tr></tbody></table>
 <p><strong>Template ADR pour dette intentionnelle :</strong></p>
 <pre><code class="lang-markdown">## ADR-042 : Workaround authentification JWT
 
@@ -180,11 +181,11 @@ INADVERTANT &quot;On a appris un         &quot;On ne savait pas
 jest --coverage --coverageReporters=json-summary
 cat coverage/coverage-summary.json | jq '.total.lines.pct'
 
-# Complexité moyenne (Python)
-radon mi src/ -s | awk '{sum+=$NF; count++} END {print sum/count}'
+# Indice de maintenabilité moyen (Python, 0 à 100, plus haut = mieux)
+radon mi src/ -s | awk '{gsub(/[()]/, &quot;&quot;, $NF); sum+=$NF; count++} END {if (count) print sum/count}'
 
-# Taille du bundle (webpack)
-npx webpack-bundle-analyzer stats.json --mode=json | jq '.assets[].size' | paste -sd+ | bc</code></pre>
+# Taille du bundle en octets (webpack --profile --json &gt; stats.json)
+jq '[.assets[].size] | add' stats.json</code></pre>
 <p>KPIs à suivre en dashboard (Jira, ADO, Notion) :</p>
 <ul>
 <li>% couverture de tests (cible : ≥ 70%)</li>
@@ -199,7 +200,7 @@ npx webpack-bundle-analyzer stats.json --mode=json | jq '.assets[].size' | paste
 <p>Traduire la dette en langage décisionnel :</p>
 <ul>
 <li><strong>&quot;Ce module prend 3× plus de temps à modifier&quot;</strong> → &quot;Chaque feature dans ce périmètre coûte 2 jours de plus.&quot;</li>
-<li><strong>&quot;Dépendance EOL fin 2026&quot;</strong> → &quot;Risque de 0 patch de sécurité après décembre, exposition CVE permanente.&quot;</li>
+<li><strong>&quot;Dépendance EOL en avril 2027&quot;</strong> (ex : Node 22) → &quot;Plus aucun patch de sécurité après le 30 avril, exposition CVE permanente.&quot;</li>
 <li><strong>&quot;Pas de tests&quot;</strong> → &quot;Chaque déploiement est un pari. Incident toutes les N semaines = X heures de prod perdues.&quot;</li>
 </ul>
 <p>Template slide PO/PM :</p>

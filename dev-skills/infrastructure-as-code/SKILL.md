@@ -45,7 +45,7 @@ infra/
 │   └── prod/
 │       ├── main.tf
 │       └── terraform.tfvars
-└── .terraform-version  # ex: 1.9.0
+└── .terraform-version  # ex: 1.17.3
 ```
 
 **Bicep**
@@ -87,7 +87,7 @@ az storage container create -n tfstate --account-name sttfstateprod001
 variable "db_password" {
   description = "Mot de passe de la base de données"
   type        = string
-  sensitive   = true  # masqué dans les logs
+  sensitive   = true  # masqué dans les logs, mais EN CLAIR dans le state et le fichier tfplan : en protéger l'accès
 }
 
 # Référence Key Vault (Azure)
@@ -142,7 +142,7 @@ az deployment group create \
 # Terraform : importer une ressource créée manuellement
 terraform import azurerm_resource_group.main /subscriptions/<sub>/resourceGroups/rg-existing
 
-# Générer la config depuis une ressource existante (Terraform 1.5+)
+# Générer la config depuis une ressource existante (Terraform 1.5+, après avoir écrit un bloc import { to = … id = … })
 terraform plan -generate-config-out=generated.tf
 ```
 
@@ -155,20 +155,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
-          terraform_version: "1.9.0"
+          terraform_version: "1.17.3"
       - run: terraform init
       - run: terraform plan -out=tfplan
+      # tfplan contient les secrets en clair : dépôt privé, rétention courte
       - uses: actions/upload-artifact@v7
         with:
           name: tfplan
           path: tfplan
+          retention-days: 1
 
   apply:
     needs: plan
-    environment: production   # gate d'approbation manuelle
+    runs-on: ubuntu-latest
+    environment: production   # gate d'approbation manuelle (à configurer dans l'environnement GitHub)
     steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.17.3"
+      - run: terraform init
       - uses: actions/download-artifact@v8
         with: { name: tfplan }
       - run: terraform apply tfplan
@@ -184,7 +192,7 @@ jobs:
 - **`moved` blocks** : utiliser `moved {}` pour renommer des ressources sans destroy/recreate
 - **Drift detection** : planifier `terraform plan` en cron (daily) et alerter sur exit code 2
 - **Workspaces** : éviter les workspaces Terraform pour les environnements — préférer des dossiers séparés (state isolation plus claire)
-- **Checkov / tfsec** : scanner IaC avant merge (secrets, ports ouverts, chiffrement désactivé)
+- **Checkov / Trivy** (`trivy config`, qui remplace tfsec) : scanner IaC avant merge (secrets, ports ouverts, chiffrement désactivé)
 
 ---
 
@@ -193,10 +201,10 @@ jobs:
 | Piège | Conséquence | Remède |
 |---|---|---|
 | `terraform apply` sans `plan` préalable | Surprises en prod | Toujours `-out=tfplan` + apply depuis le plan |
-| Secrets dans `.tfvars` commités | Fuite de credentials | `sensitive = true` + `.gitignore` sur `*.tfvars` |
+| Secrets dans `.tfvars` commités | Fuite de credentials | `.gitignore` sur `*.tfvars`, secrets lus dans un coffre ou l'environnement (`sensitive = true` ne fait que les masquer à l'écran) |
 | State en local | Pas de collaboration, perte | Backend remote dès le début |
 | Trop de ressources dans un seul state | `plan` lent, blast radius élevé | Découper par domaine (réseau / app / data) |
-| `count` pour les environnements | `terraform state` difficile à lire | `for_each` sur une map + workspaces séparés |
+| `count` pour les environnements | `terraform state` difficile à lire | Un dossier et un state par environnement ; `for_each` pour les ressources répétées |
 | Hardcoder la région | Pas réutilisable | Variable `location` systématique |
 | Ignorer les `lifecycle` | Recreations non voulues | `lifecycle { prevent_destroy = true }` sur les bases de données |
 | Bicep sans `what-if` | Changements destructifs silencieux | Toujours `what-if` avant deployment |

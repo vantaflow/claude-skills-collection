@@ -142,9 +142,10 @@ CREATE INDEX idx_orders_pending
   ON orders (created_at)
   WHERE status = 'pending';
 
--- Index composite : ordre des colonnes = sélectivité décroissante
--- Bon : (user_id, status)   -- user_id très sélectif
--- Mauvais : (status, user_id) -- status peu sélectif en tête</code></pre>
+-- Index composite : d'abord les colonnes filtrées par égalité, puis celle du tri ou de la plage
+-- WHERE user_id = 42 AND created_at &gt; '2026-01-01'
+-- Bon : (user_id, created_at)     -- égalité, puis plage
+-- Mauvais : (created_at, user_id) -- la plage en tête oblige à parcourir toute la période</code></pre>
 <h3>3.2 Réécriture de requêtes</h3>
 <pre><code class="lang-sql">-- Eviter SELECT * (ramène des colonnes inutiles, bloque les covering index)
 -- AVANT
@@ -189,7 +190,7 @@ WHERE o.status = 'pending';</code></pre>
 <h3>3.4 Agrégations et CTEs</h3>
 <pre><code class="lang-sql">-- Pré-filtrer avant d'agréger
 -- AVANT
-SELECT user_id, COUNT(*) FROM orders GROUP BY user_id HAVING status = 'done';
+SELECT user_id, COUNT(*) FROM orders GROUP BY user_id, status HAVING status = 'done';
 -- APRÈS
 SELECT user_id, COUNT(*) FROM orders WHERE status = 'done' GROUP BY user_id;
 
@@ -206,7 +207,7 @@ SELECT user_id, COUNT(*) FROM recent GROUP BY user_id;</code></pre>
 <li><strong>Query cache</strong> : déconseillé MySQL 8+ (supprimé), utiliser Redis/Memcached applicatif</li>
 <li><strong>Materialized views</strong> : requêtes OLAP lourdes exécutées en tâche de fond</li>
 </ul>
-<p>  ```sql   CREATE MATERIALIZED VIEW daily_revenue AS     SELECT DATE(created_at), SUM(total_amount) FROM orders GROUP BY 1;   -- Rafraîchir périodiquement   REFRESH MATERIALIZED VIEW CONCURRENTLY daily_revenue;   ```</p>
+<p>  ```sql   CREATE MATERIALIZED VIEW daily_revenue AS     SELECT DATE(created_at) AS day, SUM(total_amount) AS revenue FROM orders GROUP BY 1;   -- CONCURRENTLY exige un index unique sur la vue   CREATE UNIQUE INDEX ON daily_revenue (day);   -- Rafraîchir périodiquement   REFRESH MATERIALIZED VIEW CONCURRENTLY daily_revenue;   ```</p>
 <h3>Partitioning (tables &gt; 50M lignes)</h3>
 <pre><code class="lang-sql">-- PostgreSQL : partition par range sur date
 CREATE TABLE orders (created_at DATE, ...) PARTITION BY RANGE (created_at);
@@ -231,7 +232,7 @@ EXPLAIN (ANALYZE, BUFFERS) &lt;requête_après&gt;;</code></pre>
 <p><strong>Métriques à comparer</strong> :</p>
 <ul>
 <li>Temps d'exécution moyen (p50 / p95 / p99)</li>
-<li><code>shared_hit</code> vs <code>shared_read</code> (cache disque vs RAM)</li>
+<li><code>shared hit</code> vs <code>shared read</code> (pages trouvées en mémoire vs lues hors du cache de PostgreSQL)</li>
 <li>Nombre de rows scannées vs retournées</li>
 <li>Nombre de lock waits</li>
 </ul>
@@ -239,7 +240,7 @@ EXPLAIN (ANALYZE, BUFFERS) &lt;requête_après&gt;;</code></pre>
 <h2>Garde-fous / Anti-patterns / Pièges</h2>
 <ul>
 <li><strong>Ne pas créer d'index en masse</strong> : chaque index ralentit INSERT/UPDATE/DELETE. Cibler les requêtes &gt; 100ms ou fréquence élevée.</li>
-<li><strong>EXPLAIN sans ANALYZE</strong> : montre le plan estimé, pas réel. Toujours utiliser <code>EXPLAIN ANALYZE</code> pour diagnostiquer.</li>
+<li><strong>EXPLAIN sans ANALYZE</strong> : montre le plan estimé, pas réel. Toujours utiliser <code>EXPLAIN ANALYZE</code> pour diagnostiquer. Attention : il exécute vraiment la requête ; entourer un <code>INSERT</code>/<code>UPDATE</code>/<code>DELETE</code> de <code>BEGIN; … ROLLBACK;</code>.</li>
 <li><strong>Optimiser sans mesurer</strong> : noter le temps baseline avant toute modification.</li>
 <li><strong>Index sur colonne de faible cardinalité</strong> (booléen, statut 3 valeurs) : inefficace sauf index partiel.</li>
 <li><strong>OR dans WHERE</strong> : peut empêcher l'usage d'index. Réécrire en UNION ALL si possible.</li>

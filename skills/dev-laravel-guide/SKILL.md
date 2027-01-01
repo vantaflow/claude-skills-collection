@@ -11,13 +11,13 @@ description: Développement PHP Laravel avec Eloquent ORM, Blade templates, migr
 |---|---|
 | API REST mobile/SPA | Laravel + Sanctum, `routes/api.php`, resources JSON |
 | Full-stack SSR | MVC classique + Blade + Livewire |
-| Back-office réactif | Inertia.js + Vue/React via Breeze/Jetstream |
+| Back-office réactif | Inertia.js + Vue/React via les starter kits officiels |
 | Monolithe modulaire | DDD : `app/Modules/{Domain}/` avec Services + Repositories |
 
 Commande de départ selon le preset :
 ```bash
 composer create-project laravel/laravel mon-app   # blank
-composer create-project laravel/breeze            # auth + Blade/Inertia
+laravel new mon-app                               # (composer global require laravel/installer) propose un starter kit : React, Vue, Livewire… (Laravel 12+, remplace Breeze/Jetstream)
 php artisan install:api                           # ajoute routes/api.php + Sanctum (Laravel 11+)
 ```
 
@@ -93,7 +93,7 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 // Controller thin
-public function store(StoreProductRequest $request): JsonResponse
+public function store(StoreProductRequest $request): ProductResource   // 201 automatique après une création
 {
     $product = $this->productService->create($request->validated());
     return new ProductResource($product);
@@ -144,8 +144,8 @@ Schema::create('products', function (Blueprint $table) {
 });
 
 // Commandes courantes
-php artisan migrate:fresh --seed     # reset dev
-php artisan migrate --step           # une migration à la fois
+php artisan migrate:fresh --seed     # DEV SEULEMENT : supprime toutes les tables
+php artisan migrate --step           # un lot par migration, pour pouvoir les annuler une à une
 php artisan migrate:rollback --step=2
 ```
 
@@ -155,7 +155,7 @@ php artisan migrate:rollback --step=2
 # Sanctum (API tokens + SPA)
 php artisan install:api
 # Passport (OAuth2 complet)
-php artisan passport:install
+php artisan install:api --passport
 ```
 
 ```php
@@ -167,8 +167,8 @@ public function update(User $user, Product $product): bool
     return $user->id === $product->user_id || $user->hasRole('admin');
 }
 
-// Dans le controller
-$this->authorize('update', $product);
+// Dans le controller (Laravel 11+ : $this->authorize() n'est plus disponible par défaut)
+Gate::authorize('update', $product);
 ```
 
 Gates pour les actions non liées à un model :
@@ -212,8 +212,9 @@ php artisan test --filter ProductTest --parallel
 public function test_user_can_create_product(): void
 {
     $user = User::factory()->create();
+    $category = Category::factory()->create();
     $response = $this->actingAs($user, 'sanctum')
-        ->postJson('/api/products', ['name' => 'Widget', 'price' => 9.99]);
+        ->postJson('/api/products', ['name' => 'Widget', 'price' => 9.99, 'category' => $category->slug]);
 
     $response->assertCreated()->assertJsonPath('data.name', 'Widget');
     $this->assertDatabaseHas('products', ['name' => 'Widget', 'user_id' => $user->id]);
@@ -229,11 +230,10 @@ $this->mock(PaymentGateway::class, fn ($mock) =>
 
 ```bash
 # Cache tout pour la prod
-php artisan optimize        # config + routes + views
+php artisan optimize        # config + événements + routes + vues
 php artisan icons:cache     # si Blade Icons
-php artisan event:cache
 
-# Rollback rapide
+# Vider ces caches (et le cache applicatif par défaut) — ce n'est pas un rollback du code
 php artisan optimize:clear
 
 # Horizon (Redis queues dashboard)
@@ -244,7 +244,7 @@ Variables `.env` critiques en prod :
 ```
 APP_ENV=production
 APP_DEBUG=false
-CACHE_DRIVER=redis
+CACHE_STORE=redis
 QUEUE_CONNECTION=redis
 SESSION_DRIVER=redis
 LOG_CHANNEL=stack

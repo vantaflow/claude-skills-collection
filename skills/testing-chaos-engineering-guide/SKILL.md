@@ -37,9 +37,9 @@ Exemples :
 
 | Contexte | Outil | Installation |
 |---|---|---|
-| Kubernetes | Litmus Chaos | `helm install litmuschaos litmuschaos/litmus` |
-| AWS EC2/ECS | AWS Fault Injection Simulator (FIS) | Console AWS ou CLI |
-| Réseau (latence/perte) | Toxiproxy | `docker run -d -p 8474:8474 shopify/toxiproxy` |
+| Kubernetes | Litmus Chaos | `helm repo add litmuschaos https://litmuschaos.github.io/litmus-helm/` puis `helm install chaos litmuschaos/litmus --namespace litmus --create-namespace` |
+| AWS EC2/ECS | AWS Fault Injection Service (FIS) | Console AWS ou CLI |
+| Réseau (latence/perte) | Toxiproxy | `docker run -d -p 127.0.0.1:8474:8474 -p 127.0.0.1:5433:5433 ghcr.io/shopify/toxiproxy` (API sans authentification : ne pas l'exposer) |
 | Microservices génériques | Gremlin | SaaS, agent installé sur le host |
 | Process kill (Linux) | `kill` / `stress-ng` | Natif |
 | Service mesh | Istio fault injection | Config YAML sur VirtualService |
@@ -65,8 +65,9 @@ metadata:
   name: pod-kill-test
   namespace: default
 spec:
+  engineState: active          # « stop » = arrêt immédiat de l'expérience
   appinfo:
-    appns: production
+    appns: staging             # production seulement après validation en staging
     applabel: "app=payment-service"
     appkind: deployment
   chaosServiceAccount: litmus-admin
@@ -89,15 +90,15 @@ Exemple Toxiproxy (latence réseau) :
 toxiproxy-cli create --listen 0.0.0.0:5433 --upstream db:5432 db-proxy
 
 # Ajouter 300 ms de latence
-toxiproxy-cli toxic add db-proxy -t latency -a latency=300 -a jitter=50
+toxiproxy-cli toxic add -t latency -a latency=300 -a jitter=50 db-proxy
 
 # Supprimer après le test
-toxiproxy-cli toxic remove db-proxy -n latency_downstream
+toxiproxy-cli toxic remove -n latency_downstream db-proxy
 ```
 
 Exemple Istio (fault injection HTTP) :
 ```yaml
-apiVersion: networking.istio.io/v1alpha3
+apiVersion: networking.istio.io/v1
 kind: VirtualService
 metadata:
   name: payment-fault
@@ -182,14 +183,18 @@ jobs:
         run: |
           kubectl apply -f chaos/pod-kill-test.yaml
           sleep 60
-          kubectl get chaosresult pod-kill-test-pod-delete \
-            -o jsonpath='{.status.experimentStatus.verdict}'
+          VERDICT=$(kubectl get chaosresult pod-kill-test-pod-delete \
+            -o jsonpath='{.status.experimentStatus.verdict}')
+          echo "Verdict : $VERDICT"
+          [ "$VERDICT" = "Pass" ]   # sans ce test, l'étape réussit quel que soit le résultat
       - name: Assert SLO not breached
         run: |
-          ERROR_RATE=$(curl -s "http://prometheus/api/v1/query" \
-            --data 'query=rate(http_requests_total{status=~"5.."}[1m])' \
-            | jq '.data.result[0].value[1]')
-          [ $(echo "$ERROR_RATE < 0.01" | bc) -eq 1 ]
+          # Part d'erreurs 5xx, et non un nombre d'erreurs par seconde
+          QUERY='(sum(rate(http_requests_total{status=~"5.."}[5m])) or vector(0)) / sum(rate(http_requests_total[5m]))'
+          ERROR_RATE=$(curl -sf "http://prometheus/api/v1/query" \
+            --data-urlencode "query=$QUERY" | jq -r '.data.result[0].value[1] // "NaN"')
+          echo "Taux d'erreur : $ERROR_RATE"
+          awk -v r="$ERROR_RATE" 'BEGIN { exit !(r ~ /^[0-9.e+-]+$/ && r + 0 < 0.01) }'   # NaN = échec
 ```
 
 ---

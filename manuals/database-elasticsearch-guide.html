@@ -103,17 +103,18 @@ cp -r claude-skills-collection/skills/database-elasticsearch-guide ~/.claude/ski
 <hr>
 <h3>2. Concevoir le mapping</h3>
 <p><strong>Toujours définir un mapping explicite</strong> — ne jamais laisser Elasticsearch inférer en production.</p>
-<pre><code class="lang-json">PUT /produits
+<pre><code class="lang-http">PUT /produits
 {
   &quot;mappings&quot;: {
     &quot;properties&quot;: {
       &quot;titre&quot;:        { &quot;type&quot;: &quot;text&quot;, &quot;analyzer&quot;: &quot;french&quot;,
-                        &quot;fields&quot;: { &quot;raw&quot;: { &quot;type&quot;: &quot;keyword&quot; } } },
+                        &quot;fields&quot;: { &quot;raw&quot;: { &quot;type&quot;: &quot;keyword&quot; },
+                                    &quot;suggest&quot;: { &quot;type&quot;: &quot;search_as_you_type&quot; } } },
       &quot;categorie&quot;:    { &quot;type&quot;: &quot;keyword&quot; },
       &quot;prix&quot;:         { &quot;type&quot;: &quot;scaled_float&quot;, &quot;scaling_factor&quot;: 100 },
       &quot;created_at&quot;:   { &quot;type&quot;: &quot;date&quot;, &quot;format&quot;: &quot;strict_date_optional_time&quot; },
       &quot;tags&quot;:         { &quot;type&quot;: &quot;keyword&quot; },
-      &quot;description&quot;:  { &quot;type&quot;: &quot;text&quot;, &quot;index&quot;: false, &quot;doc_values&quot;: false }
+      &quot;description&quot;:  { &quot;type&quot;: &quot;text&quot;, &quot;analyzer&quot;: &quot;french&quot; }
     }
   }
 }</code></pre>
@@ -127,17 +128,18 @@ cp -r claude-skills-collection/skills/database-elasticsearch-guide ~/.claude/ski
 </ul>
 <hr>
 <h3>3. Configurer l'index et l'ILM</h3>
-<pre><code class="lang-json">PUT _ilm/policy/logs-policy
+<pre><code class="lang-http">PUT _ilm/policy/logs-policy
 {
   &quot;policy&quot;: {
     &quot;phases&quot;: {
-      &quot;hot&quot;:    { &quot;actions&quot;: { &quot;rollover&quot;: { &quot;max_size&quot;: &quot;50gb&quot;, &quot;max_age&quot;: &quot;7d&quot; } } },
+      &quot;hot&quot;:    { &quot;actions&quot;: { &quot;rollover&quot;: { &quot;max_primary_shard_size&quot;: &quot;50gb&quot;, &quot;max_age&quot;: &quot;7d&quot; } } },
       &quot;warm&quot;:   { &quot;min_age&quot;: &quot;7d&quot;,  &quot;actions&quot;: { &quot;shrink&quot;: { &quot;number_of_shards&quot;: 1 }, &quot;forcemerge&quot;: { &quot;max_num_segments&quot;: 1 } } },
-      &quot;cold&quot;:   { &quot;min_age&quot;: &quot;30d&quot;, &quot;actions&quot;: { &quot;freeze&quot;: {} } },
+      &quot;cold&quot;:   { &quot;min_age&quot;: &quot;30d&quot;, &quot;actions&quot;: { &quot;set_priority&quot;: { &quot;priority&quot;: 0 } } },
       &quot;delete&quot;: { &quot;min_age&quot;: &quot;90d&quot;, &quot;actions&quot;: { &quot;delete&quot;: {} } }
     }
   }
 }</code></pre>
+<p>L'action <code>freeze</code> a été supprimée en 8.0 ; pour réduire le stockage en cold, voir <code>searchable_snapshot</code> (selon la licence).</p>
 <p><strong>Règle de sizing des shards :</strong></p>
 <ul>
 <li>Cible : <strong>20–50 Go par shard</strong></li>
@@ -145,7 +147,7 @@ cp -r claude-skills-collection/skills/database-elasticsearch-guide ~/.claude/ski
 <li>Ne jamais sur-sharder : 1 shard suffit pour &lt; 40 Go de données finales</li>
 </ul>
 <p><strong>Alias obligatoire pour zero-downtime reindex :</strong></p>
-<pre><code class="lang-bash">POST _aliases
+<pre><code class="lang-http">POST _aliases
 {
   &quot;actions&quot;: [
     { &quot;add&quot;: { &quot;index&quot;: &quot;produits-v2&quot;, &quot;alias&quot;: &quot;produits&quot;, &quot;is_write_index&quot;: true } },
@@ -155,7 +157,7 @@ cp -r claude-skills-collection/skills/database-elasticsearch-guide ~/.claude/ski
 <hr>
 <h3>4. Construire les requêtes</h3>
 <p><strong>Cas courants :</strong></p>
-<pre><code class="lang-json">// Full-text avec boost et filtre
+<pre><code class="lang-http">// Full-text avec boost et filtre
 GET /produits/_search
 {
   &quot;query&quot;: {
@@ -166,18 +168,18 @@ GET /produits/_search
   },
   &quot;sort&quot;: [{ &quot;_score&quot;: &quot;desc&quot; }, { &quot;created_at&quot;: &quot;desc&quot; }]
 }</code></pre>
-<pre><code class="lang-json">// Auto-complétion avec search_as_you_type
+<pre><code class="lang-http">// Auto-complétion avec search_as_you_type
 GET /produits/_search
 {
   &quot;query&quot;: {
     &quot;multi_match&quot;: {
       &quot;query&quot;: &quot;chaus&quot;,
       &quot;type&quot;: &quot;bool_prefix&quot;,
-      &quot;fields&quot;: [&quot;titre&quot;, &quot;titre._2gram&quot;, &quot;titre._3gram&quot;]
+      &quot;fields&quot;: [&quot;titre.suggest&quot;, &quot;titre.suggest._2gram&quot;, &quot;titre.suggest._3gram&quot;]
     }
   }
 }</code></pre>
-<pre><code class="lang-json">// Agrégation : top catégories + prix moyen
+<pre><code class="lang-http">// Agrégation : top catégories + prix moyen
 GET /produits/_search
 {
   &quot;size&quot;: 0,
@@ -197,10 +199,10 @@ GET /produits/_search
 </ul>
 <hr>
 <h3>5. Réindexation sans downtime</h3>
-<pre><code class="lang-bash"># 1. Créer le nouvel index avec le mapping corrigé
+<pre><code class="lang-http"># 1. Créer le nouvel index avec le mapping corrigé
 PUT /produits-v2 { ... }
 
-# 2. Réindexer
+# 2. Réindexer (copie l'index tel qu'il est à cet instant : suspendre les écritures, ou les rejouer ensuite)
 POST _reindex?wait_for_completion=false
 {
   &quot;source&quot;: { &quot;index&quot;: &quot;produits-v1&quot; },
@@ -214,7 +216,7 @@ GET _tasks/&lt;task_id&gt;
 <hr>
 <h3>6. Optimiser les performances</h3>
 <p><strong>Index settings pour la production :</strong></p>
-<pre><code class="lang-json">PUT /produits/_settings
+<pre><code class="lang-http">PUT /produits/_settings
 {
   &quot;index&quot;: {
     &quot;refresh_interval&quot;: &quot;30s&quot;,        // augmenter si ingestion intensive
@@ -224,15 +226,17 @@ GET _tasks/&lt;task_id&gt;
   }
 }</code></pre>
 <p><strong>Désactiver ce qui n'est pas utilisé :</strong></p>
-<pre><code class="lang-json">// Dans le mapping
-&quot;description&quot;: { &quot;type&quot;: &quot;text&quot;, &quot;norms&quot;: false }          // si pas besoin de scoring par longueur
-&quot;identifiant&quot;: { &quot;type&quot;: &quot;keyword&quot;, &quot;doc_values&quot;: false }   // si jamais agrégé/trié</code></pre>
+<pre><code class="lang-jsonc">// Dans le mapping
+{
+  &quot;description&quot;: { &quot;type&quot;: &quot;text&quot;, &quot;norms&quot;: false },          // si pas besoin de scoring par longueur
+  &quot;identifiant&quot;: { &quot;type&quot;: &quot;keyword&quot;, &quot;doc_values&quot;: false }   // si jamais agrégé/trié
+}</code></pre>
 <p><strong>Bulk indexing :</strong></p>
 <pre><code class="lang-bash">curl -X POST &quot;localhost:9200/_bulk&quot; -H 'Content-Type: application/json' --data-binary @data.ndjson
 # Taille recommandée : 5–15 Mo par batch, 500–1000 docs</code></pre>
 <hr>
 <h3>7. Monitorer le cluster</h3>
-<pre><code class="lang-bash"># Santé globale
+<pre><code class="lang-http"># Santé globale
 GET _cluster/health?pretty
 
 # Shards non alloués (rouge/jaune)
@@ -257,8 +261,8 @@ GET _cat/thread_pool?v&amp;h=name,active,queue,rejected</code></pre>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>Data streams</strong> pour tout ce qui est time-series (logs, métriques) — remplace les index alias + ILM manuels.</li>
-<li><strong>ESQL</strong> (Elasticsearch Query Language) disponible depuis 8.11 : syntaxe SQL-like pour l'analytique, plus lisible que le DSL JSON.</li>
-<li><strong>Semantic search</strong> : utiliser <code>semantic_text</code> (8.12+) avec un modèle ELSER pour la recherche sémantique native sans infra vectorielle externe.</li>
+<li><strong>ES|QL</strong> (Elasticsearch Query Language), stable depuis 8.14 : langage à base de pipes pour l'analytique, plus lisible que le DSL JSON.</li>
+<li><strong>Semantic search</strong> : utiliser <code>semantic_text</code> (apparu en 8.15, stable depuis 8.18 / 9.0) avec un modèle ELSER pour la recherche sémantique native sans infra vectorielle externe.</li>
 <li><strong>k-NN search</strong> : <code>dense_vector</code> + <code>knn</code> query pour la recherche par similarité (embeddings). Dimensionner HNSW (<code>m</code>, <code>ef_construction</code>) selon le recall cible.</li>
 <li>Toujours tester les requêtes avec <code>_explain</code> et <code>profile: true</code> avant mise en production.</li>
 <li>Snapshots automatiques vers S3/Azure Blob : politique de snapshot au minimum quotidienne en production.</li>

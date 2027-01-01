@@ -108,7 +108,7 @@ aws ce get-cost-and-usage \
   --group-by Type=DIMENSION,Key=SERVICE \
   --output table</code></pre>
 <p><strong>Azure</strong></p>
-<pre><code class="lang-bash"># Résumé de facturation par groupe de ressources
+<pre><code class="lang-bash"># Détail de la consommation, ressource par ressource
 az consumption usage list \
   --start-date 2026-05-24 --end-date 2026-06-24 \
   --query &quot;[].{Resource:instanceName, Cost:pretaxCost, Currency:currency}&quot; \
@@ -141,7 +141,7 @@ GROUP BY 1 ORDER BY 2 DESC LIMIT 20'</code></pre>
 <ul>
 <li><strong>AWS</strong> : Compute Optimizer → export CSV des recommandations EC2/RDS/Lambda</li>
 <li><strong>Azure</strong> : Advisor → blade &quot;Cost&quot; → recommandations VM/SQL</li>
-<li><strong>GCP</strong> : Recommender API → <code>gcloud recommender recommendations list --recommender=google.compute.instance.MachineTypeRecommender</code></li>
+<li><strong>GCP</strong> : Recommender API → <code>gcloud recommender recommendations list --project=&lt;projet&gt; --location=&lt;zone&gt; --recommender=google.compute.instance.MachineTypeRecommender</code></li>
 </ul>
 <p>Règle de décision :</p>
 <ul>
@@ -149,11 +149,10 @@ GROUP BY 1 ORDER BY 2 DESC LIMIT 20'</code></pre>
 <li>Ne pas descendre en dessous de la P95 de la charge (éviter les throttlings).</li>
 <li>Tester sur staging avant de migrer la prod.</li>
 </ul>
-<p><strong>Terraform — changer le type d'instance sans recréer la ressource</strong></p>
+<p><strong>Terraform — changer le type d'instance sans recréer la ressource</strong> (mais avec un arrêt/redémarrage : prévoir la coupure)</p>
 <pre><code class="lang-hcl">resource &quot;aws_instance&quot; &quot;api&quot; {
   instance_type = &quot;t3.small&quot;  # Était t3.medium
   # ...
-  lifecycle { create_before_destroy = true }
 }</code></pre>
 <hr>
 <h3>4. Reserved Instances &amp; Savings Plans</h3>
@@ -188,14 +187,16 @@ aws ce get-savings-plans-purchase-recommendation \
 }</code></pre>
 <p><strong>Azure — VMSS avec Spot</strong></p>
 <pre><code class="lang-bash">az vmss create --name myVMSS --resource-group myRG \
-  --priority Spot --eviction-policy Deallocate \
+  --image Ubuntu2204 --priority Spot --eviction-policy Deallocate \
   --max-price -1  # prix marché</code></pre>
-<p>Toujours configurer un interruption handler (SIGTERM sur AWS, Azure Scheduled Events).</p>
+<p>Toujours configurer un interruption handler : sur AWS, avis 2 minutes avant par EventBridge ou par les métadonnées de l'instance (<code>spot/instance-action</code>) ; sur Azure, Scheduled Events.</p>
 <hr>
 <h3>6. Optimiser le stockage</h3>
 <p><strong>Lifecycle policies — S3</strong></p>
 <pre><code class="lang-json">{
   &quot;Rules&quot;: [{
+    &quot;ID&quot;: &quot;tiering&quot;,
+    &quot;Filter&quot;: { &quot;Prefix&quot;: &quot;&quot; },
     &quot;Status&quot;: &quot;Enabled&quot;,
     &quot;Transitions&quot;: [
       { &quot;Days&quot;: 30, &quot;StorageClass&quot;: &quot;STANDARD_IA&quot; },
@@ -214,8 +215,12 @@ aws ce get-savings-plans-purchase-recommendation \
         name: 'tiering'
         type: 'Lifecycle'
         definition: {
-          actions: { baseBlob: { tierToCool: { daysAfterModificationGreaterThan: 30 }
-                               , tierToArchive: { daysAfterModificationGreaterThan: 90 } } }
+          actions: {
+            baseBlob: {
+              tierToCool: { daysAfterModificationGreaterThan: 30 }
+              tierToArchive: { daysAfterModificationGreaterThan: 90 }
+            }
+          }
           filters: { blobTypes: ['blockBlob'] }
         }
       }]
@@ -229,33 +234,42 @@ aws ce get-savings-plans-purchase-recommendation \
 <ul>
 <li>AWS Lambda, ECS Fargate (scale to 0 tasks)</li>
 <li>Azure Container Apps (min replicas: 0)</li>
-<li>GCP Cloud Run (concurrency 0)</li>
+<li>GCP Cloud Run (<code>min-instances</code> à 0, valeur par défaut)</li>
 </ul>
 <p><strong>Arrêt automatique des envs dev/staging (économies 65-75 %)</strong></p>
 <pre><code class="lang-bash"># AWS — Lambda schedulée via EventBridge (arrêt le soir, démarrage le matin)
 aws events put-rule --schedule-expression &quot;cron(0 19 ? * MON-FRI *)&quot; \
   --name &quot;StopDevInstances&quot;
 
-# Azure — Start/Stop VMs v2 (solution native gratuite)
-az deployment group create --resource-group myRG \
-  --template-uri https://aka.ms/startstopv2deploy</code></pre>
+# Azure — arrêt automatique d'une VM chaque soir (heure UTC, sans rien déployer)
+az vm auto-shutdown --resource-group myRG --name myVM --time 1900</code></pre>
+<p>Pour planifier aussi le démarrage de VM Azure : Start/Stop VMs v2 (Azure Functions ; n'évolue plus, et les services utilisés sont facturés) — https://learn.microsoft.com/azure/azure-functions/start-stop-vms/overview.</p>
 <p><strong>Kubernetes — scale down la nuit</strong></p>
-<pre><code class="lang-yaml"># kube-downscaler ou KEDA
+<pre><code class="lang-yaml"># KEDA : 0 réplique la nuit, 2 entre 7 h et 20 h (alternative : kube-downscaler)
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
+metadata:
+  name: api-office-hours
 spec:
   minReplicaCount: 0
   scaleTargetRef:
-    name: api-deployment</code></pre>
+    name: api-deployment
+  triggers:
+    - type: cron
+      metadata:
+        timezone: Europe/Paris
+        start: 0 7 * * 1-5
+        end: 0 20 * * 1-5
+        desiredReplicas: &quot;2&quot;</code></pre>
 <hr>
 <h3>8. Monitoring continu &amp; FinOps</h3>
 <p><strong>Tagging strategy — obligatoire pour l'attribution des coûts</strong></p>
 <pre><code>Environment: prod | staging | dev
 Team: backend | frontend | data
-Project: rivora | access | wfc
+Project: boutique | api | crm
 CostCenter: 1234</code></pre>
 <p><strong>Budgets avec alertes (AWS)</strong></p>
-<pre><code class="lang-bash">aws budgets create-budget --account-id 123456789 --budget '{
+<pre><code class="lang-bash">aws budgets create-budget --account-id 123456789012 --budget '{
   &quot;BudgetName&quot;: &quot;monthly-prod&quot;,
   &quot;BudgetLimit&quot;: {&quot;Amount&quot;: &quot;5000&quot;, &quot;Unit&quot;: &quot;USD&quot;},
   &quot;TimeUnit&quot;: &quot;MONTHLY&quot;,
@@ -264,9 +278,7 @@ CostCenter: 1234</code></pre>
   &quot;Notification&quot;: {&quot;NotificationType&quot;:&quot;ACTUAL&quot;,&quot;ComparisonOperator&quot;:&quot;GREATER_THAN&quot;,&quot;Threshold&quot;:80},
   &quot;Subscribers&quot;: [{&quot;SubscriptionType&quot;:&quot;EMAIL&quot;,&quot;Address&quot;:&quot;devops@company.com&quot;}]
 }]'</code></pre>
-<p><strong>Azure Cost Anomaly Detection</strong></p>
-<pre><code class="lang-bash">az costmanagement alert create --scope /subscriptions/{sub-id} \
-  --name anomaly-alert --type Anomaly</code></pre>
+<p><strong>Azure Cost Anomaly Detection</strong> : portail → Cost Management → <em>Cost alerts</em> → ajouter une alerte d'anomalie, ou API <em>Scheduled Actions</em> (<code>Microsoft.CostManagement/scheduledActions</code>). La CLI <code>az costmanagement</code> ne gère que les exports.</p>
 <p>Revue mensuelle obligatoire : comparer la facture N vs N-1, valider les recommandations Advisor/Compute Optimizer non traitées.</p>
 <hr>
 <h2>Garde-fous &amp; anti-patterns</h2>

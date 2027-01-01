@@ -38,7 +38,7 @@ description: Planification et gestion de background jobs avec Hangfire en .NET. 
 builder.Services.AddHangfire(config => config
     .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
     .UseSimpleAssemblyNameTypeSerializer()
-    .UseRecommendedSerializerSettings()          // Newtonsoft.Json avec camelCase
+    .UseRecommendedSerializerSettings()          // réglages Newtonsoft.Json recommandés par Hangfire
     .UseSqlServerStorage(connectionString, new SqlServerStorageOptions
     {
         CommandBatchMaxTimeout       = TimeSpan.FromMinutes(5),
@@ -69,9 +69,18 @@ app.UseHangfireDashboard("/hangfire", new DashboardOptions
 ## Conception d'un job robuste
 
 ```csharp
+// Les attributs se mettent sur l'INTERFACE : avec Enqueue<IEmailJobService>, Hangfire ne lit
+// que le type indiqué ; posés sur la classe, [Queue] et [AutomaticRetry] seraient ignorés en silence
 public interface IEmailJobService
 {
+    // Retry à délais croissants, échoue proprement ensuite
+    [AutomaticRetry(Attempts = 3, DelaysInSeconds = [60, 300, 900],
+                    OnAttemptsExceeded = AttemptsExceededAction.Fail)]
+    [Queue("default")]
     Task SendWelcomeEmailAsync(string userId, CancellationToken ct = default);
+
+    [AutomaticRetry(Attempts = 2)]
+    [Queue("low")]
     Task SendMonthlyReportAsync(int month, int year, CancellationToken ct = default);
 }
 
@@ -83,10 +92,6 @@ public class EmailJobService : IEmailJobService
     public EmailJobService(IEmailSender sender, IUserRepository users)
         => (_sender, _users) = (sender, users);
 
-    // Retry exponentiel, échoue proprement sur erreur métier
-    [AutomaticRetry(Attempts = 3, DelaysInSeconds = [60, 300, 900],
-                    OnAttemptsExceeded = AttemptsExceededAction.Fail)]
-    [Queue("default")]
     public async Task SendWelcomeEmailAsync(string userId, CancellationToken ct = default)
     {
         var user = await _users.GetByIdAsync(userId, ct)
@@ -94,10 +99,15 @@ public class EmailJobService : IEmailJobService
         await _sender.SendAsync(user.Email, "Bienvenue", "welcome-template", ct);
     }
 
-    [AutomaticRetry(Attempts = 2)]
-    [Queue("low")]
     public async Task SendMonthlyReportAsync(int month, int year, CancellationToken ct = default)
     {
+        // (0, 0) = mois précédent, calculé à l'exécution (job récurrent)
+        if (month == 0)
+        {
+            var previous = DateTime.UtcNow.AddMonths(-1);
+            (month, year) = (previous.Month, previous.Year);
+        }
+
         // Job long → vérifier l'annulation entre les étapes
         var users = await _users.GetAllActiveAsync(ct);
         foreach (var u in users)
@@ -186,9 +196,10 @@ public async Task ProcessPaymentAsync(string paymentId, CancellationToken ct = d
 ## Queues et priorités
 
 ```csharp
-// Serveur avec ordre de consommation strict
 options.Queues = ["critical", "default", "low"];
-// Le serveur vide "critical" avant de traiter "default", etc.
+// Avec SQL Server, l'ordre suivi est l'ordre ALPHABÉTIQUE des noms, pas celui du tableau
+// ("critical" < "default" < "low" tombe juste ; "urgent" passerait en dernier).
+// Avec Redis (Hangfire Pro), c'est l'ordre du tableau.
 
 // Déploiement multi-serveurs : dédier des serveurs par queue
 // Serveur 1 : critical + default
@@ -216,16 +227,15 @@ public async Task ImportInvoiceAsync(string invoiceId, CancellationToken ct = de
 
 ## Surveillance & monitoring
 
-```bash
-# Vérifier les jobs Failed depuis le dashboard
-# URL : https://myapp/hangfire → onglet "Failed"
+Jobs en échec : dashboard `https://myapp/hangfire`, onglet « Failed ».
 
-# Requête SQL de diagnostic (SQL Server)
-SELECT State, COUNT(*) AS Count
+```sql
+-- Requête de diagnostic (SQL Server)
+SELECT StateName, COUNT(*) AS Nb
 FROM hangfire.Job
-GROUP BY State;
+GROUP BY StateName;
 
-# Jobs bloqués depuis > 1 h
+-- Jobs créés il y a plus d'1 h et toujours pas terminés
 SELECT Id, StateName, CreatedAt, DATEDIFF(MINUTE, CreatedAt, GETUTCDATE()) AS AgeMinutes
 FROM hangfire.Job
 WHERE StateName IN ('Processing', 'Enqueued')
@@ -234,9 +244,12 @@ WHERE StateName IN ('Processing', 'Enqueued')
 
 Intégrer avec OpenTelemetry / Serilog :
 ```csharp
-// Serilog sink — chaque job loggue son JobId automatiquement
-Log.ForContext("HangfireJobId", PerformContext?.BackgroundJob.Id)
-   .Information("Traitement démarré pour {UserId}", userId);
+// Ajouter un paramètre PerformContext au job (passer null à l'Enqueue : Hangfire le remplit à l'exécution)
+public async Task ImportAsync(string userId, PerformContext? context, CancellationToken ct)
+{
+    Log.ForContext("HangfireJobId", context?.BackgroundJob.Id)
+       .Information("Traitement démarré pour {UserId}", userId);
+}
 ```
 
 ---
@@ -262,8 +275,8 @@ Log.ForContext("HangfireJobId", PerformContext?.BackgroundJob.Id)
 - Avec .NET 8+ et `IHostedService`, démarrer `JobBootstrapper.Register()` dans `IHostApplicationLifetime.ApplicationStarted`.
 - Pour la haute disponibilité : plusieurs instances du serveur Hangfire pointant le même storage ; Hangfire gère les verrous.
 - Activer `DisableGlobalLocks = true` (SQL Server 1.8+) pour réduire la contention.
-- En production, activer la rétention : `GlobalJobFilters.Filters.Add(new ProlongExpirationTimeAttribute(TimeSpan.FromDays(7)))`.
-- Tester les jobs avec `BackgroundJobClientFake` (Hangfire.InMemory) ou un mock de l'interface de service.
+- Les jobs réussis sont effacés après 24 h par défaut ; pour garder un historique plus long : `.UseSqlServerStorage(...).WithJobExpirationTimeout(TimeSpan.FromDays(7))`.
+- Tester la mise en file avec un mock d'`IBackgroundJobClient` (vérifier l'appel à `Create`), le job lui-même comme une classe ordinaire, et l'ensemble avec le stockage `Hangfire.InMemory`.
 
 
 ## Communication Rules — MANDATORY

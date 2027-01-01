@@ -99,9 +99,11 @@ async def run_parallel(tasks: list[tuple[Agent, str]]) -> list[str]:
 
 # Usage
 results = await run_parallel([
-    (agents["researcher"], "Recherche les faits sur X"),
-    (agents["researcher"], "Recherche les faits sur Y"),
+    (AGENTS["researcher"], "Recherche les faits sur X"),
+    (AGENTS["researcher"], "Recherche les faits sur Y"),
 ])
+# return_exceptions=True : un échec arrive comme une exception DANS la liste, à trier avant usage
+ok = [r for r in results if not isinstance(r, BaseException)]
 ```
 
 Pour des workers synchrones lourds, utilise `concurrent.futures.ThreadPoolExecutor`.
@@ -128,13 +130,13 @@ Pour un système distribué : Redis (HSET par `task_id`) ou une table SQL.
 ### 6. Error handling et résilience
 
 ```python
-async def safe_call(agent: Agent, task: str, retries: int = 3) -> str:
+async def safe_call(agent: Agent, task: str, state: WorkflowState, retries: int = 3):
     backoff = 1
     for attempt in range(retries):
         try:
             return await asyncio.wait_for(agent.run(task), timeout=30)
         except asyncio.TimeoutError:
-            pass
+            state.errors.append({"agent": agent.name, "error": "timeout", "task": task})
         except Exception as e:
             state.errors.append({"agent": agent.name, "error": str(e), "task": task})
         await asyncio.sleep(backoff)
@@ -153,15 +155,20 @@ Stratégies de fallback (par ordre de préférence) :
 Quand plusieurs agents produisent des réponses concurrentes :
 
 ```python
-def majority_vote(responses: list[str], arbitrator: Agent) -> str:
-    if len(set(responses)) == 1:
-        return responses[0]
-    # Désaccord → arbitrage LLM
+from collections import Counter
+
+async def majority_vote(responses: list[str], arbitrator: Agent) -> str:
+    answer, votes = Counter(responses).most_common(1)[0]
+    if votes > len(responses) / 2:
+        return answer
+    # Pas de majorité absolue → arbitrage LLM
     prompt = f"Voici {len(responses)} réponses d'agents. Choisis la plus correcte et justifie.\n\n"
     for i, r in enumerate(responses, 1):
         prompt += f"Agent {i}: {r}\n"
-    return arbitrator.run(prompt)
+    return await arbitrator.run(prompt)
 ```
+
+Le vote exact ne marche que sur des réponses normalisées (étiquette, nombre, booléen) ; pour du texte libre, passer directement à l'arbitrage.
 
 Vote pondéré : attribue un poids de confiance à chaque agent selon son historique (`success_rate`, latence, spécialisation).
 
@@ -186,7 +193,7 @@ import time
 
 async def instrumented_call(agent, task, state):
     t0 = time.perf_counter()
-    result = await safe_call(agent, task)
+    result = await safe_call(agent, task, state)
     elapsed = time.perf_counter() - t0
     metrics.record(agent=agent.name, latency=elapsed, tokens=result.usage.total_tokens)
     return result

@@ -110,24 +110,24 @@ cp -r claude-skills-collection/skills/dev-cron-job-designer ~/.claude/skills/</d
 │  │  │  │  │
 *  *  *  *  *</code></pre>
 <p>Exemples copiables :</p>
-<pre><code class="lang-bash"># Tous les jours à 2h07 (décalé pour éviter 2h00)
+<pre><code class="lang-text"># Tous les jours à 2h07 (décalé pour éviter 2h00)
 7 2 * * *
 
 # Toutes les 15 min en heures ouvrables (8h-18h, lun-ven)
-*/15 8-18 * * 1-5
+*/15 8-17 * * 1-5
 
 # Premier lundi du mois à 3h30
 30 3 * * 1 [ $(date +\%d) -le 7 ] &amp;&amp; /path/to/script.sh
-# Alternative avec Quartz/Hangfire : &quot;0 30 3 ? * 2#1&quot;
+# Alternative : Quartz &quot;0 30 3 ? * 2#1&quot; (2 = lundi) ; Hangfire &quot;30 3 * * 1#1&quot; (1 = lundi)
 
-# Dernier jour du mois à minuit (approximation)
-55 23 28-31 * * [ $(date +\%d) -eq $(cal | awk 'NF{last=$NF} END{print last}') ]
+# Dernier jour du mois à 23h55 (demain est un 1er ; date GNU)
+55 23 28-31 * * [ &quot;$(date -d tomorrow +\%d)&quot; = &quot;01&quot; ] &amp;&amp; /path/to/script.sh
 
 # Chaque heure, décalé de 17 min
 17 * * * *</code></pre>
 <p>Valideur en ligne : <strong>crontab.guru</strong> — toujours vérifier avant déploiement.</p>
 <p>Syntaxes étendues (systemd, cloud) :</p>
-<pre><code class="lang-bash"># systemd timer — OnCalendar
+<pre><code class="lang-text"># systemd timer — OnCalendar
 OnCalendar=Mon *-*-* 03:17:00
 
 # AWS EventBridge (rate)
@@ -138,14 +138,15 @@ cron(17 2 * * ? *)
 # Kubernetes CronJob
 schedule: &quot;17 2 * * *&quot;</code></pre>
 <h3>3. Choisir l'outil adapté</h3>
-<table><thead><tr><th>Contexte</th><th>Outil recommandé</th><th>Remarque</th></tr></thead><tbody><tr><td>Linux standalone</td><td><code>cron</code> / <code>systemd timer</code></td><td>systemd &gt; cron : logs journald, retry natif</td></tr><tr><td>.NET / ASP.NET Core</td><td><strong>Hangfire</strong> ou <strong>Quartz.NET</strong></td><td>Hangfire = dashboard UI intégré</td></tr><tr><td>Java / Spring</td><td><strong>Quartz</strong> ou <code>@Scheduled</code></td><td>Quartz pour clustering</td></tr><tr><td>Node.js</td><td><strong>node-cron</strong> ou <strong>Bull</strong></td><td>Bull si queue nécessaire</td></tr><tr><td>Python</td><td><strong>Celery Beat</strong> ou <strong>APScheduler</strong></td><td>APScheduler pour scripts simples</td></tr><tr><td>Kubernetes</td><td><strong>CronJob</strong> k8s</td><td><code>concurrencyPolicy: Forbid</code> par défaut</td></tr><tr><td>Azure</td><td><strong>Azure Functions Timer</strong> ou <strong>Logic Apps</strong></td><td>Timer Trigger = NCRONTAB (6 champs)</td></tr><tr><td>AWS</td><td><strong>EventBridge Scheduler</strong></td><td>Remplace CloudWatch Events</td></tr><tr><td>GCP</td><td><strong>Cloud Scheduler</strong></td><td>HTTP target ou Pub/Sub</td></tr></tbody></table>
+<table><thead><tr><th>Contexte</th><th>Outil recommandé</th><th>Remarque</th></tr></thead><tbody><tr><td>Linux standalone</td><td><code>cron</code> / <code>systemd timer</code></td><td>systemd &gt; cron : logs journald, retry natif</td></tr><tr><td>.NET / ASP.NET Core</td><td><strong>Hangfire</strong> ou <strong>Quartz.NET</strong></td><td>Hangfire = dashboard UI intégré</td></tr><tr><td>Java / Spring</td><td><strong>Quartz</strong> ou <code>@Scheduled</code></td><td>Quartz pour clustering</td></tr><tr><td>Node.js</td><td><strong>node-cron</strong> ou <strong>BullMQ</strong></td><td>BullMQ si queue nécessaire (Bull n'évolue plus)</td></tr><tr><td>Python</td><td><strong>Celery Beat</strong> ou <strong>APScheduler</strong></td><td>APScheduler pour scripts simples</td></tr><tr><td>Kubernetes</td><td><strong>CronJob</strong> k8s</td><td>Écrire <code>concurrencyPolicy: Forbid</code> (le défaut est <code>Allow</code>)</td></tr><tr><td>Azure</td><td><strong>Azure Functions Timer</strong> ou <strong>Logic Apps</strong></td><td>Timer Trigger = NCRONTAB (6 champs)</td></tr><tr><td>AWS</td><td><strong>EventBridge Scheduler</strong></td><td>Remplace CloudWatch Events</td></tr><tr><td>GCP</td><td><strong>Cloud Scheduler</strong></td><td>HTTP target ou Pub/Sub</td></tr></tbody></table>
 <h3>4. Garantir l'idempotence</h3>
 <p>Patterns selon le cas :</p>
 <p><strong>Marqueur en base (le plus simple) :</strong></p>
 <pre><code class="lang-sql">-- Avant traitement
 INSERT INTO job_executions (job_name, run_date, status)
 VALUES ('daily-report', CAST(GETDATE() AS DATE), 'running')
--- Si PK violation → déjà en cours, skip
+-- Si PK violation → déjà en cours ou fait, skip
+-- En cas d'échec : passer status à 'failed' et reprendre la ligne au retry, sinon le job reste bloqué pour la journée
 
 -- Après traitement
 UPDATE job_executions SET status = 'done', ended_at = GETDATE()
@@ -153,14 +154,15 @@ WHERE job_name = 'daily-report' AND run_date = CAST(GETDATE() AS DATE)</code></p
 <p><strong>Verrou Redis (multi-instances) :</strong></p>
 <pre><code class="lang-python">import redis
 r = redis.Redis()
-lock = r.set(&quot;job:daily-report&quot;, &quot;1&quot;, nx=True, ex=300)  # TTL = timeout max
-if not lock:
+# Lock pose un jeton unique : release() ne supprime jamais le verrou d'une autre instance
+lock = r.lock(&quot;job:daily-report&quot;, timeout=300)  # TTL = timeout max
+if not lock.acquire(blocking=False):
     print(&quot;Job already running, skip&quot;)
     exit(0)
 try:
     run_job()
 finally:
-    r.delete(&quot;job:daily-report&quot;)</code></pre>
+    lock.release()  # LockNotOwnedError si le job a dépassé le TTL : allonger timeout</code></pre>
 <p><strong>Hangfire (.NET) — DisableConcurrentExecution :</strong></p>
 <pre><code class="lang-csharp">[DisableConcurrentExecution(timeoutInSeconds: 600)]
 public void DailyReport() { ... }</code></pre>
@@ -186,7 +188,7 @@ def daily_sync(self):
 <li>Statut : <code>success</code> / <code>failed</code> / <code>skipped</code></li>
 <li>Nombre d'enregistrements traités</li>
 </ul>
-<pre><code class="lang-bash"># Pattern de log structuré (JSON)
+<pre><code class="lang-text"># Pattern de log structuré (une ligne JSON par événement)
 {&quot;event&quot;:&quot;job_start&quot;,&quot;job&quot;:&quot;daily-report&quot;,&quot;ts&quot;:&quot;2026-06-24T02:17:00Z&quot;}
 {&quot;event&quot;:&quot;job_end&quot;,&quot;job&quot;:&quot;daily-report&quot;,&quot;ts&quot;:&quot;2026-06-24T02:19:43Z&quot;,&quot;status&quot;:&quot;success&quot;,&quot;records&quot;:1542,&quot;duration_s&quot;:163}</code></pre>
 <p><strong>Healthchecks.io / Cronitor</strong> : ping HTTP à la fin de chaque exécution réussie. Si le ping n'arrive pas dans la fenêtre attendue → alerte automatique.</p>
@@ -198,17 +200,16 @@ curl -fsS --retry 3 https://hc-ping.com/UUID &gt; /dev/null</code></pre>
 <pre><code class="lang-bash"># Linux : wrapper avec flag
 ./scripts/daily-report.sh --force
 
-# Hangfire : API ou dashboard
-BackgroundJob.Enqueue(() =&gt; new DailyReportJob().Run());
-
 # k8s : déclencher manuellement un CronJob
 kubectl create job daily-report-manual --from=cronjob/daily-report</code></pre>
+<pre><code class="lang-csharp">// Hangfire : API ou dashboard
+BackgroundJob.Enqueue(() =&gt; new DailyReportJob().Run());</code></pre>
 <h2>Anti-patterns et pièges</h2>
 <p><strong>Exécution aux heures rondes</strong> — <code>0 * * * <em></code> au lieu de <code>17 </em> * * *</code> : toutes les instances cloud redémarrent souvent en début d'heure → pics de charge.</p>
 <p><strong>Pas de timeout</strong> — un job bloqué occupe un slot indéfiniment et empêche le suivant de s'exécuter. Toujours fixer <code>activeDeadlineSeconds</code> (k8s) ou un <code>CancellationToken</code> avec timeout.</p>
-<p><strong>Skip silencieux</strong> — si <code>concurrencyPolicy: Forbid</code> et que le job précédent tourne encore, k8s skip sans alerte. Monitorer <code>kube_cronjob_missed_schedule_time</code>.</p>
+<p><strong>Skip silencieux</strong> — si <code>concurrencyPolicy: Forbid</code> et que le job précédent tourne encore, k8s skip sans alerte. Comparer <code>kube_cronjob_status_last_successful_time</code> (kube-state-metrics) à la période attendue.</p>
 <p><strong>Tâche trop fine</strong> — des milliers de micro-crons pour traiter chaque ligne indépendamment. Préférer un batch unique qui parcourt les lignes en boucle.</p>
-<p><strong>Dépendance à l'heure locale</strong> — cron tourne en UTC sur la plupart des serveurs. Un job &quot;à 8h du matin&quot; en heure d'été Europe/Paris → <code>6 * * * *</code> en UTC. Documenter la timezone et utiliser <code>TZ=Europe/Paris</code> dans crontab ou le scheduler.</p>
+<p><strong>Dépendance à l'heure locale</strong> — cron tourne en UTC sur la plupart des serveurs. Un job &quot;à 8h du matin&quot; Europe/Paris → <code>0 6 * * <em></code> en UTC l'été, <code>0 7 </em> * *</code> l'hiver. Documenter la timezone et la fixer dans le scheduler : <code>spec.timeZone</code> (k8s), <code>OnCalendar=… Europe/Paris</code> (systemd), <code>CRON_TZ=Europe/Paris</code> (cronie : RHEL, Fedora). Le cron de Debian/Ubuntu n'a pas de fuseau par crontab : <code>TZ=</code> n'y change que l'environnement des commandes, pas l'heure de déclenchement.</p>
 <p><strong>Accumulation de jobs en attente</strong> — si un job rate et que les retries s'accumulent, la queue explose. Mettre un <code>max_retries</code> + TTL sur chaque job.</p>
 <h2>Bonnes pratiques 2026</h2>
 <ul>

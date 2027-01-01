@@ -8,7 +8,7 @@ description: Maîtrise de TypeScript avec types avancés et patterns. Se déclen
 ## 1. Configuration — point de départ obligatoire
 
 **tsconfig.json minimal recommandé (2026) :**
-```json
+```jsonc
 {
   "compilerOptions": {
     "strict": true,
@@ -27,9 +27,9 @@ description: Maîtrise de TypeScript avec types avancés et patterns. Se déclen
 | Contexte | Valeur |
 |---|---|
 | Vite, esbuild, webpack 5 | `bundler` |
-| Node 18+ natif (ESM) | `node16` ou `nodenext` |
+| Node natif (ESM) | `node16` ou `nodenext` |
 | Lib publiée NPM | `node16` |
-| Legacy CJS | `node` |
+| Legacy CJS | `node16` (`node`/`node10` : déprécié en TypeScript 6, supprimé en TypeScript 7) |
 
 **Monorepo :** utiliser `references` + `composite: true` par package pour éviter que tsc recompile tout.
 
@@ -59,7 +59,7 @@ function area(s: Shape): number {
   switch (s.kind) {
     case "circle": return Math.PI * s.radius ** 2;
     case "rect":   return s.w * s.h;
-    // TS erreur si un cas manque (avec noImplicitReturns)
+    // TS erreur si un cas manque (type de retour annoncé + strict)
   }
 }
 ```
@@ -77,7 +77,7 @@ function area(s: Shape): number {
 type UnwrapPromise<T> = T extends Promise<infer R> ? R : T;
 // UnwrapPromise<Promise<User>> => User
 
-// Mapped type : rendre tous les champs optionnels et readonly
+// Mapped type récursif : rendre tous les champs readonly
 type DeepReadonly<T> = {
   readonly [K in keyof T]: T[K] extends object ? DeepReadonly<T[K]> : T[K];
 };
@@ -86,7 +86,7 @@ type DeepReadonly<T> = {
 type EventName<T extends string> = `on${Capitalize<T>}`;
 // EventName<"click"> => "onClick"
 
-// NoUndefined sur les clés optionnelles
+// Rendre obligatoires certaines clés seulement
 type RequiredFields<T, K extends keyof T> = Omit<T, K> & Required<Pick<T, K>>;
 ```
 
@@ -160,8 +160,8 @@ async function fetchUser(id: UserId): Promise<Result<User>> {
 import { z } from "zod";
 
 const UserSchema = z.object({
-  id: z.string().uuid(),
-  email: z.string().email(),
+  id: z.uuid(),       // Zod 4 ; z.string().uuid() y est déprécié
+  email: z.email(),
   role: z.enum(["admin", "user"]),
 });
 type User = z.infer<typeof UserSchema>; // source de vérité unique
@@ -218,7 +218,7 @@ import { expectType, expectError } from "tsd";
 expectType<User>(parseUser(raw));
 expectError(parseUser(123));
 
-// @ts-expect-error — documenter une erreur intentionnelle
+// Documenter une erreur intentionnelle (et être averti quand elle disparaît)
 // @ts-expect-error — version legacy de l'API
 legacyCall();
 ```
@@ -232,7 +232,7 @@ legacyCall();
 | `any` partout | Désactive le type checker | `unknown` + narrowing |
 | `as Type` sans validation | Cast dangereux silencieux | Zod parse ou type guard |
 | `!` non-null assertion | Exception runtime non détectée | `assertDefined()` ou `?.` |
-| `enum` standard | Génère du JS runtime, tree-shaking difficile | `const enum` ou union de literals |
+| `enum` standard | Génère du JS runtime, tree-shaking difficile | Union de literals ou objet `as const` |
 | Types écrits manuellement dupliquant le schéma DB/API | Désynchronisation garantie | Générer depuis OpenAPI / Prisma / Zod |
 | `noUncheckedIndexedAccess: false` | `arr[0]` peut être `undefined` sans avertissement | Activer et gérer le `T \| undefined` |
 | Ignorer `exactOptionalPropertyTypes` | `{ a?: string }` accepte `{ a: undefined }` | Activer pour distinguer absent vs undefined |
@@ -246,5 +246,5 @@ legacyCall();
 - **`satisfies`** plutôt que `: Type` quand on veut garder le type inféré précis tout en le validant.
 - **`verbatimModuleSyntax`** obligatoire : sépare clairement `import type` (zéro runtime) de `import` (runtime).
 - **Commenter avec JSDoc** (`/** */`) les types publics : les IDE affichent le commentaire au hover, indispensable pour les libs internes.
-- **`tsd`** ou `@vitest/expect-type` pour les tests de types dans la CI : évite les régressions silencieuses.
-- **`ts-reset`** (Matt Pocock) pour corriger les types stdlib surprenants (`JSON.parse` → `unknown`, `Array.isArray` correct, etc.).
+- **`tsd`** ou `expectTypeOf` de Vitest (`vitest --typecheck`) pour les tests de types dans la CI : évite les régressions silencieuses.
+- **`@total-typescript/ts-reset`** (Matt Pocock) pour corriger les types stdlib surprenants (`JSON.parse` → `unknown`, `Array.isArray` correct, etc.).

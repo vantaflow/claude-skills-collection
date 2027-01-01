@@ -119,12 +119,13 @@ cp -r claude-skills-collection/skills/dev-websocket-designer ~/.claude/skills/</
 </ul>
 <hr>
 <h2>3. Implémenter le serveur</h2>
-<h3>SignalR (.NET 8)</h3>
+<h3>SignalR (.NET 10)</h3>
 <pre><code class="lang-csharp">// Program.cs
 builder.Services.AddSignalR(o =&gt; {
     o.MaximumReceiveMessageSize = 32 * 1024; // 32 KB max
-    o.EnableDetailedErrors = app.Environment.IsDevelopment();
+    o.EnableDetailedErrors = builder.Environment.IsDevelopment();
 });
+var app = builder.Build();
 app.MapHub&lt;ChatHub&gt;(&quot;/hubs/chat&quot;);
 
 // ChatHub.cs
@@ -166,10 +167,13 @@ const io = new Server(httpServer, {
 });
 
 io.use(async (socket, next) =&gt; {
-  const token = socket.handshake.auth.token;
-  const user = await verifyJwt(token); // lance une erreur si invalide
-  socket.data.user = user;
-  next();
+  try {
+    socket.data.user = await verifyJwt(socket.handshake.auth.token); // lance une erreur si invalide
+    next();
+  } catch {
+    // sans ce catch, un jeton invalide lève un rejet non géré qui arrête le processus Node
+    next(new Error(&quot;unauthorized&quot;));
+  }
 });
 
 io.on(&quot;connection&quot;, async (socket) =&gt; {
@@ -177,7 +181,9 @@ io.on(&quot;connection&quot;, async (socket) =&gt; {
   const channels = await getChannels(userId);
   socket.join(channels);
 
-  socket.on(&quot;CHAT_MESSAGE&quot;, async ({ channel, text }) =&gt; {
+  socket.on(&quot;CHAT_MESSAGE&quot;, (msg) =&gt; {
+    const { channel, text } = msg ?? {}; // donnée du client : peut être absente ou malformée
+    if (typeof channel !== &quot;string&quot; || typeof text !== &quot;string&quot;) return socket.emit(&quot;ERROR&quot;, { code: 400 });
     if (!channels.includes(channel)) return socket.emit(&quot;ERROR&quot;, { code: 403 });
     io.to(channel).emit(&quot;CHAT_MESSAGE&quot;, { from: userId, text, ts: Date.now() });
   });
@@ -189,6 +195,7 @@ function createWebSocketClient(url: string) {
   let ws: WebSocket;
   let attempt = 0;
   const MAX_DELAY = 30_000;
+  const queue: string[] = []; // à borner en production
 
   function connect() {
     ws = new WebSocket(url);
@@ -196,7 +203,7 @@ function createWebSocketClient(url: string) {
     ws.onopen = () =&gt; {
       attempt = 0;
       // Rejouer les messages en attente
-      drainQueue();
+      while (queue.length) ws.send(queue.shift()!);
     };
 
     ws.onmessage = (e) =&gt; handleMessage(JSON.parse(e.data));
@@ -210,7 +217,14 @@ function createWebSocketClient(url: string) {
   }
 
   connect();
-  return { send: (msg: object) =&gt; ws.send(JSON.stringify(msg)) };
+  return {
+    send: (msg: object) =&gt; {
+      const data = JSON.stringify(msg);
+      // ws.send() lève une erreur tant que la connexion n'est pas ouverte
+      if (ws.readyState === WebSocket.OPEN) ws.send(data);
+      else queue.push(data);
+    },
+  };
 }</code></pre>
 <p><strong>SignalR client</strong> : utilise <code>withAutomaticReconnect([0, 2000, 5000, 10000, 30000])</code> — les intervalles sont en ms.</p>
 <hr>
@@ -230,13 +244,14 @@ await Promise.all([pub.connect(), sub.connect()]);
 io.adapter(createAdapter(pub, sub));</code></pre>
 <p><strong>Points clés</strong> :</p>
 <ul>
-<li>Active les <strong>sticky sessions</strong> sur le load balancer pendant la phase de handshake HTTP (upgrade WS). Après l'upgrade, la connexion TCP est persistante — les sticky sessions ne sont plus nécessaires si le backplane est en place.</li>
+<li>Active les <strong>sticky sessions</strong> sur le load balancer, même avec un backplane : la négociation SignalR et le long polling de Socket.io font plusieurs requêtes HTTP qui doivent arriver sur le même serveur. On ne peut s'en passer que si tous les clients utilisent WebSocket seul (SignalR : <code>skipNegotiation: true</code> + transport WebSockets ; Socket.io : <code>transports: [&quot;websocket&quot;]</code>) ou avec Azure SignalR Service.</li>
 <li>Si tu utilises Nginx : <code>proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection &quot;upgrade&quot;;</code></li>
 </ul>
 <hr>
 <h2>6. Sécurité</h2>
 <ul>
-<li><strong>Authentification</strong> : JWT via <code>Authorization: Bearer</code> header lors du handshake (query string acceptable mais éviter en prod — visible dans les logs).</li>
+<li><strong>Authentification</strong> : un navigateur ne peut pas ajouter d'en-tête <code>Authorization</code> à un WebSocket (un client .NET ou serveur, si). Dans le navigateur : cookie <code>HttpOnly</code>, champ <code>auth</code> de Socket.io, ou <code>access_token</code> en query string (ce que fait SignalR ; à lire côté serveur dans <code>OnMessageReceived</code> et à masquer dans les logs, avec un jeton court).</li>
+<li><strong>Origine</strong> : vérifier l'en-tête <code>Origin</code> au handshake ; CORS ne protège pas les WebSockets et, avec un cookie, un autre site pourrait ouvrir la connexion au nom de l'utilisateur.</li>
 <li><strong>Autorisation</strong> : vérifier les droits à chaque message, pas seulement à la connexion.</li>
 <li><strong>Rate limiting</strong> : limiter le nombre de messages par connexion/seconde côté serveur.</li>
 <li><strong>Taille des messages</strong> : impose un maximum (32 KB recommandé) pour éviter les attaques par saturation mémoire.</li>

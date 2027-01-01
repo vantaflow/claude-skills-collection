@@ -133,19 +133,19 @@ Adapter selon le contexte :
 # Git — trouver le commit qui a introduit le bug
 git bisect start
 git bisect bad HEAD
-git bisect good <commit-ok>
+git bisect good "<commit-ok>"
 
 # Node.js — lancer avec inspect
 node --inspect-brk index.js
 
 # Docker — logs du container
-docker logs --tail=100 -f <container>
+docker logs --tail=100 -f "<container>"
 
 # Linux — tracer les appels système
-strace -p <pid> 2>&1 | grep -v ENOENT
+strace -p "<pid>" 2>&1 | grep -v ENOENT
 
 # .NET — heap dump
-dotnet-dump collect -p <pid>
+dotnet-dump collect -p "<pid>"
 ```
 
 ---

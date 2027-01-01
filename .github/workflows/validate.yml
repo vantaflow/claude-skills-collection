@@ -24,6 +24,9 @@ jobs:
       - name: Vérifier le routage (déclencheurs ambigus)
         run: node scripts/check-routing.mjs
 
+      - name: Vérifier la syntaxe des exemples de code
+        run: node scripts/check-examples.mjs
+
       - name: Tests des scripts de build
         run: node scripts/test.mjs
 

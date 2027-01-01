@@ -30,11 +30,13 @@ Utilise ce skill quand une tâche dépasse ce qu'un seul contexte peut traiter e
    const results = await pipeline(
      DIMENSIONS,
      d => agent(d.prompt, {label: `review:${d.key}`, phase: 'Review', schema: FINDINGS}),
-     review => parallel(review.findings.map(f => () =>
-       agent(`Vérifie de façon adversariale: ${f.title}`, {phase: 'Verify', schema: VERDICT})
-         .then(v => ({...f, verdict: v}))))
+     // Un vérificateur par dimension, pas par finding : plus de findings ≠ plus d'agents.
+     ({findings}, d) => findings.length &&
+       agent(`Cherche à réfuter chacun de ces findings : ${JSON.stringify(findings)}`,
+         {label: `verify:${d.key}`, phase: 'Verify', schema: VERDICTS})
+         .then(verdicts => ({findings, verdicts}))
    )
-   const confirmed = results.flat().filter(Boolean).filter(f => f.verdict?.isReal)
+   return results.filter(Boolean)
    ```
 
 5. **N'utiliser `parallel()` (barrière) que si nécessaire** — `parallel(thunks)` attend TOUS les résultats. Justifié uniquement quand l'étape N a besoin du set complet de l'étape N-1 : dedup/merge global, early-exit sur count zéro, ou prompt qui référence "les autres findings". PAS justifié par "je dois flatten/filter d'abord" (fais-le dans une étape de pipeline) ni "c'est plus propre". Un thunk qui throw → `null` dans le résultat ; `.filter(Boolean)` avant usage.
@@ -42,13 +44,13 @@ Utilise ce skill quand une tâche dépasse ce qu'un seul contexte peut traiter e
 6. **Sortie structurée via `schema`** — Sans schema, `agent()` renvoie son texte final (string). Avec `schema` (JSON Schema), le sous-agent est forcé d'appeler `StructuredOutput` et `agent()` renvoie l'objet validé — pas de parsing, retry automatique sur mismatch. Renvoie `null` si l'utilisateur skip l'agent → filtrer.
 
 7. **Patterns qualité** — Compose selon la tâche :
-   - **Adversarial verify** : N sceptiques indépendants par finding, chacun promptés pour *réfuter* ; on tue si majorité réfute.
+   - **Adversarial verify** : un sceptique par lot de findings, prompté pour *réfuter* chacun ; un verdict manquant = non vérifié, pas réfuté. Plusieurs sceptiques par finding (majorité) seulement si l'utilisateur demande cette profondeur.
    - **Perspective-diverse verify** : si un finding peut échouer de plusieurs façons, donne à chaque vérificateur une lentille distincte (correctness, security, perf, repro) plutôt que N réfuteurs identiques.
    - **Judge panel** : N tentatives sous angles différents (MVP-first, risk-first, user-first), scorées par juges parallèles, synthèse du gagnant + greffe des meilleures idées des autres.
    - **Loop-until-dry** : pour de la découverte de taille inconnue (bugs, edge cases), relance des finders jusqu'à K rounds consécutifs sans rien de neuf. Dedup contre `seen` (tout ce qui a été vu), PAS contre `confirmed` — sinon les findings rejetés réapparaissent et ça ne converge jamais.
    - **Completeness critic** : un agent final qui demande "qu'est-ce qui manque — modalité non explorée, claim non vérifié, source non lue ?". Ce qu'il trouve devient le round suivant.
 
-8. **Scaler au budget** — `budget.total` (cible de tokens, `null` si non fixée), `budget.spent()`, `budget.remaining()`. Boucle dynamique avec garde sur `budget.total` (sinon `remaining()` vaut `Infinity` et tu cours jusqu'au cap de 1000 agents) :
+8. **Scaler au budget** — `budget.total` (cible de tokens, `null` si non fixée), `budget.spent()`, `budget.remaining()`. La cible est un plafond dur : une fois atteinte, `agent()` lève une erreur. Boucle dynamique avec garde sur `budget.total` (sinon `remaining()` vaut `Infinity` et tu cours jusqu'au cap de 1000 agents) :
    ```js
    while (budget.total && budget.remaining() > 50_000) {
      const r = await agent("Trouve des bugs.", {schema: BUGS})
@@ -67,7 +69,7 @@ Utilise ce skill quand une tâche dépasse ce qu'un seul contexte peut traiter e
 - **`meta` est un littéral pur** — pas de variables, d'appels de fonction, de spreads, ni d'interpolation de template, sinon parse error. Mêmes titres dans `meta.phases` que dans les `phase()`.
 - **JavaScript, pas TypeScript** — annotations de type (`: string[]`), interfaces et generics échouent au parse. Corps en contexte async : `await` direct.
 - **`Date.now()` / `Math.random()` / `new Date()` argless throw** — ils casseraient le resume. Passe les timestamps via `args`, stampe après le retour, varie l'aléatoire par index.
-- **Concurrence cappée** à `min(16, cœurs-2)` simultanés par workflow ; le reste fait la queue. Cap de vie : 1000 agents (backstop anti-runaway).
+- **Concurrence plafonnée** selon la machine (parfois 2 agents à la fois) ; le reste fait la queue. Cap de vie : 1000 agents (backstop anti-runaway).
 - **Pas de cap silencieux** — si le workflow borne la couverture (top-N, no-retry, sampling), `log()` ce qui est laissé de côté ; une troncature silencieuse se lit comme "tout couvert" alors que non.
 - **`opts.isolation: 'worktree'`** uniquement quand des agents mutent des fichiers en parallèle et entreraient en conflit (coûteux : ~200-500ms + disque par agent ; worktree auto-supprimé si inchangé).
 - **`opts.model` à omettre par défaut** — l'agent hérite du modèle de la boucle principale, ce qui est presque toujours correct ; ne le force que si tu es très confiant qu'un autre tier convient.

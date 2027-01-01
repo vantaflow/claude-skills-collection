@@ -25,6 +25,7 @@ Après toute modification d'un skill source, régénérez et committez les artef
 ```bash
 npm run check          # validation stricte des sources
 npm run check:routing  # collisions de déclencheurs entre skills
+npm run check:examples # syntaxe des exemples bash, json et python
 npm test               # tests des scripts de build
 npm run build          # check + routing + skills/ + manuals/ + catalogues + marketplace
 ```
@@ -43,6 +44,7 @@ La CI (`.github/workflows/validate.yml`) rejoue check + tests + build et **écho
 | Deux skills avec la **même** description, ou collision de nom public | erreur |
 | Ressource embarquée (`./references/…`, `./assets/…`) introuvable | erreur |
 | Guillemet non fermé dans la description (les déclencheurs suivants sont mal lus) | erreur |
+| « : » ou « # » non protégés dans la description (illisible en YAML strict, donc par d'autres outils que Claude Code) | erreur |
 | Compteur de skills désynchronisé (`README`, `index.html`, `package.json`, manifestes du plugin) | erreur |
 
 Les avertissements (description peu descriptive, aucun déclencheur cité, corps très court, CRLF, espaces en fin de ligne) ne bloquent pas la CI mais doivent être traités. La collection est actuellement à **zéro avertissement** : gardons-la comme ça.
@@ -64,6 +66,22 @@ Deux façons de corriger une erreur :
 
 1. **Réécrire les descriptions** pour que chaque skill possède sa propre surface de déclenchement, en renvoyant explicitement vers l'autre (« pour X, voir `autre-skill` »). C'est presque toujours la bonne réponse.
 2. **Déclarer la paire** dans [`scripts/routing-allowlist.json`](../scripts/routing-allowlist.json) avec une justification écrite — réservé aux cas où les deux skills sont légitimement homonymes mais couvrent des mondes disjoints. Une entrée devenue inutile est signalée en avertissement.
+
+### Ce que `npm run check:examples` refuse
+
+Claude recopie les exemples tels quels chez l'utilisateur : un exemple faux devient une commande fausse. Ce contrôle analyse la syntaxe, sans rien exécuter.
+
+| Règle | À faire |
+|-------|---------|
+| Bloc `bash`, `json` ou `python` qui ne s'analyse pas | corriger ; `<valeur-à-remplacer>` et `...` sont acceptés |
+| Plusieurs langages dans un même bloc (SQL ou fichier de configuration dans un bloc `bash`) | un bloc par langage, avec la bonne étiquette |
+| JSON commenté | étiquette `jsonc` ; requête suivie de JSON : `http` |
+| `grep --include="*.{js,ts}"` | une option par extension : entre guillemets, aucun fichier ne correspond |
+| Bloc jamais refermé | le refermer |
+
+### Ce qu'aucun contrôle ne voit
+
+Un taux, un seuil, un prix, une date limite, un numéro d'urgence ou un nom d'API faux passe tous les contrôles. Avant d'en écrire un : le vérifier à la source officielle, puis noter la date et la source à côté de la valeur (« 1,5 % au 01/01/2027 — à revérifier sur service-public.fr »). S'il change souvent, écrire plutôt comment le retrouver.
 
 ### Coût contexte
 

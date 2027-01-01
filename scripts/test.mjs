@@ -8,8 +8,9 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ROOT, loadSkills, parseSkillFile, extractTriggers, summaryOf, prefixOf, countsByCategory, categoryMeta, categoryDirs,
-  routerRefs, staleModels,
+  routerRefs, staleModels, yamlPlainProblem,
 } from './lib/skills.mjs';
+import { codeBlocks, checkExamples } from './lib/examples.mjs';
 
 let passed = 0;
 const failures = [];
@@ -53,6 +54,14 @@ t('parseSkillFile : frontmatter absent → null', () => {
 t('parseSkillFile : clés dupliquées visibles dans keys', () => {
   const r = parseSkillFile('---\nname: a\nname: b\ndescription: d\n---\nx\n');
   eq(r.keys, ['name', 'name', 'description']);
+});
+
+t('yamlPlainProblem : valeur sans guillemets refusée par un lecteur YAML strict', () => {
+  ok(yamlPlainProblem('Guide : rôles et étapes'), 'deux-points suivi d’une espace');
+  ok(yamlPlainProblem('Guide C # et .NET'), 'dièse précédé d’une espace : la suite est un commentaire');
+  ok(yamlPlainProblem('"alpha", "beta"'), 'guillemet ouvrant sans que toute la valeur soit entre guillemets');
+  eq(yamlPlainProblem('Guide C# — voir https://exemple.fr, "a b", 10:30'), null);
+  eq(yamlPlainProblem('"Guide : rôles et étapes"'), null);
 });
 
 // ---------- déclencheurs / résumé ----------
@@ -184,8 +193,63 @@ t('staleModels : repère les modèles Claude dépassés, pas les actuels', () =>
   eq(staleModels('claude-opus-5-6 claude-sonnet-5-6 claude-haiku-5-5 Claude Opus 5.6'), []);
 });
 
-t('source : aucun modèle Claude dépassé', () => {
+t('staleModels : modèles OpenAI arrêtés, dans du code et pas dans une mise en garde', () => {
+  eq(staleModels('model="gpt-4o", fallback \'gpt-3.5-turbo\''), ['"gpt-4o"', "'gpt-3.5-turbo'"]);
+  eq(staleModels('`gpt-4o` est arrêté ; model="gpt-6-luna"'), []);
+});
+
+t('source : aucun modèle dépassé', () => {
   eq(skills.flatMap((s) => staleModels(s.body).map((m) => `${s.relPath} ${m}`)), []);
+});
+
+// ---------- version ----------
+t('CHANGELOG.md : la version de package.json y a sa section, terminée', () => {
+  const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  const section = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8').split(/^## /m).find((s) => s.startsWith(`[${version}]`));
+  ok(section?.includes('\n- '), `section [${version}] absente ou vide`);
+  ok(!section.includes('À COMPLÉTER'), `section [${version}] à compléter`);
+});
+
+// ---------- exemples de code ----------
+const fence = (lang, code) => '```' + lang + '\n' + code + '\n```\n';
+const problems = (lang, code) => checkExamples([{ path: 'x', raw: fence(lang, code) }]).map((p) => p.line);
+
+t('codeBlocks : langage, première ligne et code, même dans une liste', () => {
+  eq(codeBlocks('texte\n\n' + fence('bash', 'ls') + '1. Étape\n\n   ```json\n   {\n     "a": 1\n   }\n   ```\n'), [
+    { lang: 'bash', line: 4, code: 'ls' },
+    { lang: 'json', line: 9, code: '{\n  "a": 1\n}' },
+  ]);
+});
+
+t('codeBlocks : un bloc ```` peut contenir des ```', () => {
+  eq(codeBlocks('````markdown\n```bash\nif\n```\n````\n').map((b) => b.lang), ['markdown']);
+});
+
+t('checkExamples : bloc jamais refermé', () => {
+  eq(checkExamples([{ path: 'x', raw: '# T\n\n```bash\nls\n' }]).map((p) => p.line), [3]);
+});
+
+t('checkExamples : shell invalide, à la bonne ligne', () => {
+  eq(problems('bash', 'ls\nfor f in *; do\n  echo "$f"\n}'), [5]);
+  eq(problems('bash', 'SELECT count(*), state FROM t;'), [2]);
+});
+
+t('checkExamples : valeurs à remplacer et points de suspension acceptés', () => {
+  eq(problems('bash', 'git bisect good <commit-ok>\ndeploy --id <id de l’app>\nsort < in.txt > out.txt'), []);
+  eq(problems('json', '{ "a": { ... }, "b": [1, ...], "c": ..., "d": "fin..." }'), []);
+  eq(problems('python', 'agent = Agent(role="x", ...)\nitems = load(<chemin>)\nreturn items'), []);
+});
+
+t('checkExamples : JSON et Python invalides', () => {
+  eq(problems('json', '{\n  "a": 1,\n}').length, 1);
+  eq(problems('json', '{ "a": 1 } // note').length, 1);
+  eq(problems('python', 'x = 1\nif x\n  pass'), [3]);
+  eq(problems('jsonc', '{ "a": 1 } // note'), []);
+});
+
+t('checkExamples : grep --include avec accolades entre guillemets ne lit aucun fichier', () => {
+  eq(problems('bash', 'grep -r x . --include="*.{js,ts}"'), [2]);
+  eq(problems('bash', 'grep -r x . --include=*.{js,ts}'), []);
 });
 
 // ---------- rapport ----------

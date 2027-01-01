@@ -102,9 +102,9 @@ cp -r claude-skills-collection/skills/agent-state-synchronizer ~/.claude/skills/
 <h2>Workflow en 8 étapes</h2>
 <h3>1. Définir le shared state (schéma minimal)</h3>
 <p>Ne partager que ce qui est nécessaire à la <strong>coordination</strong> — pas l'état interne de chaque agent.</p>
-<pre><code class="lang-python">from pydantic import BaseModel
+<pre><code class="lang-python">from pydantic import BaseModel, Field
 from typing import Any
-from datetime import datetime
+from datetime import datetime, timezone
 
 class SharedState(BaseModel):
     version: int = 0
@@ -113,7 +113,8 @@ class SharedState(BaseModel):
     task_results: dict[str, Any] = {}        # task_id → result
     agent_status: dict[str, str] = {}        # agent_id → &quot;idle&quot;|&quot;working&quot;|&quot;done&quot;|&quot;error&quot;
     global_context: dict[str, Any] = {}      # lecture seule pour tous
-    last_updated: datetime = datetime.utcnow()
+    # default_factory : sans lui, la date serait figée à l'import du module
+    last_updated: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     last_updated_by: str = &quot;&quot;</code></pre>
 <p><strong>Critères de design :</strong></p>
 <ul>
@@ -151,6 +152,7 @@ class RedisStateStore:
 <h3>3. Choisir le modèle de concurrence</h3>
 <table><thead><tr><th>Modèle</th><th>Quand</th><th>Trade-off</th></tr></thead><tbody><tr><td>Optimistic locking</td><td>Conflits rares (&lt; 5 %)</td><td>Retry en cas de conflit, performant</td></tr><tr><td>Pessimistic locking</td><td>Conflits fréquents, mutations critiques</td><td>Sûr, mais risque de deadlock</td></tr><tr><td>CRDT</td><td>Compteurs, sets, états append-only</td><td>Merge automatique, complexe à implémenter</td></tr><tr><td>Event sourcing</td><td>Auditabilité maximale, replay</td><td>Robuste, reconstruit depuis les events</td></tr></tbody></table>
 <pre><code class="lang-python">import asyncio
+from redis.exceptions import WatchError
 
 class OptimisticStateManager:
     def __init__(self, store: RedisStateStore, max_retries: int = 3):
@@ -158,23 +160,28 @@ class OptimisticStateManager:
         self.max_retries = max_retries
 
     async def update(self, key: str, agent_id: str, update_fn, retry_delay: float = 0.1) -&gt; dict:
-        for attempt in range(self.max_retries):
-            state = await self.store.get(key) or {}
-            version = state.get(&quot;version&quot;, 0)
-            new_state = update_fn(state)
+        def apply(current: dict) -&gt; dict:
+            version = current.get(&quot;version&quot;, 0)
+            new_state = update_fn(current)
             new_state.update({&quot;version&quot;: version + 1, &quot;last_updated_by&quot;: agent_id})
+            return new_state
+
+        for attempt in range(self.max_retries):
             try:
-                return await self.store.atomic_update(key, lambda _: new_state)
-            except Exception:
+                # update_fn doit s'appliquer à l'état lu SOUS WATCH : calculer l'état avant
+                # atomic_update écraserait en silence l'écriture d'un autre agent
+                return await self.store.atomic_update(key, apply)
+            except WatchError:   # un autre agent a écrit entre-temps → on relit et on recommence
                 await asyncio.sleep(retry_delay * (2 ** attempt))  # backoff exponentiel
         raise RuntimeError(f&quot;Échec mise à jour état après {self.max_retries} tentatives&quot;)</code></pre>
+<p><code>update_fn</code> peut être appelée plusieurs fois : pas d'effet de bord dedans (ni appel LLM, ni envoi).</p>
 <hr>
 <h3>4. Définir les politiques de merge par champ</h3>
 <p>Chaque champ doit avoir une politique explicite. Sans politique : résolution arbitraire → bugs silencieux.</p>
 <pre><code class="lang-python">from typing import Callable
 
 MERGE_POLICIES: dict[str, Callable] = {
-    &quot;counter&quot;:      max,
+    &quot;counter&quot;:      max,   # valeur monotone seulement ; compteur incrémenté par plusieurs agents → Redis INCRBY
     &quot;set_field&quot;:    lambda a, b: list(set(a) | set(b)),
     &quot;list_append&quot;:  lambda a, b: a + [x for x in b if x not in a],
     &quot;overwrite&quot;:    lambda a, b: b,   # last-write-wins
@@ -217,22 +224,28 @@ def merge_states(state_a: dict, state_b: dict, field_policies: dict[str, str]) -
         self.max_snapshots = max_snapshots
 
     async def checkpoint(self, key: str, state: dict) -&gt; str:
-        snap_id = f&quot;{key}:snap:{state['version']}&quot;
+        # Même préfixe que RedisStateStore.get, sinon rollback ne retrouve jamais le snapshot
+        prefix = self.store.prefix
+        snap_id = f&quot;{prefix}:{key}:snap:{state['version']}&quot;
+        snap_list = f&quot;{prefix}:{key}:snapshots&quot;
         await self.store.r.set(snap_id, json.dumps(state, default=str), ex=86400 * 7)
-        snap_list_key = f&quot;{key}:snapshots&quot;
-        snaps = await self.store.get(snap_list_key) or []
-        snaps.append(snap_id)
-        if len(snaps) &gt; self.max_snapshots:
-            snaps.pop(0)  # purger les plus anciens
-        await self.store.r.set(snap_list_key, json.dumps(snaps))
+        await self.store.r.rpush(snap_list, snap_id)
+        while await self.store.r.llen(snap_list) &gt; self.max_snapshots:
+            await self.store.r.delete(await self.store.r.lpop(snap_list))  # purger les plus anciens
         return snap_id
 
     async def rollback(self, key: str, version: int) -&gt; dict | None:
-        return await self.store.get(f&quot;{key}:snap:{version}&quot;)</code></pre>
+        snapshot = await self.store.get(f&quot;{key}:snap:{version}&quot;)
+        if snapshot is None:
+            return None
+        # Restaurer le contenu en gardant une version croissante (les écritures concurrentes se comparent dessus)
+        return await self.store.atomic_update(
+            key, lambda current: {**snapshot, &quot;version&quot;: current.get(&quot;version&quot;, version) + 1}
+        )</code></pre>
 <p>Déclencher un checkpoint : à chaque milestone workflow, après N opérations, ou en cas d'erreur agent.</p>
 <hr>
 <h3>7. Circuit breaker (protection panne state store)</h3>
-<pre><code class="lang-python">from datetime import datetime
+<pre><code class="lang-python">from datetime import datetime, timezone
 
 class CircuitBreaker:
     def __init__(self, failure_threshold: int = 3, recovery_timeout: float = 30.0):
@@ -244,7 +257,7 @@ class CircuitBreaker:
 
     def record_failure(self):
         self.failures += 1
-        self.last_failure = datetime.utcnow()
+        self.last_failure = datetime.now(timezone.utc)
         if self.failures &gt;= self.threshold:
             self.state = &quot;open&quot;
 
@@ -256,7 +269,7 @@ class CircuitBreaker:
         if self.state == &quot;closed&quot;:
             return True
         if self.state == &quot;open&quot; and self.last_failure:
-            elapsed = (datetime.utcnow() - self.last_failure).total_seconds()
+            elapsed = (datetime.now(timezone.utc) - self.last_failure).total_seconds()
             if elapsed &gt; self.timeout:
                 self.state = &quot;half-open&quot;
                 return True
@@ -273,7 +286,7 @@ sync_latency = Histogram(&quot;agent_state_sync_latency_seconds&quot;, &quot;Lat
 conflict_count = Counter(&quot;agent_state_conflicts_total&quot;, &quot;Conflits d'écriture&quot;, [&quot;agent_id&quot;])</code></pre>
 <hr>
 <h2>Adaptation aux frameworks</h2>
-<table><thead><tr><th>Framework</th><th>Mécanisme natif</th></tr></thead><tbody><tr><td><strong>LangGraph</strong></td><td><code>State</code> object + reducers par champ (<code>operator.add</code>, custom)</td></tr><tr><td><strong>CrewAI</strong></td><td><code>shared_memory</code> ou outil de lecture/écriture partagé</td></tr><tr><td><strong>AutoGen</strong></td><td><code>ConversableAgent</code> avec <code>shared_context</code> dict</td></tr><tr><td><strong>Custom async</strong></td><td><code>asyncio.Lock</code> (mono-process) ou Redis (multi-process)</td></tr></tbody></table>
+<table><thead><tr><th>Framework</th><th>Mécanisme natif</th></tr></thead><tbody><tr><td><strong>LangGraph</strong></td><td><code>State</code> object + reducers par champ (<code>operator.add</code>, custom)</td></tr><tr><td><strong>CrewAI</strong></td><td>État d'un <code>Flow</code> (<code>self.state</code>, persisté par <code>@persist</code>) ou <code>memory=True</code> sur le <code>Crew</code></td></tr><tr><td><strong>Microsoft Agent Framework</strong></td><td>État partagé du workflow (AutoGen, son prédécesseur, est archivé par Microsoft)</td></tr><tr><td><strong>Custom async</strong></td><td><code>asyncio.Lock</code> (mono-process) ou Redis (multi-process)</td></tr></tbody></table>
 <hr>
 <h2>Anti-patterns et pièges</h2>
 <ul>

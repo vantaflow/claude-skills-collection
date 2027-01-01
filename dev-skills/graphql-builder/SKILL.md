@@ -49,7 +49,7 @@ type Mutation {
 input CreateUserInput {
   email: String!
   password: String!
-  role: UserRole! = MEMBER
+  role: UserRole! = MEMBER   # à refuser côté serveur si l'appelant n'est pas ADMIN (sinon chacun se crée un compte admin)
 }
 ```
 
@@ -126,9 +126,12 @@ Ne pas mélanger offset (`skip`/`limit`) et cursor dans la même connexion — c
 **Niveau contexte** : injecter le user une seule fois.
 
 ```ts
-// Apollo Server v4
+// Apollo Server 6 (Node LTS, graphql 17) ; la v5 s'arrête le 10/06/2027, la v4 n'est plus maintenue depuis janvier 2026
+import { ApolloServer } from '@apollo/server';
+import { startStandaloneServer } from '@apollo/server/standalone';
+
 const server = new ApolloServer({ typeDefs, resolvers });
-const handler = startStandaloneServer(server, {
+const { url } = await startStandaloneServer(server, {
   context: async ({ req }) => ({
     user: await verifyJwt(req.headers.authorization),
     loaders: createLoaders(db),
@@ -139,7 +142,8 @@ const handler = startStandaloneServer(server, {
 **Niveau champ** — directive `@auth` avec `graphql-shield` (Node.js) ou attribute `[Authorize]` (Hot Chocolate .NET) :
 
 ```ts
-// graphql-shield
+// graphql-shield — sans nouvelle version depuis 2022, limité à graphql 16 (donc Apollo Server 5) ;
+// avec Apollo Server 6, faire ce contrôle dans les résolveurs ou la couche service
 import { shield, rule, and } from 'graphql-shield';
 const isAuthenticated = rule()((_, __, ctx) => ctx.user != null);
 const isAdmin = rule()((_, __, ctx) => ctx.user?.role === 'ADMIN');
@@ -209,15 +213,18 @@ const resolvers = {
 Utiliser Apollo Federation v2 quand plusieurs équipes ownt des domaines distincts.
 
 ```graphql
+# En tête de chaque sous-graphe : sans @link, il est composé en Federation 1
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@key"])
+
 # Sous-graphe "users"
 type User @key(fields: "id") {
   id: ID!
   email: String!
 }
 
-# Sous-graphe "posts" — étend l'entité User
-type User @key(fields: "id") @extends {
-  id: ID! @external
+# Sous-graphe "posts" — ajoute un champ à l'entité User (ni @extends ni @external en v2)
+type User @key(fields: "id") {
+  id: ID!
   posts: [Post!]!
 }
 ```
@@ -245,9 +252,10 @@ const server = new ApolloServer({
 **Persisted queries** (Apollo) : le client envoie un hash SHA-256, le serveur valide contre une allowlist. Bloque les requêtes arbitraires en prod.
 
 ```bash
-# Générer le manifest avec Rover CLI
-rover graph introspect http://localhost:4000 > schema.graphql
-rover persisted-queries publish --graph-id MY_GRAPH --manifest manifest.json
+# Générer le manifest depuis les opérations du client, puis le publier (GraphOS Enterprise)
+rover persisted-queries generate --manifest-path persisted-query-manifest.json
+rover persisted-queries publish my-graph@my-variant \
+  --manifest ./persisted-query-manifest.json
 ```
 
 ---
@@ -273,8 +281,8 @@ rover persisted-queries publish --graph-id MY_GRAPH --manifest manifest.json
 |---|---|
 | Codegen types TS depuis SDL | `@graphql-codegen/cli` |
 | Linter schéma | `@graphql-inspector/cli` |
-| Test résolveurs | `graphql-tester`, Jest + `@apollo/server-integration-testing` |
+| Test résolveurs | Jest/Vitest + `server.executeOperation()` (intégré à Apollo Server) |
 | Exploration API | GraphiQL, Apollo Sandbox, Insomnia |
 | .NET | Hot Chocolate 14+ (source generators, AOT) |
 | Python | Strawberry (type-first, async natif) |
-| Monitoring | Apollo Studio, Stellate (edge caching) |
+| Monitoring | GraphOS Studio (ex-Apollo Studio), Stellate (edge caching) |

@@ -85,7 +85,7 @@ Tendance : légère hausse sur les 5 derniers jours
 
 ## Étape 4 — Repères de référence (sans interprétation individuelle)
 
-### Tension artérielle — classification ESC/ESH 2023
+### Tension artérielle — classification ESH 2023 (mesure au cabinet)
 
 | Catégorie | Systolique | Diastolique |
 |-----------|-----------|-------------|
@@ -96,15 +96,19 @@ Tendance : légère hausse sur les 5 derniers jours
 | HTA grade 2 | 160–179 | 100–109 |
 | HTA grade 3 | ≥ 180 | ≥ 110 |
 
+> **À domicile, le seuil est plus bas** : une moyenne d'automesures ≥ 135/85 mmHg correspond à une hypertension (140/90 au cabinet). Ne pas lire un relevé maison avec la seule grille ci-dessus.
+>
+> L'ESC a publié en 2024 une autre grille : non élevée < 120/70, élevée 120–139/70–89, hypertension ≥ 140/90.
+
 > Ces seuils sont des repères populationnels. Les objectifs individuels (surtout chez les personnes âgées, diabétiques, rénales) sont fixés par le médecin traitant.
 
 ### Glycémie — repères généraux
 
 | Moment | Valeur normale (g/L) | Signal d'alerte |
 |--------|---------------------|-----------------|
-| À jeun | 0.70 – 1.10 | > 1.26 (à confirmer) ou < 0.60 |
+| À jeun | 0.70 – 1.10 | ≥ 1.26 (à confirmer) ou < 0.70 |
 | 2h post-repas | < 1.40 | > 2.00 |
-| HbA1c | < 5.7 % | > 6.5 % (seuil diagnostique) |
+| HbA1c | < 5.7 % | ≥ 6.5 % (seuil diagnostique) |
 
 ---
 
@@ -113,15 +117,18 @@ Tendance : légère hausse sur les 5 derniers jours
 Signaler clairement (sans alarmer) les valeurs suivantes et recommander un contact médical rapide :
 
 **Tension :**
-- Sys ≥ 180 ou Dia ≥ 110 → urgence hypertensive possible
+- Sys ≥ 180 ou Dia ≥ 110 → refaire la mesure après 5 min de repos ; si elle se confirme, avis médical le jour même
+- **Avec** douleur thoracique, essoufflement, mal de tête violent, trouble de la vue, de la parole ou de la force, confusion → **15 ou 112 tout de suite**
+- Grossesse : ≥ 140/90, ou maux de tête intenses, troubles visuels, douleur en barre sous les côtes → maternité ou 15 sans attendre (prééclampsie possible)
 - Sys < 90 ou Dia < 60 avec symptômes (vertiges, malaise) → hypotension symptomatique
 
 **Glycémie :**
-- < 0.60 g/L → hypoglycémie, resucrage immédiat recommandé
-- > 3.00 g/L → hyperglycémie sévère
+- < 0.70 g/L chez une personne diabétique → hypoglycémie : 15 g de sucre rapide tout de suite, nouvelle mesure 15 min après
+- Personne inconsciente ou incapable d'avaler → **ne rien donner par la bouche**, position latérale de sécurité, 15 ou 112, glucagon si prescrit
+- > 3.00 g/L → hyperglycémie sévère ; **avec** nausées, vomissements, douleur abdominale, respiration rapide, haleine fruitée, somnolence ou cétones positives → **15 ou 112** (acidocétose possible)
 
 Formulation recommandée :
-> "Cette valeur sort des fourchettes habituelles. Si elle se confirme ou si vous ressentez des symptômes (maux de tête, vision floue, vertiges, essoufflement), contactez votre médecin ou le 15."
+> "Cette valeur sort des fourchettes habituelles. Si elle se confirme, contactez votre médecin aujourd'hui. Si vous ressentez des symptômes (douleur dans la poitrine, essoufflement, mal de tête violent, vision floue, confusion), appelez le 15 ou le 112 maintenant."
 
 ---
 
@@ -178,9 +185,9 @@ QUESTIONS POUR LE MÉDECIN
 ## Garde-fous / pièges courants
 
 - **Arrondi trompeur** : "12/8" peut signifier 120/80 ou 125/85 selon l'utilisateur — toujours clarifier les chiffres exacts.
-- **Appareil poignet** : valeurs souvent 5–10 mmHg plus élevées ; noter systématiquement l'appareil utilisé.
+- **Appareil poignet** : valeurs souvent trop élevées quand le poignet n'est pas à hauteur du cœur ; préférer un appareil au bras et noter systématiquement l'appareil utilisé.
 - **Effet blouse blanche** : mesures chez le médecin souvent 10–15 mmHg plus hautes — le suivi à domicile est complémentaire, pas contradictoire.
-- **Fausse glycémie basse** : mains non lavées (trace de sucre) → valeur artificielle.
+- **Fausse glycémie haute** : une trace de sucre ou de fruit sur des doigts non lavés fait monter la valeur (risque : corriger une hyperglycémie qui n'existe pas). Se laver et se sécher les mains, puis refaire la mesure ; l'alcool seul ne suffit pas.
 - **Unités mélangées** : ne jamais mélanger g/L et mmol/L dans le même tableau sans conversion explicite.
 - **Interprétation unique** : une seule mesure élevée ne fait pas de diagnostic ; la tendance sur plusieurs jours compte.
 - **Modification de traitement** : ne jamais suggérer d'ajustement de dose ou d'arrêt de médicament sur la base de ces mesures.

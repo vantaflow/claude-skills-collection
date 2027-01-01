@@ -41,24 +41,27 @@ Utilisateur : "skill pour Dockerfiles optimisés"
 
 Choisis un nom en `kebab-case`, 2-4 mots, sans accents, compréhensible sans explication.
 
-Catégories existantes dans le repo :
+Principales catégories du repo (liste complète : tableau « Catégories » du `README.md`) :
 ```
-agent-skills/          → agents, orchestration multi-agents
-code-quality-skills/   → linting, refactoring, review, best practices
-devops-skills/         → CI/CD, Docker, Kubernetes, infra
-frontend-skills/       → React, Vue, Angular, CSS, accessibilité
-backend-skills/        → API, bases de données, auth, microservices
-data-skills/           → data engineering, analytics, ML, pipelines
-security-skills/       → audit, hardening, compliance, secrets
-documentation-skills/  → docs techniques, ADR, changelog, README
-testing-skills/        → unit, integration, e2e, performance
-architecture-skills/   → design patterns, system design, migration
-workflow-skills/       → automatisation, productivité, processus
+dev-skills/          → langages, frameworks, API, architecture, review, debug
+agent-skills/        → agents, orchestration multi-agents
+ai-ml-skills/        → entraînement, fine-tuning, vision, NLP
+devops-skills/       → CI/CD, Terraform, Helm, supervision
+cloud-skills/        → AWS, Azure, GCP
+database-skills/     → SQL, NoSQL, modélisation, performance
+data-skills/         → data engineering, analytics, pipelines
+security-skills/     → audit, hardening, conformité
+testing-skills/      → unit, integration, e2e, performance
+automation-skills/   → automatisation, scripts, processus
+prompt-skills/       → conception et débogage de prompts
 ```
 
-Chemin final : `~/.claude/skills-collection/{categorie}-skills/{nom}/SKILL.md`
+Chemin final :
+- **usage personnel** : `~/.claude/skills/{nom}/SKILL.md`
+- **un projet** : `.claude/skills/{nom}/SKILL.md`
+- **contribution au repo** : `{categorie}-skills/{nom}/SKILL.md` dans un clone de `vantaflow/claude-skills-collection`
 
-Avant de continuer, vérifie dans `~/.claude/skills-collection/` qu'un skill similaire n'existe pas — propose d'enrichir l'existant plutôt que de créer un doublon.
+Avant de continuer, vérifie avec `/skills` et dans `docs/SKILL_CATALOG.md` qu'un skill similaire n'existe pas — propose d'enrichir l'existant plutôt que de créer un doublon.
 
 Présente le nom et la catégorie à l'utilisateur pour validation rapide.
 
@@ -68,10 +71,12 @@ Présente le nom et la catégorie à l'utilisateur pour validation rapide.
 
 La `description` du frontmatter détermine QUAND Claude activera le skill. Elle doit contenir 8 à 12 triggers couvrant les variantes naturelles.
 
-Format obligatoire (une seule ligne) :
+Format (une seule ligne, 1024 caractères au plus) :
 ```yaml
-description: [Ce que fait le skill en 1-2 phrases]. Se déclenche avec "trigger1", "trigger2", "trigger3", "trigger4", "trigger5", "trigger6".
+description: <Ce que fait le skill en 1-2 phrases>. Se déclenche avec "trigger1", "trigger2", "trigger3". Also triggers on "english trigger 1", "english trigger 2".
 ```
+
+Ne pas commencer la valeur par `[`, `{`, `"` ou `*`, et ne pas y écrire deux-points suivi d'une espace : le YAML devient invalide et certains outils refusent le skill.
 
 Matrice de triggers à couvrir :
 
@@ -215,10 +220,10 @@ Checklist de validation avant livraison :
 - [ ] Workflow : 5 à 10 étapes, chacune avec un output concret
 - [ ] Chaque étape contient au moins un exemple concret (commande, template, snippet)
 - [ ] Règles : 3 à 7, claires et non ambiguës
-- [ ] Taille du corps : 80 à 180 lignes (pas de remplissage)
-- [ ] Pas de section `## Communication Rules` (ajoutée automatiquement par le harness)
+- [ ] Taille du corps : viser 80 à 180 lignes, jamais plus de 500 (pas de remplissage)
+- [ ] Pas de section `## Communication Rules` si le skill va dans le repo (ajoutée par `npm run build`)
 
-Écris le fichier avec l'outil `Write` directement dans le projet.
+Écris le fichier avec l'outil `Write` directement à l'emplacement choisi à l'étape 2.
 
 ---
 
@@ -226,31 +231,33 @@ Checklist de validation avant livraison :
 
 Après génération, propose les méthodes d'installation :
 
-**Option A — Installation locale (test rapide) :**
+**Option A — Installation personnelle (tous les projets, test rapide) :**
 ```bash
-# Le skill est déjà dans :
-~/.claude/skills-collection/{categorie}-skills/{nom}/SKILL.md
-# Rechargement automatique au prochain lancement de Claude Code
+mkdir -p ~/.claude/skills/<nom>
+cp <dossier-du-skill>/SKILL.md ~/.claude/skills/<nom>/SKILL.md
 ```
 
-**Option B — Ajout au repo partagé :**
+**Option B — Installation dans un projet (partagée par git avec l'équipe) :**
 ```bash
-cd ~/.claude/skills-collection
-git add {categorie}-skills/{nom}/SKILL.md
-git commit -m "feat(skills): ajout du skill {nom}"
-git push origin main
+mkdir -p .claude/skills/<nom>
+cp <dossier-du-skill>/SKILL.md .claude/skills/<nom>/SKILL.md
 ```
 
-**Option C — Installation dans un projet spécifique :**
+**Option C — Contribution au repo partagé (branche + pull request, jamais un push direct sur `main`) :**
 ```bash
-cp ~/.claude/skills-collection/{categorie}-skills/{nom}/SKILL.md \
-   /chemin/vers/projet/.claude/commands/{nom}.md
+git clone https://github.com/vantaflow/claude-skills-collection.git
+cd claude-skills-collection && git switch -c ajout-<nom>
+# écrire <categorie>-skills/<nom>/SKILL.md, puis valider et régénérer les artefacts
+npm run check && npm test && npm run build
+git add -A && git commit -m "feat(skills): ajout du skill <nom>"
 ```
 
 Vérification post-installation :
-- Relancer Claude Code ou recharger le contexte
+- Claude Code recharge les dossiers de skills pendant la session ; si le skill n'apparaît pas, lancer `/reload-skills`
 - Tester un trigger pour confirmer l'activation
-- Vérifier l'absence de conflit de nom (`/help` liste les skills actifs)
+- Vérifier l'absence de conflit de nom (`/skills` liste les skills disponibles)
+
+L'ancien dossier `.claude/commands/` marche encore, mais un skill est préférable : il peut embarquer des fichiers d'appui.
 
 ---
 
@@ -293,7 +300,7 @@ Après le test, collecte le feedback sur ces axes :
 Effectue les ajustements et propose un nouveau cycle de test si les changements sont significatifs.
 
 Propose systématiquement à la fin :
-> "Souhaites-tu que j'ajoute ce skill au repo `vantaflow/claude-skills-collection` avec un commit propre ?"
+> "Souhaites-tu que je prépare une pull request pour ajouter ce skill au repo `vantaflow/claude-skills-collection` ?"
 
 ---
 
@@ -302,10 +309,10 @@ Propose systématiquement à la fin :
 - **Skill trop générique** : un skill "aide au développement" ne se déclenche sur rien de précis et entre en conflit avec tout. Restreindre le périmètre.
 - **Workflow sans output intermédiaire** : chaque étape doit produire quelque chose. Une étape "réfléchir" ou "analyser" sans output est inutile.
 - **Triggers trop courts** : "docker", "test", "api" seuls sont des faux positifs garantis. Toujours des phrases minimales : "créer un Dockerfile", "générer des tests api".
-- **Description multi-lignes dans le frontmatter** : le parser YAML de Claude Code exige que `description` tienne sur une seule ligne. Multi-lignes = skill non détecté.
-- **Section `## Communication Rules` dans le corps** : elle est injectée automatiquement par le harness. L'ajouter manuellement crée un doublon et peut casser le comportement.
+- **Description multi-lignes dans le frontmatter** : règle de ce repo, `description` tient sur une seule ligne (un retour à la ligne mal indenté casse le YAML, et le skill ne se charge pas). Claude Code coupe l'affichage au-delà de 1 536 caractères.
+- **Section `## Communication Rules` dans le corps** : pour un skill du repo, `npm run build` l'ajoute ; l'écrire à la main crée un doublon. Claude Code, lui, n'ajoute rien.
 - **Skill sans règles de scope** : sans préciser ce que le skill NE fait PAS, Claude tentera de tout couvrir et produira des résultats incohérents.
-- **Corps > 200 lignes** : dilue le signal. Au-delà, Claude commence à ignorer des sections. Rester entre 80 et 180 lignes de corps.
+- **Corps trop long** : tout le corps reste en contexte une fois le skill chargé. Viser 80 à 180 lignes ; la limite recommandée est de 500. Au-delà, déplacer le détail dans des fichiers d'appui (`references/…`) que Claude lit au besoin.
 - **Doublons de skills** : vérifier systématiquement le catalogue avant de créer. Un doublon dilue les triggers et crée de l'ambiguïté dans le routage.
 
 ---

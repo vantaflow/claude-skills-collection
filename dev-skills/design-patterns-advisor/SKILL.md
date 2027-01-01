@@ -139,7 +139,11 @@ public interface IOrderRepository {
 // Implémentation swappable : EF Core, Dapper, mock pour tests
 public class EfOrderRepository(AppDbContext ctx) : IOrderRepository {
     public async Task<Order?> FindById(Guid id) => await ctx.Orders.FindAsync(id);
-    public async Task Save(Order order) { ctx.Orders.Add(order); await ctx.SaveChangesAsync(); }
+    public async Task Save(Order order) {
+        // Add sur une entité déjà suivie tenterait un second INSERT (doublon de clé)
+        if (ctx.Entry(order).State == EntityState.Detached) ctx.Orders.Add(order);
+        await ctx.SaveChangesAsync();
+    }
     // ...
 }
 ```

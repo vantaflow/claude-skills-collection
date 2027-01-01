@@ -145,7 +145,8 @@ public static class EventBus<T>
     public static void Unsubscribe(IEventListener<T> l) => listeners.Remove(l);
     public static void Publish(T e)
     {
-        foreach (var l in listeners) l.OnEvent(e);
+        // Copie : un listener qui se désabonne pendant la boucle lèverait une InvalidOperationException
+        foreach (var l in listeners.ToArray()) l.OnEvent(e);
     }
 }
 
@@ -156,7 +157,7 @@ EventBus<PlayerDiedEvent>.Publish(new PlayerDiedEvent { Score = 1500 });
 **Pièges :**
 - Toujours Unsubscribe dans `OnDestroy` — les fuites mémoire sont silencieuses.
 - Éviter les événements synchrones chaînés (A → B → C → A = stackoverflow).
-- Pour Unity : ScriptableObject events (Ryan Hipple pattern) = pas de fuites, inspectable.
+- Pour Unity : ScriptableObject events (Ryan Hipple pattern) = découplé, inspectable ; se désabonner quand même dans `OnDisable`, l'asset survit aux scènes.
 
 ---
 
@@ -288,7 +289,7 @@ Services.Register<IAudioService>(new FmodAudioService());
 var audio = Services.Get<IAudioService>();
 ```
 
-**Préférer VContainer ou Zenject** pour les projets > 5 scènes : testabilité, injection constructeur, scope de vie.
+**Préférer VContainer** (Zenject n'évolue plus) pour les projets > 5 scènes : testabilité, injection constructeur, scope de vie.
 
 **Anti-patterns à éviter :**
 - `GameManager.Instance.PlayerHealth` dans chaque classe = couplage total.

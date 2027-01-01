@@ -56,7 +56,7 @@ DÉLAI DE TRAITEMENT : X jours ouvrés (prévoir tampon)
 COÛT : ~X € / X USD (+ frais de service si tiers)
 OÙ FAIRE LA DEMANDE : [URL officielle ou nom ambassade]
 VALIDITÉ : X mois à partir de la date d'émission ou d'entrée
-DATE DE RECHERCHE : 2026-06-24
+DATE DE RECHERCHE : [date du jour]
 ```
 
 ## Étape 4 — Checklist pré-dépôt
@@ -67,7 +67,7 @@ DATE DE RECHERCHE : 2026-06-24
 [ ] Photos conformes au format exact exigé (ne pas réutiliser d'anciennes)
 [ ] Formulaire rempli sans rature, signature en original si requis
 [ ] Justificatif hébergement (réservation annulable acceptable ou ferme ?)
-[ ] Preuve de fonds (seuil par jour souvent indiqué : ex. 50 USD/jour Thaïlande)
+[ ] Preuve de fonds (seuil par jour ou par personne selon le pays : ex. Thaïlande, 20 000 THB par personne, au 28/12/2026)
 [ ] Billet retour ou circuitaire (pas aller simple)
 [ ] Assurance voyage avec montant min (Schengen : 30 000 €, certains pays : 50 000 $)
 [ ] Lettre d'invitation employeur si voyage affaires
@@ -82,7 +82,7 @@ Toujours orienter vers les sources primaires, pas des agrégateurs tiers :
 - **France.diplomatie.gouv.fr** — conseils par pays pour citoyens français
 - **Consulat/Ambassade du pays de destination** — seul document faisant foi
 - **IATA Travel Centre** — référence compagnies aériennes, fiable pour transit
-- **eVisa officiel** : exemples — `evisa.mofa.go.th` (Thaïlande), `evisa.gov.in` (Inde), `esta.cbp.dhs.gov` (USA ESTA)
+- **eVisa officiel** : exemples — `thaievisa.go.th` (Thaïlande), `indianvisaonline.gov.in/evisa` (Inde), `esta.cbp.dhs.gov` (USA ESTA)
 - **Timatic** (accès via compagnies) — base de données utilisée aux check-in
 
 ## Garde-fous / Anti-patterns / Pièges courants
@@ -96,12 +96,15 @@ Toujours orienter vers les sources primaires, pas des agrégateurs tiers :
 - Citer des sites non officiels (visahq, iVisa) comme source — pratiques mais pas officiels
 
 **Pièges fréquents par région :**
-- **USA ESTA** : refus si antécédent de refus visa US ou visite Iran/Irak/Syrie/Cuba — même transit
-- **Royaume-Uni post-Brexit** : ETA obligatoire depuis 2024 pour ressortissants UE, y compris transit
+- **USA ESTA** : impossible après un séjour en Iran, Irak, Syrie, Soudan, Libye, Somalie, Yémen ou Corée du Nord depuis le 1er mars 2011, ou à Cuba depuis le 12 janvier 2021 → visa B1/B2. Un refus de visa US antérieur est à déclarer et peut entraîner un refus
+- **Royaume-Uni post-Brexit** : ETA obligatoire pour les ressortissants UE (sauf Irlandais), 20 £ (au 01/01/2027 — à revérifier sur gov.uk), passeport exigé. En correspondance : ETA nécessaire seulement si l'on passe le contrôle des passeports
+- **Thaïlande** : pour les Français, exemption ramenée à 30 jours depuis le 15/09/2026 (60 avant), 2 entrées par année civile, passeport valable 6 mois à l'entrée, et carte d'arrivée **TDAC** obligatoire, gratuite, à remplir dans les 3 jours avant l'arrivée sur `tdac.immigration.go.th` (beaucoup de faux sites payants)
+- **Espace Schengen, EES** : depuis le 10 avril 2026, les voyageurs non-UE en court séjour sont enregistrés à la frontière (photo, empreintes) ; le tampon disparaît et tout dépassement des 90 jours est détecté. Prévoir plus de temps au contrôle
+- **Espace Schengen, ETIAS** : pas encore en service au 01/01/2027 (prévu au 2e trimestre 2027). Aucune demande n'est possible avant : tout site qui en vend une aujourd'hui est une arnaque. Date et site officiel : europa.eu/etias
 - **Schengen 90/180** : le compteur est glissant (90 jours sur n'importe quelle période de 180 jours, pas par semestre calendaire)
-- **Chine** : exemption transit TWOV (72/144 h) limitée à certaines villes — vérifier la liste exacte
+- **Chine** : Français, Belges et Suisses, entre autres, sans visa jusqu'à 30 jours (jusqu'au 31/12/2028). Sinon, transit sans visa de 240 h, vers un pays tiers, par certains ports d'entrée seulement — vérifier la liste sur en.nia.gov.cn
 - **Inde eVisa** : les catégories "Tourist", "Business", "Medical" ne sont pas interchangeables
-- **Canada eTA** : obligatoire même pour séjours de quelques heures en transit
+- **Canada eTA** : obligatoire pour arriver par avion, même pour quelques heures en transit
 
 ## Bonnes pratiques 2026
 

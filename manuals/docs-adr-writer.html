@@ -117,15 +117,14 @@ cp -r claude-skills-collection/skills/docs-adr-writer ~/.claude/skills/</div><bu
 <h3>4. Rédiger l'ADR (voir template)</h3>
 <p>Règle d'or : une décision = un ADR. Numéroter séquentiellement (0001, 0002…).</p>
 <h3>5. Versionner et notifier</h3>
-<pre><code class="lang-bash"># Créer le fichier dans le bon dossier
-docs/adr/NNNN-titre-kebab-case.md
+<pre><code class="lang-bash"># Créer le fichier dans le bon dossier, à partir du template
+cp docs/adr/template.md docs/adr/NNNN-titre-kebab-case.md
 
 # Committer avec un message explicite
 git add docs/adr/NNNN-*.md
 git commit -m &quot;docs(adr): ADR-NNNN choix [sujet]&quot;
 
-# Mettre à jour l'index
-docs/adr/README.md</code></pre>
+# Mettre à jour l'index : docs/adr/README.md</code></pre>
 <hr>
 <h2>Template ADR</h2>
 <pre><code class="lang-markdown"># ADR-XXXX : [Titre de la décision]
@@ -225,6 +224,9 @@ fournit les patterns saga/outbox sans développement custom.**
 ### Risques et mitigations
 - **Risque** : volume dépasse 1M msg/jour → **Mitigation** : ADR de migration
   à déclencher à 400K/jour (seuil d'alerte à configurer)
+- **Risque** : MassTransit v9 est sous licence commerciale, la v8 (libre) n'est
+  maintenue que jusqu'à fin 2026 → **Mitigation** : chiffrer la licence ou
+  prévoir un remplaçant avant de généraliser
 
 ## Références
 - https://masstransit.io/documentation/patterns

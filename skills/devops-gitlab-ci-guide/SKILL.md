@@ -19,7 +19,7 @@ stages:
 
 **Critères de découpage :**
 - Un stage = une responsabilité (ne pas mélanger build et test).
-- Si un job doit démarrer avant la fin de son stage, utiliser `needs:` (DAG).
+- Si un job doit démarrer avant la fin du stage précédent, utiliser `needs:` (DAG).
 - Limiter à 6-7 stages max — au-delà, refactorer en pipelines enfants.
 
 ## 2. Écrire les jobs
@@ -29,7 +29,7 @@ Structure minimale d'un job de référence :
 ```yaml
 build:app:
   stage: build
-  image: node:22-alpine
+  image: node:24-alpine
   before_script:
     - npm ci --cache .npm --prefer-offline
   script:
@@ -69,17 +69,16 @@ deploy:production:
 | Group runners | Équipe partageant des secrets d'infra | `group_runners_enabled: true` |
 | Project runners | Accès réseau interne, GPU, Windows | Runner enregistré avec tag dédié |
 
-**Enregistrer un runner (GitLab 17+) :**
+**Enregistrer un runner (GitLab 17+) :** créer d'abord le runner dans l'UI (ou par l'API), où se règlent tags, protection et verrouillage ; la commande ne reçoit que son jeton `glrt-…` et refuse `--tag-list`.
 ```bash
 gitlab-runner register \
   --url https://gitlab.example.com \
   --token $RUNNER_TOKEN \
   --executor docker \
-  --docker-image alpine:latest \
-  --tag-list "docker,linux,build"
+  --docker-image alpine:latest
 ```
 
-**Auto-scaling avec Docker Machine (on-premise) :** utiliser `executor = "docker+machine"` + provider cloud dans `config.toml`. Pour Kubernetes : utiliser le runner Helm chart officiel.
+**Auto-scaling sur VM cloud :** utiliser l'exécuteur `docker-autoscaler` (ou `instance`) avec le plugin fleeting du cloud. L'ancien `docker+machine` est déprécié, retrait prévu dans GitLab 20.0 (mai 2027). Pour Kubernetes : utiliser le runner Helm chart officiel.
 
 ## 4. Cache et artifacts
 
@@ -171,7 +170,7 @@ Activer les scanners natifs via les templates officiels :
 ```yaml
 include:
   - template: Security/SAST.gitlab-ci.yml
-  - template: Security/Dependency-Scanning.gitlab-ci.yml
+  - template: Jobs/Dependency-Scanning.v2.gitlab-ci.yml   # offre Ultimate ; remplace l'analyseur Gemnasium, déprécié
   - template: Security/Container-Scanning.gitlab-ci.yml
   - template: Security/Secret-Detection.gitlab-ci.yml
 ```
@@ -179,7 +178,8 @@ include:
 **Variables sensibles :**
 ```bash
 # Via CLI
-glab variable set MY_SECRET "valeur" --masked --protected --project monprojet
+# (valeur lue dans un fichier : en argument, elle resterait dans l'historique du shell)
+glab variable set MY_SECRET --masked --protected --repo mongroupe/monprojet < secret.txt
 ```
 Dans l'UI : Settings > CI/CD > Variables → cocher `Masked` + `Protected`.
 
@@ -192,17 +192,17 @@ Dans l'UI : Settings > CI/CD > Variables → cocher `Masked` + `Protected`.
 | Secrets en clair dans le script | Fuite dans les logs | Variables masked + protected |
 | Un seul `.gitlab-ci.yml` de 500 lignes | Illisible, impossible à maintenir | `include:local:` par domaine |
 | Cache sans `key:files:` | Cache invalidé ou réutilisé à tort | Clé sur fichier de lock |
-| `when: always` sur les jobs de cleanup | Exécution même en cas d'échec upstream | `when: on_failure` ou `needs:` explicite |
+| Job de cleanup sans `when: always` | Sauté dès qu'un job échoue, ressources orphelines | `when: always` |
 | Pas de `interruptible: true` sur les jobs de build | Files de runners saturées | Marquer les jobs annulables |
 
 ## Bonnes pratiques 2026
 
-- **Pipeline Component Catalog** (GitLab 16.9+) : publier des composants réutilisables dans le Catalog plutôt que des templates `include:remote`.
-- **CI/CD Catalog** : préférer `component:` à `include:project:` pour la versioning sémantique.
+- **CI/CD Catalog** (stable depuis GitLab 17.0) : publier des composants réutilisables dans le Catalog plutôt que des templates `include:remote`.
+- **Composants** : préférer `include: component:` à `include: project:` pour le versioning sémantique.
 - **`id_tokens:`** (OIDC) : remplacer les tokens statiques pour l'auth cloud (AWS, Azure, GCP) par des tokens OIDC courts-vivants.
 - **Merge Train** : activer sur les branches protégées à fort trafic pour éviter les régressions post-merge.
 - **`dast_configuration:`** : pointer sur un environnement de review pour le DAST plutôt qu'une URL codée en dur.
-- Tester le pipeline localement avant push : `gitlab-runner exec docker build:app`.
+- Valider le pipeline avant push : `glab ci lint --dry-run` (`gitlab-runner exec` a été supprimé).
 
 
 ## Communication Rules — MANDATORY

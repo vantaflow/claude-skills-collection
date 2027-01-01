@@ -13,8 +13,8 @@ Avant tout changement, cartographier ce qui est en place :
 
 ```bash
 ./gradlew projects          # liste les modules
-./gradlew dependencies      # arbre complet des dépendances du module :app
-./gradlew :app:dependencies --configuration releaseRuntimeClasspath
+./gradlew dependencies      # projet racine seulement
+./gradlew :app:dependencies --configuration releaseRuntimeClasspath   # module :app (avec flavors : prodReleaseRuntimeClasspath)
 ./gradlew buildEnvironment  # plugins et leurs versions
 ```
 
@@ -28,10 +28,12 @@ Renommer `build.gradle` → `build.gradle.kts`. Changements clés :
 
 ```kotlin
 // Groovy                          // Kotlin DSL
-apply plugin: 'kotlin-android'  →  plugins { id("org.jetbrains.kotlin.android") }
-compileSdkVersion 35             →  compileSdk = 35
+apply plugin: 'com.android.application'  →  plugins { id("com.android.application") }
+compileSdkVersion 37             →  compileSdk = 37
 buildConfigField "String", "A"   →  buildConfigField("String", "A", "\"val\"")
 ```
+
+Depuis **AGP 9**, Kotlin est intégré : retirer le plugin `org.jetbrains.kotlin.android` (`kotlin-android`), il fait échouer le build.
 
 Critère de décision : utiliser Kotlin DSL dès qu'il y a plus d'un module ou que l'on veut l'autocomplétion IDE.
 
@@ -39,25 +41,26 @@ Critère de décision : utiliser Kotlin DSL dès qu'il y a plus d'un module ou q
 
 ### 3. Centraliser les versions avec Version Catalog
 
-`gradle/libs.versions.toml` :
+`gradle/libs.versions.toml` (versions au 01/01/2027, à revérifier ; la compatibilité AGP ↔ Gradle ↔ Kotlin ↔ compileSdk est sur <https://developer.android.com/build/releases/gradle-plugin>) :
 
 ```toml
 [versions]
-agp             = "8.5.2"
-kotlin          = "2.0.21"
-compose-bom     = "2024.12.01"
-hilt            = "2.52"
-coroutines      = "1.9.0"
+agp             = "9.5.3"        # demande Gradle 9.6+ et JDK 17+
+kotlin          = "2.4.21"
+ksp             = "2.3.16"       # versions indépendantes de Kotlin depuis KSP 2.3
+compose-bom     = "2026.12.00"
+hilt            = "2.61"
+coroutines      = "1.11.0"
 
 [libraries]
-androidx-core-ktx         = { module = "androidx.core:core-ktx",         version = "1.15.0" }
+androidx-core-ktx         = { module = "androidx.core:core-ktx",         version = "1.20.0" }
 hilt-android              = { module = "com.google.dagger:hilt-android",  version.ref = "hilt" }
 hilt-compiler             = { module = "com.google.dagger:hilt-compiler", version.ref = "hilt" }
 compose-bom               = { module = "androidx.compose:compose-bom",   version.ref = "compose-bom" }
 
 [plugins]
 android-application  = { id = "com.android.application",           version.ref = "agp" }
-kotlin-android       = { id = "org.jetbrains.kotlin.android",       version.ref = "kotlin" }
+kotlin-compose       = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 hilt                 = { id = "com.google.dagger.hilt.android",     version.ref = "hilt" }
 kotlin-ksp           = { id = "com.google.devtools.ksp",            version.ref = "ksp" }
 ```
@@ -70,6 +73,8 @@ Référencer dans `build.gradle.kts` : `implementation(libs.hilt.android)`, `ksp
 
 ```kotlin
 android {
+    buildFeatures { buildConfig = true }   // obligatoire pour buildConfigField (désactivé par défaut depuis AGP 8)
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -105,8 +110,6 @@ org.gradle.parallel=true
 org.gradle.caching=true
 org.gradle.configuration-cache=true
 kotlin.incremental=true
-kotlin.incremental.useClasspathSnapshot=true
-android.enableR8.fullMode=true
 ```
 
 **Cibles de performance (2026) :**
@@ -167,19 +170,32 @@ signingConfigs {
 Versioning automatique depuis git tags :
 
 ```kotlin
-fun gitVersionCode(): Int = "git rev-list --count HEAD".execute().trim().toInt()
-fun gitVersionName(): String = "git describe --tags --always".execute().trim()
+// providers.exec : compatible avec le configuration cache ("…".execute() n'existe qu'en Groovy)
+fun git(vararg args: String) = providers.exec { commandLine("git", *args) }
+    .standardOutput.asText.map { it.trim() }
+
+android.defaultConfig {
+    versionCode = git("rev-list", "--count", "HEAD").get().toInt()
+    versionName = git("describe", "--tags", "--always").get()
+}
 ```
+
+En CI, cloner l'historique complet (`fetch-depth: 0` avec `actions/checkout`), sinon le compte vaut 1 et le Play Store refuse la version.
 
 ---
 
 ### 8. Intégration CI/CD (GitHub Actions)
 
 ```yaml
+- name: Restaurer le keystore (secret encodé en base64)
+  run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+  env:
+    KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+
 - name: Build release APK
   run: ./gradlew :app:assembleProdRelease
   env:
-    KEYSTORE_PATH: ${{ secrets.KEYSTORE_PATH }}
+    KEYSTORE_PATH: ${{ runner.temp }}/release.jks
     KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
     KEY_ALIAS:     ${{ secrets.KEY_ALIAS }}
     KEY_PASS:      ${{ secrets.KEY_PASS }}
@@ -191,7 +207,7 @@ fun gitVersionName(): String = "git describe --tags --always".execute().trim()
   run: ./gradlew :app:lintProdRelease
 ```
 
-Utiliser `gradle/actions/setup-gradle@v6` pour activer automatiquement le Build Cache sur CI.
+Utiliser `gradle/actions/setup-gradle` (v6, à figer sur un SHA) pour conserver le cache Gradle entre deux exécutions ; son cache « amélioré » est propriétaire et payant sur certains dépôts privés, `cache-provider: basic` reste gratuit.
 
 ---
 
@@ -220,7 +236,7 @@ Ajouter dans `proguard-rules.pro` :
 -keepattributes Signature, InnerClasses
 ```
 
-Tester le mapping : `build/outputs/mapping/release/mapping.txt`.
+Tester le mapping : `build/outputs/mapping/<variante>/mapping.txt` (ex. `prodRelease`).
 
 **Configuration Cache incompatible :**
 
@@ -228,7 +244,7 @@ Tester le mapping : `build/outputs/mapping/release/mapping.txt`.
 ./gradlew assembleDebug --configuration-cache --info 2>&1 | grep "configuration cache"
 ```
 
-Identifier le plugin incompatible et contacter le maintainer, ou l'exclure via `configurationCacheProblems = ConfigurationCacheProblems.WARN`.
+Identifier le plugin incompatible et contacter le maintainer, ou, le temps de la correction, passer les problèmes en avertissements : `org.gradle.configuration-cache.problems=warn` dans `gradle.properties`.
 
 ---
 
@@ -246,8 +262,8 @@ Identifier le plugin incompatible et contacter le maintainer, ou l'exclure via `
 
 ## Bonnes pratiques 2026
 
-- **AGP 8.5+ / Gradle 8.10+** : utiliser `declarativeDsl` (expérimental) pour simplifier la configuration.
+- **AGP 9 / Gradle 9** : rester sur le Kotlin DSL ; Declarative Gradle est encore expérimental, pas pour la production.
 - **KSP** remplace `kapt` pour tous les nouveaux projets (Hilt 2.48+, Room 2.6+, Moshi 1.15+).
-- **Isolated Projects** (Gradle 8.8+) : activer pour paralléliser la configuration et préparer la scalabilité.
+- **Isolated Projects** (`org.gradle.isolated-projects=true`, encore en incubation) : à tester sur une branche, beaucoup de plugins n'y sont pas prêts.
 - **Baseline Profiles** : générer via `./gradlew generateBaselineProfile` pour améliorer le startup de l'app en production.
 - **Dependency Guard** : ajouter `com.dropbox.dependency-guard` pour détecter les changements involontaires de dépendances en CI.

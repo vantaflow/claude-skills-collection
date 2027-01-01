@@ -45,7 +45,7 @@ Ce profil détermine quelles sections de la checklist sont pertinentes.
 ### Revenus financiers
 - [ ] IFU (Imprimé Fiscal Unique) de chaque établissement bancaire / courtier
 - [ ] Relevés PEA, assurance-vie : rachats, dividendes, plus-values réalisées
-- [ ] Cryptomonnaies : export CSV des transactions 2025 (Koinly, CoinTracking, ou export brut)
+- [ ] Cryptomonnaies : export CSV des transactions de l'année N-1 (Koinly, CoinTracking, ou export brut)
 
 ### Charges déductibles & réductions d'impôt
 - [ ] Dons associations loi 1901 / cultuelles : reçus fiscaux
@@ -57,15 +57,18 @@ Ce profil détermine quelles sections de la checklist sont pertinentes.
 
 ---
 
-## Étape 3 — Timeline France 2025 (déclaration revenus 2024)
+## Étape 3 — Timeline France (repère : campagne 2026, revenus 2025)
 
 | Date | Action |
 |------|--------|
-| Début avril 2025 | Ouverture du service en ligne impots.gouv.fr |
-| ~22 mai 2025 | Date limite zones 1 (dep. 1–19 + DOM) |
-| ~28 mai 2025 | Date limite zones 2 (dep. 20–54) |
-| ~5 juin 2025 | Date limite zones 3 (dep. 55–976) |
+| 9 avril 2026 | Ouverture du service en ligne impots.gouv.fr |
+| 19 mai 2026 | Date limite de la déclaration papier |
+| 21 mai 2026 | Date limite zone 1 (dép. 01–19 + non-résidents) |
+| 28 mai 2026 | Date limite zone 2 (dép. 20–54, Corse comprise) |
+| 4 juin 2026 | Date limite zone 3 (dép. 55–976, DOM compris) |
 | Juillet–août | Avis d'imposition disponibles, ajustement taux PAS |
+
+> Les dates changent chaque année. Le calendrier 2027 (revenus 2026) n'était pas publié au 01/01/2027 : le vérifier sur impots.gouv.fr avant de donner une échéance.
 
 > Pour les autres pays, demander à l'utilisateur ou consulter le site de l'administration fiscale locale.
 
@@ -77,9 +80,9 @@ Ce profil détermine quelles sections de la checklist sont pertinentes.
 | Document              | Statut     | Source                        | Notes              |
 |-----------------------|------------|-------------------------------|--------------------|
 | Fiche de paie déc.    | ✅ Reçu    | Espace RH / coffre-fort RH    |                    |
-| IFU Boursorama        | ⏳ Attente | Espace client > Fiscalité     | Disponible fév.    |
+| IFU BoursoBank        | ⏳ Attente | Espace client > Fiscalité     | Disponible fév.    |
 | Attestation dons      | ✅ Reçu    | Email association             | Montant : 150 €    |
-| Export crypto         | ❌ Manque  | Koinly export CSV 2024        | À faire            |
+| Export crypto         | ❌ Manque  | Koinly export CSV N-1         | À faire            |
 ```
 
 ---
@@ -98,12 +101,12 @@ Orienter vers un expert-comptable ou l'administration (impots.gouv.fr) pour :
 ## Garde-fous et pièges fréquents
 
 - **IFU manquant** : disponible mi-février ; ne pas déclarer avant réception sinon correction obligatoire.
-- **Frais réels** : option irrévocable pour l'année ; vérifier si gain > abattement 10 % avant de cocher.
-- **Cryptomonnaies** : obligation déclarative dès la première cession taxable (art. 150 VH bis CGI) ; chaque swap crypto/crypto peut être taxable selon jurisprudence 2024.
+- **Frais réels** : option à refaire chaque année ; vérifier si gain > abattement 10 % avant de choisir (modifiable ensuite par le service de correction en ligne).
+- **Cryptomonnaies** : cessions contre euros imposables, sauf si leur total de l'année ne dépasse pas 305 € (art. 150 VH bis CGI) ; un échange crypto/crypto sans soulte n'est pas imposé l'année de l'échange. Comptes ouverts sur une plateforme étrangère à déclarer chaque année (formulaire 3916-bis, amende de 750 € par compte omis). Règles à revérifier sur impots.gouv.fr.
 - **Déclaration pré-remplie ≠ déclaration juste** : toujours vérifier les cases pré-remplies (revenus étrangers, AEA, frais réels oubliés).
 - **Délai de reprise** : l'administration peut redresser jusqu'à 3 ans (N+3) ; conserver tous justificatifs au moins 3 ans après l'avis.
-- **Pénalités de retard** : 10 % du montant dû après mise en demeure, intérêts de retard 0,2 %/mois.
-- **Option frais réels déclarée en ligne** : cocher la case 1AK/1BK ET saisir le montant ; oublier le montant = 0 € déductible.
+- **Pénalités de retard** : 10 % sans mise en demeure, 20 % si dépôt dans les 30 jours d'une mise en demeure, 40 % au-delà ; plus intérêts de retard 0,2 %/mois.
+- **Option frais réels déclarée en ligne** : saisir le montant en case 1AK/1BK ; sans montant, l'abattement de 10 % s'applique.
 
 ---
 

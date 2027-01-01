@@ -13,7 +13,7 @@ Appliquer la grille de décision avant tout design :
 
 | Critère | Serverless ✅ | Conteneur/VM ❌ |
 |---|---|---|
-| Durée d'exécution | < 15 min (Lambda), < 10 min (AZ Func) | Longue durée / streaming |
+| Durée d'exécution | < 15 min (Lambda), < 10 min (AZ Func plan Consumption) | Longue durée / streaming |
 | Trafic | Très variable, spiky | Stable et prévisible |
 | Cold start toléré | Oui (< 2 s acceptable) | Non (latence < 50 ms requise) |
 | État local requis | Non | Oui (session, cache local) |
@@ -31,7 +31,7 @@ File upload    → S3 Event / Blob Trigger
 Message queue  → SQS / Service Bus → fonction consumer
 Timer/CRON     → EventBridge Scheduler / Timer Trigger
 Stream         → Kinesis / Event Hub → fonction par batch
-Auth event     → Cognito / AAD B2C → Pre/Post trigger
+Auth event     → Cognito / Entra External ID → Pre/Post trigger
 ```
 
 Documenter le schéma de l'événement d'entrée dès cette étape pour éviter les surprises au déploiement.
@@ -40,7 +40,7 @@ Documenter le schéma de l'événement d'entrée dès cette étape pour éviter 
 
 - 1 fonction = 1 responsabilité = 1 déclencheur
 - Timeout explicite (ne jamais laisser le défaut)
-- Taille de payload max définie (ex. 6 MB Lambda, 100 MB AZ Functions)
+- Taille de payload max définie (ex. Lambda : 6 MB en synchrone, 1 MB en asynchrone ; AZ Functions : 210 MB)
 - Extraire la logique métier dans des modules testables indépendamment du handler
 
 ```python
@@ -53,14 +53,14 @@ def handler(event, context):
 
 ### 4. Choisir plateforme et runtime
 
-**Comparatif 2026 rapide :**
+**Comparatif rapide (au 01/01/2027) :**
 
 | Plateforme | Runtime top | Timeout max | Cold start typique |
 |---|---|---|---|
-| AWS Lambda | Python 3.12, Node 22, Java 21 | 15 min | 200 ms–1 s (SnapStart Java) |
-| Azure Functions v4 | .NET 8 Isolated, Node 20 | 10 min (Consumption) | 300 ms–2 s |
-| Google Cloud Functions 2nd gen | Python 3.12, Go 1.22 | 60 min | 100–500 ms |
-| Cloudflare Workers | JS/TS (V8 Isolates) | 30 s CPU | < 5 ms (pas de cold start) |
+| AWS Lambda | Python 3.14, Node 24, Java 25 | 15 min | 200 ms–1 s (SnapStart Java) |
+| Azure Functions v4 | .NET 10 Isolated, Node 24 | Illimité (Flex Consumption), 10 min (Consumption) | 300 ms–2 s |
+| Cloud Run functions (Google) | Python 3.14, Go 1.27 | 60 min (HTTP), 9 min (événement) | 100–500 ms |
+| Cloudflare Workers | JS/TS (V8 Isolates) | 30 s CPU par défaut, 5 min max (plan payant) | < 5 ms (pas de cold start) |
 
 Cloudflare Workers = meilleur choix si latence critique et logique légère.
 AWS Lambda SnapStart = meilleur choix Java/JVM pour éliminer le cold start.
@@ -70,7 +70,7 @@ AWS Lambda SnapStart = meilleur choix Java/JVM pour éliminer le cold start.
 Les fonctions sont stateless — tout état doit être externalisé :
 
 ```
-Session courte     → ElastiCache (Redis) / Azure Cache for Redis
+Session courte     → ElastiCache (Redis) / Azure Managed Redis
 Données structurées → DynamoDB / Cosmos DB (mode serverless)
 Fichiers           → S3 / Azure Blob Storage
 État de workflow   → Step Functions / Durable Functions
@@ -82,10 +82,16 @@ Pattern recommandé — idempotence :
 # Utiliser un idempotency_key pour éviter les doubles traitements
 def process(event):
     key = event["idempotency_key"]
-    if cache.exists(key):
-        return cache.get(key)
-    result = do_work(event)
-    cache.set(key, result, ttl=3600)
+    # Réservation atomique (Redis SET NX, DynamoDB attribute_not_exists) : lire puis écrire
+    # laisserait deux exécutions simultanées faire le travail deux fois
+    if not cache.set(key, "EN_COURS", nx=True, ex=900):
+        return cache.get(key)          # déjà traité, ou en cours ailleurs
+    try:
+        result = do_work(event)
+    except Exception:
+        cache.delete(key)              # permettre une nouvelle tentative
+        raise
+    cache.set(key, result, ex=86400)   # plus long que la fenêtre de relivraison
     return result
 ```
 
@@ -105,7 +111,7 @@ def process(event):
    ```bash
    # Lambda — vérifier la taille réelle
    zip -r function.zip . --exclude "*.test.*" "node_modules/.cache/*"
-   du -sh function.zip   # cible < 5 MB décompressé
+   unzip -l function.zip | tail -1   # taille décompressée, cible < 5 MB
    ```
 
 3. **Lazy loading des clients lourds** — initialiser hors handler mais avec import paresseux
@@ -118,8 +124,8 @@ def process(event):
        return _db_client
    ```
 
-4. **SnapStart (Java Lambda)** — snapshot post-init, restore ~100 ms
-5. **Cloudflare Workers / Fastly Compute** — V8 Isolates, pas de cold start
+4. **SnapStart (Lambda Java, Python 3.12+, .NET 8+)** — snapshot post-init, restore ~100 ms
+5. **Cloudflare Workers (V8 Isolates) / Fastly Compute (WebAssembly)** — pas de cold start sensible
 
 ### 7. Choisir le pattern d'orchestration
 
@@ -140,7 +146,7 @@ Event choreography    → EventBridge / Event Grid (pas de coordinateur central)
 ```
 - IAM least privilege par fonction (pas de AdministratorAccess)
 - Secrets dans Secrets Manager / Key Vault — jamais en variable d'env plaintext
-- VPC endpoint si accès RDS/interne (attention cold start accru ~500 ms)
+- Fonction rattachée au VPC si accès RDS/interne (sans accès Internet sauf NAT Gateway)
 - Validation du schéma d'entrée dès le handler (ex. Pydantic, Zod)
 - Activer Lambda function URL auth type IAM si pas d'API Gateway
 ```
@@ -150,7 +156,7 @@ Event choreography    → EventBridge / Event Grid (pas de coordinateur central)
 Triad minimal obligatoire :
 - **Logs structurés JSON** avec correlation ID injecté depuis l'événement
 - **Métriques custom** : durée métier, taux d'erreur, taille payload
-- **Tracing distribué** : AWS X-Ray / Azure App Insights / OpenTelemetry
+- **Tracing distribué** : OpenTelemetry (vers AWS X-Ray, Azure App Insights…) ; SDK X-Ray en maintenance depuis le 25/02/2026
 
 ```python
 import json, logging
@@ -179,9 +185,9 @@ def handler(event, context):
 
 ## Bonnes pratiques 2026
 
-- **Adopt ARM64 (Graviton3 / Ampere)** sur Lambda et Cloud Run — 20 % moins cher, souvent plus rapide
+- **Adopter ARM64 (Graviton)** sur Lambda — meilleur rapport prix-performance selon AWS ; Cloud Run n'exécute que des images x86_64
 - **Lambda function URLs** remplacent souvent API Gateway pour les APIs simples (< 1 M req/jour)
-- **Azure Container Apps** = alternative si > 10 min d'exécution nécessaire tout en gardant le modèle serverless
+- **Azure Container Apps** = alternative pour un conteneur complet ou une exécution longue, tout en gardant le modèle serverless
 - **Cold start budget** : définir un SLO explicite (ex. p99 < 2 s) et monitorer via CloudWatch Insights
 - **Infrastructure as Code obligatoire** : SAM (AWS), Bicep (Azure), Terraform pour la reproductibilité
   ```bash
@@ -189,6 +195,6 @@ def handler(event, context):
   sam build && sam deploy --guided
 
   # Azure Functions Core Tools
-  func azure functionapp publish <app-name> --python
+  func azure functionapp publish <app-name>
   ```
 - **Tests locaux avant déploiement** : `sam local invoke`, `func start`, Vitest/Jest pour les handlers purs

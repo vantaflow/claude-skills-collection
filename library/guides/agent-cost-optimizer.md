@@ -22,16 +22,20 @@ Dès qu'un agent IA consomme trop de tokens, que la facture API dépasse le budg
 import anthropic, time
 
 client = anthropic.Anthropic()
+# pricing[model] : USD par token (tarif par million / 1e6), clés in / out / cache_read / cache_write
 
 def call_with_cost_log(messages, model, system=""):
     t0 = time.time()
     resp = client.messages.create(
-        model=model, max_tokens=1024,
+        model=model, max_tokens=4096,  # la réflexion compte dans max_tokens
         system=system, messages=messages
     )
+    # input_tokens ne compte PAS les tokens lus ou écrits en cache
     cost = (
         resp.usage.input_tokens  * pricing[model]["in"]  +
-        resp.usage.output_tokens * pricing[model]["out"]
+        resp.usage.output_tokens * pricing[model]["out"] +
+        (resp.usage.cache_read_input_tokens or 0)     * pricing[model]["cache_read"] +
+        (resp.usage.cache_creation_input_tokens or 0) * pricing[model]["cache_write"]
     )
     print(f"[COST] model={model} in={resp.usage.input_tokens} "
           f"out={resp.usage.output_tokens} cost_usd={cost:.5f} "
@@ -39,15 +43,15 @@ def call_with_cost_log(messages, model, system=""):
     return resp
 ```
 
-Tarifs 2026 indicatifs (vérifier [anthropic.com/pricing](https://anthropic.com/pricing)) :
+Tarifs au 01/01/2027, à revérifier : [Claude](https://platform.claude.com/docs/en/about-claude/pricing), [OpenAI](https://developers.openai.com/api/docs/pricing), [Gemini](https://ai.google.dev/gemini-api/docs/pricing) :
 
 | Modèle | Input / 1M tokens | Output / 1M tokens |
 |---|---|---|
-| claude-haiku-5-5 (prompt ≤ 100 k tokens) | $0.10 | $0.50 |
+| claude-haiku-5-5 (prompt ≤ 100 k tokens ; au-delà $0.50 / $2.50) | $0.10 | $0.50 |
 | claude-sonnet-5-6 | $2.00 | $10.00 |
 | claude-opus-5-6 | $4.00 | $20.00 |
-| gpt-4o-mini | $0.15 | $0.60 |
-| gemini-2.0-flash | $0.10 | $0.40 |
+| gpt-6-luna (prompt ≤ 272 k tokens) | $0.10 | $0.50 |
+| gemini-3.5-flash-lite | $0.30 | $2.50 |
 
 **Critère de décision** : si le coût médian par requête > $0.02, optimiser en priorité. Si variance > 10×, le routing est le levier le plus impactant.
 
@@ -101,21 +105,21 @@ Réponds UNIQUEMENT en JSON valide. Schéma: {"answer": str, "confidence": float
 ```
 
 - Tester chaque modification sur un jeu de **≥ 20 cas** avant de déployer.
-- Utiliser `tiktoken` (OpenAI) ou `anthropic.count_tokens()` pour mesurer avant/après.
+- Utiliser `client.responses.input_tokens.count()` (OpenAI) ou `client.messages.count_tokens()` (Claude) pour mesurer avant/après.
 
 ---
 
 ### Étape 4 — Prompt caching (Anthropic natif)
 
-Économie immédiate sur les requêtes avec system prompt identique (jusqu'à **90 % de réduction** sur les tokens en cache).
+Économie immédiate sur les requêtes avec system prompt identique (lecture du cache facturée **90 à 95 % moins cher** selon le modèle ; l'écriture coûte 1,25× l'entrée pour 5 min, 2× pour 1 h).
 
 ```python
 response = client.messages.create(
     model="claude-sonnet-5-6",
-    max_tokens=1024,
+    max_tokens=4096,
     system=[{
         "type": "text",
-        "text": LONG_SYSTEM_PROMPT,          # > 1024 tokens pour activer le cache
+        "text": LONG_SYSTEM_PROMPT,          # ≥ 512 tokens pour activer le cache
         "cache_control": {"type": "ephemeral"}
     }],
     messages=messages
@@ -123,7 +127,7 @@ response = client.messages.create(
 # Les appels suivants avec le même system prompt utilisent le cache (prix cache_read << prix input)
 ```
 
-**Prérequis** : system prompt ≥ 1 024 tokens. En dessous, le gain est nul.
+**Prérequis** : préfixe ≥ 512 tokens sur Opus 5.6, Sonnet 5.6 et Haiku 5.5 (1 024 à 4 096 sur les modèles plus anciens, [tableau](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)). En dessous, rien n'est mis en cache et aucune erreur n'est renvoyée : vérifier `usage.cache_read_input_tokens`.
 
 ---
 
@@ -145,7 +149,8 @@ def maybe_summarize(messages: list, model="claude-haiku-5-5") -> list:
         messages=[{"role": "user", "content":
             "Résume en 200 mots max:\n" + "\n".join(m["content"] for m in to_summarize)}]
     )
-    return [{"role": "assistant", "content": "[Résumé] " + next(b.text for b in summary_resp.content if b.type == "text")}] + messages[-4:]
+    # role "user" : le premier message d'une requête Claude ne peut pas être "assistant"
+    return [{"role": "user", "content": "[Résumé] " + next(b.text for b in summary_resp.content if b.type == "text")}] + messages[-4:]
 ```
 
 Stratégies complémentaires :
@@ -174,7 +179,7 @@ def cached_llm_call(prompt: str, model: str) -> str:
     return text
 ```
 
-- **Semantic cache** (GPTCache, Redis VSS) : utile quand les prompts varient légèrement mais la réponse est identique.
+- **Semantic cache** (Redis VSS ; GPTCache n'ajoute plus de nouveaux modèles ni API) : utile quand les prompts varient légèrement mais la réponse est identique.
 - **Tool result cache** : cacher les résultats d'API externes coûteuses (recherches web, bases de données).
 - TTL recommandé : 1 h pour données fraîches, 24 h pour données statiques.
 
@@ -187,6 +192,7 @@ def cached_llm_call(prompt: str, model: str) -> str:
 curl https://api.anthropic.com/v1/messages/batches \
   -H "x-api-key: $ANTHROPIC_API_KEY" \
   -H "anthropic-version: 2023-06-01" \
+  -H "content-type: application/json" \
   -d '{
     "requests": [
       {"custom_id": "task-1", "params": {"model": "claude-haiku-5-5", "max_tokens": 256,
@@ -266,9 +272,9 @@ Stack recommandée : **Langfuse** (open-source, self-hostable) ou **LangSmith** 
 | Résumé trop agressif | Perte de contexte critique, hallucinations | Garder toujours les 4 derniers messages bruts |
 | Cache sans TTL | Réponses obsolètes livrées aux utilisateurs | TTL explicite + invalidation sur changement de données |
 | Routing systématique vers Haiku | Dégradation qualité sur tâches complexes | Classifier avant de router, évaluer la qualité |
-| `max_tokens` trop grand | Sur-génération inutile | Calibrer par type de tâche (extraction : 128, résumé : 512) |
+| `max_tokens` mal calibré | Trop haut : pas de plafond de coût ; trop bas : réponse coupée | Calibrer par type de tâche (extraction : 128, résumé : 512, réflexion coupée). Si la réflexion est active (toujours sur Opus 5.6 et Sonnet 5.6), elle compte dedans : garder ≥ 4 096 et baisser `effort` |
 | Optimiser avant de mesurer | Effort mal ciblé | Toujours établir la baseline d'abord |
-| Prompt cache sur < 1 024 tokens | Aucun gain (seuil non atteint) | Vérifier le token count avant d'activer |
+| Prompt cache sous le minimum du modèle (512 tokens sur les modèles 5.x récents) | Aucun gain (seuil non atteint) | Vérifier le token count avant d'activer |
 | Ignorer le coût des embeddings | Budget RAG sous-estimé | Tracker `embedding_tokens` séparément |
 
 ---

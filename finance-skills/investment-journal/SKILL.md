@@ -40,7 +40,7 @@ Date          : 2026-06-24
 Enveloppe     : PEA
 Horizon       : long (>10 ans)
 Risque        : 3/5
-Thèse         : Exposition globale diversifiée, faibles frais (0,20% TER),
+Thèse         : Exposition globale diversifiée, frais modérés (0,38% TER),
                 DCA mensuel automatique, pas de stock-picking.
 Sortie        : retraite ~2040 ou rééquilibrage si poids >70% portefeuille.
 ```
@@ -54,7 +54,7 @@ Maintenir un tableau unique, mis à jour à chaque révision (hebdomadaire ou me
 | Date entrée | Actif | Enveloppe | Montant (EUR) | Prix entrée | Prix actuel | Qté | Val. actuelle | +/- EUR | +/- % | Statut |
 |-------------|-------|-----------|--------------|-------------|-------------|-----|--------------|---------|-------|--------|
 | 2026-01-10  | CW8   | PEA       | 2 500        | 480,00      | 512,00      | 5   | 2 560        | +60     | +2,4  | OPEN   |
-| 2026-03-05  | BTC   | CTO       | 1 000        | 72 000      | 65 000      | 0,014 | 910       | -90     | -9,0  | OPEN   |
+| 2026-03-05  | BTC   | Compte crypto | 1 000        | 72 000      | 65 000      | 0,014 | 910       | -90     | -9,0  | OPEN   |
 | 2025-11-20  | XYZ   | CTO       | 500          | 18,50       | —           | 27  | —            | —       | —     | CLOSED |
 
 Formule P&L simple (copiable dans Excel/Sheets) :

@@ -84,7 +84,7 @@ def build_auth_headers(auth: dict) -> dict:
 ### 3. Construction de la requête
 
 ```python
-import httpx
+import uuid
 
 def build_request(inp: dict, auth_headers: dict) -> dict:
     headers = {
@@ -117,7 +117,8 @@ def build_request(inp: dict, auth_headers: dict) -> dict:
 ```python
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
-RETRYABLE = (httpx.TimeoutException, httpx.ConnectError)
+# HTTPStatusError n'est levée ci-dessous que pour les 5xx
+RETRYABLE = (httpx.TimeoutException, httpx.ConnectError, httpx.HTTPStatusError)
 
 @retry(
     stop=stop_after_attempt(3),
@@ -145,7 +146,8 @@ import time
 def respect_rate_limit(resp: httpx.Response) -> None:
     remaining = int(resp.headers.get("X-RateLimit-Remaining", 1))
     reset_ts   = int(resp.headers.get("X-RateLimit-Reset", 0))
-    retry_after = int(resp.headers.get("Retry-After", 0))
+    ra = resp.headers.get("Retry-After", "0")
+    retry_after = int(ra) if ra.isdigit() else 60  # l'en-tête peut aussi être une date HTTP
 
     if resp.status_code == 429 or remaining == 0:
         wait = max(retry_after, reset_ts - int(time.time()), 1)
@@ -157,7 +159,7 @@ def respect_rate_limit(resp: httpx.Response) -> None:
 ### 6. Pagination automatique
 
 ```python
-def paginate(inp: dict, first_resp: dict) -> list:
+def paginate(inp: dict, first_resp: dict, auth_headers: dict) -> list:
     results = first_resp.get("data", [])
     cursor = first_resp.get("next_cursor") or first_resp.get("meta", {}).get("next")
     page = 2
@@ -167,8 +169,8 @@ def paginate(inp: dict, first_resp: dict) -> list:
         paged_inp = dict(inp)
         q = dict(inp.get("params", {}).get("query") or {})
         q["cursor"] = cursor  # adapter selon l'API : page=page, offset=len(results)
-        paged_inp.setdefault("params", {})["query"] = q
-        resp = execute(build_request(paged_inp, {}))
+        paged_inp["params"] = {**(inp.get("params") or {}), "query": q}
+        resp = execute(build_request(paged_inp, auth_headers))  # auth requise à chaque page
         body = resp.json()
         results.extend(body.get("data", []))
         cursor = body.get("next_cursor")
@@ -177,7 +179,7 @@ def paginate(inp: dict, first_resp: dict) -> list:
     return results[:max_r]
 ```
 
-Stratégies supportées : `offset/limit`, `cursor`, `page`, `Link header` (RFC 5988).
+Stratégies supportées : `offset/limit`, `cursor`, `page`, `Link header` (RFC 8288).
 
 ---
 
@@ -205,6 +207,8 @@ def parse_response(resp: httpx.Response) -> any:
 ### 8. Transformation et mapping
 
 ```python
+CASTS = {"int": int, "float": float, "str": str, "bool": bool}  # liste fermée, jamais __builtins__
+
 def transform(data: any, schema: dict) -> any:
     """schema = {"field_map": {"old": "new"}, "drop": [...], "cast": {"field": "int"}}"""
     if not schema or not isinstance(data, (list, dict)):
@@ -217,9 +221,8 @@ def transform(data: any, schema: dict) -> any:
     for row in rows:
         r = {field_map.get(k, k): v for k, v in row.items() if k not in drop}
         for f, typ in cast.items():
-            if f in r:
-                r[f] = __builtins__[typ](r[f]) if isinstance(__builtins__, dict) \
-                       else getattr(__builtins__, typ, lambda x: x)(r[f])
+            if f in r and typ in CASTS:
+                r[f] = CASTS[typ](r[f])
         out.append(r)
     return out if isinstance(data, list) else out[0]
 ```
@@ -265,7 +268,7 @@ def transform(data: any, schema: dict) -> any:
 
 ```python
 {
-  "url": str,            # HTTPS recommandé, obligatoire
+  "url": str,            # Obligatoire, en HTTPS (HTTP en local seulement)
   "method": str,         # GET | POST | PUT | PATCH | DELETE | GRAPHQL
   "auth": {
     "type": str,         # api_key | bearer | oauth2 | jwt | basic | none
@@ -298,6 +301,7 @@ def transform(data: any, schema: dict) -> any:
 | Ignorer `Retry-After` sur 429 | Ban IP immédiat | Lire l'en-tête, dormir exactement ce délai |
 | Agréger sans limite de pages | OOM sur API volumineuse | Respecter `max_records`, retourner `has_more: True` |
 | Hardcoder l'URL de token OAuth2 | Non réutilisable | Passer `credentials.token_url` dans le schéma |
+| URL libre choisie par l'agent | SSRF : réseau interne, métadonnées cloud (`169.254.169.254`), credentials envoyés à un tiers | Liste blanche d'hôtes, refuser les IP privées, ne pas suivre de redirection hors liste |
 | Retry sur 4xx | Requêtes inutiles | Ne retrier QUE 5xx, 429 et erreurs réseau |
 | Renvoyer une exception Python à l'agent parent | Crash orchestrateur | Toujours retourner le schéma de sortie, `data: null` si erreur totale |
 

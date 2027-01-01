@@ -84,7 +84,7 @@ TMPDIR_WORK=$(mktemp -d)
 cleanup() {
   rm -rf "$TMPDIR_WORK"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT   # en Bash, s'exécute aussi après Ctrl-C (INT) ou TERM ; ajouter INT TERM ici ferait continuer le script après le nettoyage
 
 # Commande optionnelle sans stopper le script
 some_cmd || true
@@ -152,9 +152,9 @@ sed -i 's/old/new/g' config.txt
 usage() {
   cat <<EOF
 Usage: $(basename "$0") [OPTIONS] <input>
-  -v, --verbose   Mode verbeux
-  -o, --output    Fichier de sortie (défaut: stdout)
-  -h, --help      Affiche cette aide
+  -v         Mode verbeux
+  -o FICHIER Fichier de sortie (défaut: stdout)
+  -h         Affiche cette aide
 EOF
 }
 
@@ -179,8 +179,10 @@ bash -x script.sh arg1
 
 # Analyse statique (installer via apt/brew)
 shellcheck -S warning script.sh
+```
 
-# Test unitaire avec bats
+```bats
+# Test unitaire avec bats (fichier test/script.bats)
 @test "process_file retourne le bon compte" {
   result=$(process_file fixtures/sample.txt)
   [ "$result" -eq 10 ]
@@ -203,7 +205,7 @@ Workflow de débogage recommandé : `shellcheck` → `bash -n` (syntax check) �
 
 ## Bonnes pratiques 2026
 
-- **ShellCheck** intégré en CI (GitHub Actions : `shellcheck-action`) — bloquant sur `error`, avertissement sur `warning`.
+- **ShellCheck** intégré en CI (préinstallé sur les runners Ubuntu de GitHub Actions : lancer directement `shellcheck`) — bloquant sur `error`, avertissement sur `warning`.
 - **Bats-core** pour les tests unitaires Bash (`bats-core/bats-core` v1.10+).
 - **Nommage** : variables d'environnement en `UPPER_SNAKE`, variables locales en `lower_snake`, constantes en `readonly UPPER`.
 - **Pas de Bash pour du Python** : si le script dépasse ~200 lignes ou manipule du JSON/YAML complexe, migrer vers Python.

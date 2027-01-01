@@ -120,7 +120,7 @@ cp -r claude-skills-collection/skills/devops-terraform-guide ~/.claude/skills/</
 <ol>
 <li><strong>Détruire proprement</strong> — cibler d'abord, jamais en masse sans review.</li>
 </ol>
-<p>   ```bash    terraform destroy -target=module.networking.azurerm_subnet.main    ```</p>
+<p>   ```bash    terraform plan -destroy -target=module.networking.azurerm_subnet.main   # lire la liste avant    terraform destroy -target=module.networking.azurerm_subnet.main    ```</p>
 <hr>
 <h2>2. Structure de projet recommandée</h2>
 <pre><code>infrastructure/
@@ -153,10 +153,16 @@ variable &quot;environment&quot;        {
     error_message = &quot;Valeurs acceptées : dev, staging, production.&quot;
   }
 }
-variable &quot;sku&quot;                { type = string; default = &quot;B1&quot; }
+variable &quot;sku&quot; {
+  type    = string
+  default = &quot;B1&quot;
+}
 variable &quot;location&quot;           { type = string }
 variable &quot;resource_group_name&quot;{ type = string }
-variable &quot;app_settings&quot;       { type = map(string); default = {} }
+variable &quot;app_settings&quot; {
+  type    = map(string)
+  default = {}
+}
 
 # modules/app-service/main.tf
 locals {
@@ -185,7 +191,7 @@ resource &quot;azurerm_linux_web_app&quot; &quot;this&quot; {
 
   site_config {
     always_on = var.environment == &quot;production&quot;
-    application_stack { dotnet_version = &quot;8.0&quot; }
+    application_stack { dotnet_version = &quot;10.0&quot; }
   }
 
   app_settings = var.app_settings
@@ -217,18 +223,19 @@ terraform {
     use_azuread_auth     = true   # évite les clés de compte (2025+)
   }
 }</code></pre>
-<h3>Backend S3 + DynamoDB (AWS)</h3>
+<h3>Backend S3 (AWS) — verrouillage natif</h3>
 <pre><code class="lang-hcl">terraform {
   backend &quot;s3&quot; {
-    bucket         = &quot;myco-tfstate-prod&quot;
-    key            = &quot;myapp/production/terraform.tfstate&quot;
-    region         = &quot;eu-west-1&quot;
-    encrypt        = true
-    dynamodb_table = &quot;terraform-state-lock&quot;
+    bucket       = &quot;myco-tfstate-prod&quot;   # versioning du bucket activé
+    key          = &quot;myapp/production/terraform.tfstate&quot;
+    region       = &quot;eu-west-1&quot;
+    encrypt      = true
+    use_lockfile = true                  # Terraform 1.11+ ; remplace dynamodb_table, déprécié
   }
 }</code></pre>
 <h3>Commandes de gestion du state</h3>
-<pre><code class="lang-bash">terraform state list                              # toutes les ressources
+<pre><code class="lang-bash">terraform state pull &gt; backup.tfstate             # avant tout mv/rm ; contient des secrets, ne pas commiter
+terraform state list                              # toutes les ressources
 terraform state show azurerm_linux_web_app.this   # détail d'une ressource
 terraform state mv  module.old.res module.new.res # renommer sans recréer
 terraform state rm  azurerm_resource_group.legacy # retirer du state sans détruire
@@ -237,11 +244,11 @@ terraform import    azurerm_resource_group.legacy /subscriptions/.../rg-name</co
 <h2>5. Versions et contraintes providers</h2>
 <pre><code class="lang-hcl"># shared/versions.tf — à copier dans chaque environnement
 terraform {
-  required_version = &quot;&gt;= 1.7, &lt; 2.0&quot;
+  required_version = &quot;&gt;= 1.11, &lt; 2.0&quot;
   required_providers {
     azurerm = {
       source  = &quot;hashicorp/azurerm&quot;
-      version = &quot;~&gt; 3.110&quot;
+      version = &quot;~&gt; 5.0&quot;
     }
     random = {
       source  = &quot;hashicorp/random&quot;
@@ -252,7 +259,7 @@ terraform {
 <p>Verrouiller le <code>.terraform.lock.hcl</code> dans Git — il garantit la reproductibilité des builds.</p>
 <hr>
 <h2>6. Garde-fous et pièges fréquents</h2>
-<table><thead><tr><th>Piège</th><th>Symptôme</th><th>Remède</th></tr></thead><tbody><tr><td>State en local / commité dans Git</td><td>Conflits d'équipe, secrets exposés</td><td>Backend distant + <code>.gitignore</code> sur <code>*.tfstate*</code></td></tr><tr><td><code>terraform apply</code> sans plan sauvegardé</td><td>Apply incohérent si state a changé entre-temps</td><td>Toujours <code>-out=tfplan.bin</code> + <code>apply tfplan.bin</code></td></tr><tr><td>Hard-coding de secrets dans HCL</td><td>Secrets dans Git</td><td><code>var</code> + Key Vault / Secrets Manager ou <code>sensitive = true</code></td></tr><tr><td>Modules trop fins (1 ressource)</td><td>Overhead de composition, appels imbriqués</td><td>Regrouper par domaine fonctionnel</td></tr><tr><td><code>terraform destroy</code> sans <code>-target</code></td><td>Destruction de toute l'infra</td><td>Toujours cibler ou utiliser des workspaces isolés</td></tr><tr><td>Drift ignoré</td><td>État réel diverge du plan</td><td><code>plan -refresh-only</code> en CI hebdomadaire</td></tr><tr><td>Pas de <code>lifecycle.prevent_destroy</code> sur ressources critiques</td><td>Suppression accidentelle BDD/stockage</td><td>Ajouter <code>prevent_destroy = true</code> sur les ressources stateful</td></tr></tbody></table>
+<table><thead><tr><th>Piège</th><th>Symptôme</th><th>Remède</th></tr></thead><tbody><tr><td>State en local / commité dans Git</td><td>Conflits d'équipe, secrets exposés</td><td>Backend distant + <code>.gitignore</code> sur <code>*.tfstate*</code></td></tr><tr><td><code>terraform apply</code> sans plan sauvegardé</td><td>Apply incohérent si state a changé entre-temps</td><td>Toujours <code>-out=tfplan.bin</code> + <code>apply tfplan.bin</code></td></tr><tr><td>Hard-coding de secrets dans HCL</td><td>Secrets dans Git</td><td><code>var</code> + Key Vault / Secrets Manager ; <code>sensitive = true</code> ne fait que masquer l'affichage, la valeur reste en clair dans le state</td></tr><tr><td>Modules trop fins (1 ressource)</td><td>Overhead de composition, appels imbriqués</td><td>Regrouper par domaine fonctionnel</td></tr><tr><td><code>terraform destroy</code> sans <code>-target</code></td><td>Destruction de toute l'infra</td><td>Toujours cibler ou utiliser des workspaces isolés</td></tr><tr><td>Drift ignoré</td><td>État réel diverge du plan</td><td><code>plan -refresh-only</code> en CI hebdomadaire</td></tr><tr><td>Pas de <code>lifecycle.prevent_destroy</code> sur ressources critiques</td><td>Suppression accidentelle BDD/stockage</td><td>Ajouter <code>prevent_destroy = true</code> sur les ressources stateful</td></tr></tbody></table>
 <pre><code class="lang-hcl"># Protéger une base de données critique
 resource &quot;azurerm_postgresql_flexible_server&quot; &quot;main&quot; {
   # ...

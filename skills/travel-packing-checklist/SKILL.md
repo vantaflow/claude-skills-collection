@@ -18,7 +18,7 @@ Pose ces 5 questions si elles ne sont pas déjà précisées :
 | **Transport** | Avion low-cost / compagnie régulière / train / voiture (règles bagages) |
 
 **Règle de décision bagages :**
-- Avion low-cost + ≤ 4 nuits → viser bagage cabine (max 10 kg / 55×40×20 cm selon Ryanair/easyJet)
+- Avion low-cost + ≤ 4 nuits → viser bagage cabine. Gratuit, sous le siège : 40×30×20 cm chez Ryanair, 45×36×20 cm (15 kg) chez easyJet. Le bagage de 55×40×20 cm et 10 kg (Ryanair) est **payant**. Au 01/01/2027, à revérifier sur le site de la compagnie
 - Avion régulier soute → 23 kg en général, liquides ≤ 100 ml en cabine
 - Train ou voiture → pas de limite stricte, mais poids = confort
 
@@ -62,12 +62,14 @@ Formule de base : `(nb_nuits / 2) + 1` hauts + `nb_nuits / 3` bas (arrondi au-de
 
 ### 2.3 Hygiène & Santé
 
-**Règle cabine :** tous les liquides ≤ 100 ml dans un sac ZIP 20×20 cm (max 1 L total).
+**Règle cabine :** tous les liquides ≤ 100 ml dans un sac ZIP 20×20 cm (max 1 L total). Quelques aéroports équipés de nouveaux scanners acceptent jusqu'à 2 L : vérifier l'aéroport de départ **et** celui du retour. Médicaments liquides et aliments pour bébé : admis au-delà, à présenter au contrôle.
 
-- [ ] ⚠️ Médicaments sur ordonnance (quantité + ordonnance + lettre médicale en anglais si pays strict)
+- [ ] ⚠️ Médicaments sur ordonnance (quantité + quelques jours de réserve, **en cabine**, dans leur boîte, avec l'ordonnance en DCI et si possible en anglais)
+- [ ] ⚠️ Morphiniques, méthylphénidate, somnifères, anxiolytiques : attestation de transport à demander au moins 10 jours avant (ARS pour Schengen ; ANSM si le pays hors Schengen l'exige). Certains pays interdisent des médicaments courants en France : vérifier auprès de l'ambassade
+- [ ] ⚠️ Zone à paludisme : le répulsif ne suffit pas. Consulter 1 à 2 mois avant pour le traitement préventif et les vaccins (fièvre jaune : au moins 10 jours avant l'arrivée). **Toute fièvre pendant le voyage ou dans les 3 mois après le retour = urgence**, en signalant le voyage
 - [ ] Trousse de premiers secours : antidouleur, antidiarrhéique, antihistaminique, désinfectant
 - [ ] Crème solaire indice adapté (SPF 50 si tropical)
-- [ ] Répulsif anti-moustiques (DEET ≥ 30 % pour zones à dengue/paludisme)
+- [ ] Répulsif anti-moustiques (DEET 30 à 50 % pour zones à dengue/paludisme, adulte et enfant de plus de 2 ans ; avant 2 ans, demander au pharmacien ou au médecin)
 - [ ] Shampooing/après-shampooing solide (pas de limite liquide, gain de poids)
 - [ ] Brosse à dents + dentifrice voyage
 - [ ] Déodorant solide ou stick (< 100 ml si gel)
@@ -79,7 +81,7 @@ Formule de base : `(nb_nuits / 2) + 1` hauts + `nb_nuits / 3` bas (arrondi au-de
 
 - [ ] ⚠️ Adaptateur secteur universel (ou adaptateur spécifique pays — ex. UK Type G, US Type A)
 - [ ] Chargeur téléphone + câble USB-C/Lightning
-- [ ] Powerbank ≤ 100 Wh (max cabine IATA) — vérifier Wh = mAh × V / 1000
+- [ ] ⚠️ Powerbank : **2 au maximum par personne, 100 Wh chacun, en cabine uniquement, jamais en soute** (IATA, 01/01/2027). Ne pas la recharger à bord ; ne pas l'utiliser en vol si la compagnie l'interdit. Certaines n'en acceptent qu'une. Vérifier Wh = mAh × V / 1000
 - [ ] Écouteurs / casque antibruit (avion long-courrier)
 - [ ] Appareil photo ou gimbal si besoin
 - [ ] Cadenas TSA (si valise avec serrure, destinations USA)
@@ -108,7 +110,7 @@ Formule de base : `(nb_nuits / 2) + 1` hauts + `nb_nuits / 3` bas (arrondi au-de
 - [ ] Sac étanche (dry bag) pour plages avec snorkeling
 
 **Road-trip :**
-- [ ] Brassard pour téléphone au volant + câble de charge voiture
+- [ ] Support de téléphone fixé au tableau de bord (GPS réglé à l'arrêt) + câble de charge voiture
 - [ ] Oreiller de voyage gonflable
 - [ ] Snacks de route
 
@@ -136,7 +138,7 @@ Utiliser cubes de rangement (packing cubes) : 1 cube = 1 catégorie
 
 - [ ] Valise fermée et pesée
 - [ ] Documents rassemblés au même endroit (sac à main / bagage cabine)
-- [ ] Réveil programmé (+ 2 heures avant départ recommandé pour vols internationaux)
+- [ ] Réveil programmé (à l'aéroport 2 h avant un vol Schengen, 3 h avant un vol international ; vérifier la consigne de la compagnie)
 
 ---
 
@@ -149,7 +151,8 @@ Utiliser cubes de rangement (packing cubes) : 1 cube = 1 catégorie
 | Valise trop lourde retour (achats) | Prévoir espace ou envisager envoi colis depuis destination |
 | Powerbank > 100 Wh confisqué | Vérifier Wh : ex. 20 000 mAh × 3,7 V / 1 000 = 74 Wh ✅ |
 | Documents uniquement sur téléphone | Toujours une copie papier + scan cloud (Google Drive, iCloud) |
-| Médicaments en soute (vol > 8 h) | Médicaments essentiels toujours en bagage cabine |
+| Médicaments en soute | Médicaments essentiels toujours en bagage cabine, quelle que soit la durée du vol |
+| Powerbank ou batterie de rechange en soute | Interdit (risque d'incendie) : toujours en cabine, contacts protégés |
 | Adaptateur oublié | Acheter au départ ou noter le type de prise (TypeC=Inde, TypeG=UK…) |
 | Carte bancaire bloquée à l'étranger | Prévenir la banque + avoir 2 cartes de réseaux différents |
 

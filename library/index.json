@@ -2,7 +2,7 @@
  {
   "name": "agent-a2a-protocol-guide",
   "dir": "a2a-protocol-guide",
-  "summary": "Guide du protocole Agent-to-Agent (A2A) de Google pour l'interopérabilité entre agents IA — découverte, communication et collaboration inter-agents, avec exemples de code, critères de décision et pièges à éviter.",
+  "summary": "Guide du protocole Agent-to-Agent (A2A, lancé par Google, projet de la Linux Foundation) pour l'interopérabilité entre agents IA — découverte, communication et collaboration inter-agents, avec exemples de code, critères de décision et pièges à éviter.",
   "triggers": [
    "A2A",
    "agent-to-agent",
@@ -51,7 +51,7 @@
  {
   "name": "agent-autogen-guide",
   "dir": "autogen-guide",
-  "summary": "Développement d'agents conversationnels avec Microsoft AutoGen. Création de group chats, agents spécialisés et workflows multi-agents avec exécution de code.",
+  "summary": "Agents conversationnels AutoGen (archivé par Microsoft) — maintenir du code existant avec AG2 Classic (group chats, agents spécialisés, exécution de code) ou migrer vers Microsoft Agent Framework.",
   "triggers": [
    "AutoGen",
    "Microsoft AutoGen",
@@ -62,6 +62,7 @@
    "UserProxyAgent",
    "coding agent",
    "agents qui conversent",
+   "migrate from AutoGen",
    "AutoGen agents",
    "group chat agents",
    "conversable agent"
@@ -533,19 +534,18 @@
  {
   "name": "agent-openai-assistants-builder",
   "dir": "openai-assistants-builder",
-  "summary": "Création d'assistants IA hébergés avec l'API OpenAI Assistants v2. File search avec vector stores, code interpreter, function calling, threads persistants et streaming.",
+  "summary": "Création d'agents IA hébergés chez OpenAI avec la Responses API et les Conversations, qui remplacent l'API Assistants fermée le 26 août 2026. File search avec vector stores, code interpreter, function calling, streaming, sorties structurées et migration des anciens assistants.",
   "triggers": [
+   "Responses API",
    "OpenAI Assistants",
-   "assistant API",
+   "assistant OpenAI",
    "file search",
    "code interpreter",
-   "thread",
-   "run",
-   "assistant OpenAI",
-   "GPT assistant",
    "vector store OpenAI",
+   "migrer l'API Assistants",
    "assistants v2",
-   "OpenAI Assistants API",
+   "OpenAI Responses API",
+   "migrate from Assistants API",
    "vector store file search",
    "code interpreter assistant"
   ]
@@ -690,20 +690,21 @@
  {
   "name": "agent-semantic-kernel-guide",
   "dir": "semantic-kernel-guide",
-  "summary": "Développement d'agents IA avec Microsoft Semantic Kernel en .NET/C# et Python. Plugins natifs, plugins prompts, planners, filters, AgentGroupChat et intégration enterprise Azure.",
+  "summary": "Développement d'agents IA avec Microsoft Semantic Kernel en .NET/C# et Python, et passage à son successeur Microsoft Agent Framework. Plugins natifs, plugins prompts, function calling, filters, orchestration d'agents, vector stores et intégration enterprise Azure.",
   "triggers": [
    "Semantic Kernel",
    "SK",
    "Microsoft Semantic Kernel",
+   "Microsoft Agent Framework",
    "kernel plugin",
-   "planner",
    "agent .NET",
    "C# agent",
    "enterprise AI",
    "Azure OpenAI agent",
    "kernel function",
    "SK plugins",
-   "agent in .NET with Semantic Kernel"
+   "agent in .NET with Semantic Kernel",
+   "migrate Semantic Kernel to Agent Framework"
   ]
  },
  {
@@ -996,12 +997,6 @@
   "dir": "model-optimization-guide",
   "summary": "Optimisation de modèles ML pour l'inférence (quantization, pruning, distillation, ONNX) — guide opérationnel avec snippets copiables, critères de choix et anti-patterns.",
   "triggers": [
-   "quantization\\",
-   "pruning\\",
-   "distillation\\",
-   "ONNX\\",
-   "optimiser un modèle\\",
-   "inférence rapide\\",
    "quantization",
    "pruning",
    "distillation",
@@ -1018,13 +1013,6 @@
   "dir": "nlp-pipeline-designer",
   "summary": "Conception de pipelines NLP (tokenization, embeddings, NER, sentiment, summarization) — guide opérationnel avec snippets, critères de décision et anti-patterns.",
   "triggers": [
-   "NLP\\",
-   "traitement du langage\\",
-   "NER\\",
-   "sentiment analysis\\",
-   "text classification\\",
-   "spaCy\\",
-   "HuggingFace\\",
    "NLP",
    "traitement du langage",
    "NER",
@@ -2273,7 +2261,7 @@
  {
   "name": "dev-face-matching-kyc",
   "dir": "face-matching-kyc",
-  "summary": "Vérification biométrique d'identité : face matching selfie vs document, liveness detection, deepfake detection, pipeline KYC complet avec seuils décision, conformité RGPD/loi 09-08.",
+  "summary": "Vérification biométrique d'identité — face matching selfie vs document, liveness detection, deepfake detection, pipeline KYC complet avec seuils décision, conformité RGPD/loi 09-08.",
   "triggers": [
    "face matching",
    "vérification identité",
@@ -2797,7 +2785,7 @@
  {
   "name": "dev-nextjs-guide",
   "dir": "nextjs-guide",
-  "summary": "Développement d'applications Next.js avec App Router, Server Components, SSR, ISR, API routes et middleware.",
+  "summary": "Développement d'applications Next.js avec App Router, Server Components, SSR, ISR, API routes et proxy (ex-middleware).",
   "triggers": [
    "Next.js",
    "NextJS",
@@ -2898,7 +2886,7 @@
  {
   "name": "dev-owasp-checker",
   "dir": "owasp-checker",
-  "summary": "Vérifie un projet contre le OWASP Top 10 (2021) et propose des remédiations concrètes avec exemples de code.",
+  "summary": "Vérifie un projet contre le OWASP Top 10 (2025) et propose des remédiations concrètes avec exemples de code.",
   "triggers": [
    "OWASP",
    "top 10",
@@ -3375,7 +3363,7 @@
  {
   "name": "dev-tech-lead-advisor",
   "dir": "tech-lead-advisor",
-  "summary": "Guide opérationnel pour tech leads : architecture, ADR/RFC, code reviews, mentoring, dette technique, standards et communication vers le management.",
+  "summary": "Guide opérationnel pour tech leads — architecture, ADR/RFC, code reviews, mentoring, dette technique, standards et communication vers le management.",
   "triggers": [
    "tech lead",
    "lead technique",
@@ -3517,7 +3505,7 @@
  {
   "name": "dev-ux-research-guide",
   "dir": "ux-research-guide",
-  "summary": "Guide de recherche UX : interviews, tests utilisateurs, personas et analyse.",
+  "summary": "Guide de recherche UX — interviews, tests utilisateurs, personas et analyse.",
   "triggers": [
    "UX research",
    "recherche utilisateur",
@@ -3571,7 +3559,7 @@
    "performance web",
    "Core Web Vitals",
    "LCP",
-   "FID",
+   "INP",
    "CLS",
    "lighthouse score",
    "page speed",
@@ -4508,7 +4496,7 @@
   "triggers": [
    "rétrospective",
    "retro",
-   "sprint review",
+   "rétro de sprint",
    "amélioration continue",
    "what went well",
    "run a retrospective",

@@ -124,9 +124,9 @@ fun LoginForm() {
 }</code></pre>
 <p>Checklist Compose :</p>
 <ul>
-<li>Material 3 BOM : <code>implementation(platform(&quot;androidx.compose:compose-bom:2025.05.00&quot;))</code></li>
+<li>Material 3 BOM : <code>implementation(platform(&quot;androidx.compose:compose-bom:2026.12.00&quot;))</code></li>
 <li>Dynamic Color (Android 12+) : <code>dynamicLightColorScheme(context)</code></li>
-<li>Navigation : <code>NavHost</code> + <code>NavController</code>, arguments typés via <code>NavType</code></li>
+<li>Navigation : <code>NavHost</code> + <code>NavController</code>, routes typées par des classes <code>@Serializable</code> (Navigation 2.8+)</li>
 <li>Éviter <code>LocalContext.current</code> profondément imbriqué → passer en paramètre</li>
 </ul>
 <h2>3. State management</h2>
@@ -169,6 +169,8 @@ object NetworkModule {
     @Provides @Singleton
     fun provideRetrofit(): Retrofit = Retrofit.Builder()
         .baseUrl(BuildConfig.BASE_URL)
+        // com.squareup.retrofit2:converter-kotlinx-serialization ; sans convertisseur, les DTO ne se lisent pas
+        .addConverterFactory(Json.asConverterFactory(&quot;application/json&quot;.toMediaType()))
         .build()
 }</code></pre>
 <p><strong>Koin</strong> (léger, sans génération de code) :</p>
@@ -220,6 +222,9 @@ val events = _events.receiveAsFlow()
 // emit: _events.send(UiEvent.NavigateToDetail(id))</code></pre>
 <h2>7. Tests</h2>
 <pre><code class="lang-kotlin">// Unit test ViewModel avec Turbine + MockK
+// viewModelScope a besoin d'un Dispatchers.Main de test : règle qui appelle setMain / resetMain
+@get:Rule val mainRule = MainDispatcherRule(StandardTestDispatcher())
+
 @Test fun `loading posts emits Success state`() = runTest {
     val repo = mockk&lt;PostRepository&gt;()
     every { repo.getPosts() } returns flowOf(listOf(Post(1, &quot;titre&quot;)))
@@ -239,19 +244,19 @@ val events = _events.receiveAsFlow()
     composeRule.onNodeWithTag(&quot;btn_submit&quot;).assertIsNotEnabled()
 }</code></pre>
 <p>Dépendances test :</p>
-<pre><code class="lang-kotlin">testImplementation(&quot;io.mockk:mockk:1.13.x&quot;)
+<pre><code class="lang-kotlin">testImplementation(&quot;io.mockk:mockk:1.14.x&quot;)
 testImplementation(&quot;app.cash.turbine:turbine:1.x&quot;)
-testImplementation(&quot;org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.x&quot;)
+testImplementation(&quot;org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.x&quot;)
 androidTestImplementation(&quot;androidx.compose.ui:ui-test-junit4&quot;)</code></pre>
 <h2>8. Gradle KTS &amp; build</h2>
 <p>Convention plugin partagé (<code>build-logic/</code>) :</p>
 <pre><code class="lang-kotlin">// build-logic/src/.../AndroidFeatureConventionPlugin.kt
 class AndroidFeatureConventionPlugin : Plugin&lt;Project&gt; {
     override fun apply(target: Project) = with(target) {
+        // AGP 9+ : Kotlin est intégré, appliquer &quot;org.jetbrains.kotlin.android&quot; n'est plus permis
         pluginManager.apply(&quot;com.android.library&quot;)
-        pluginManager.apply(&quot;org.jetbrains.kotlin.android&quot;)
         extensions.configure&lt;LibraryExtension&gt; {
-            compileSdk = 35
+            compileSdk = 37
             defaultConfig.minSdk = 24
         }
     }
@@ -260,18 +265,18 @@ class AndroidFeatureConventionPlugin : Plugin&lt;Project&gt; {
 <pre><code class="lang-bash"># Variables CI : KEY_ALIAS, KEY_PASSWORD, STORE_PASSWORD, KEYSTORE_BASE64
 echo &quot;$KEYSTORE_BASE64&quot; | base64 -d &gt; release.jks</code></pre>
 <h2>Garde-fous / Anti-patterns</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Correctif</th></tr></thead><tbody><tr><td>Context dans un Singleton/ViewModel</td><td>Utiliser <code>applicationContext</code> ou injecter via Hilt <code>@ApplicationContext</code></td></tr><tr><td>Recomposition excessive</td><td>Wrapper lambda en <code>remember { {} }</code>, utiliser <code>derivedStateOf</code> pour les calculs coûteux</td></tr><tr><td><code>runBlocking</code> en prod</td><td>Toujours <code>launch</code> ou <code>async</code> dans un scope approprié</td></tr><tr><td>Mutation d'état UI depuis le thread IO</td><td>Toujours <code>withContext(Dispatchers.Main)</code> ou <code>StateFlow</code></td></tr><tr><td>SharedPreferences dans code Compose</td><td>Migrer vers DataStore</td></tr><tr><td>Hardcoder les URLs / clés API</td><td><code>BuildConfig</code> + variables CI / secrets manager</td></tr><tr><td>Ignorer les migrations Room</td><td>Toujours définir <code>Migration(oldV, newV)</code>, ne jamais utiliser <code>fallbackToDestructiveMigration()</code> en prod</td></tr><tr><td>Fragment backstack manuel en Compose</td><td>Déléguer entièrement à <code>navigation-compose</code></td></tr></tbody></table>
-<h2>Versions de référence (2026)</h2>
+<table><thead><tr><th>Anti-pattern</th><th>Correctif</th></tr></thead><tbody><tr><td>Context dans un Singleton/ViewModel</td><td>Utiliser <code>applicationContext</code> ou injecter via Hilt <code>@ApplicationContext</code></td></tr><tr><td>Recomposition excessive</td><td>Wrapper lambda en <code>remember { {} }</code>, utiliser <code>derivedStateOf</code> pour les calculs coûteux</td></tr><tr><td><code>runBlocking</code> en prod</td><td>Toujours <code>launch</code> ou <code>async</code> dans un scope approprié</td></tr><tr><td>Mutation d'état UI depuis le thread IO</td><td>Toujours <code>withContext(Dispatchers.Main)</code> ou <code>StateFlow</code></td></tr><tr><td>SharedPreferences dans code Compose</td><td>Migrer vers DataStore</td></tr><tr><td>Hardcoder les URLs / clés API</td><td>URLs : <code>BuildConfig</code> + variables CI. Une clé mise dans <code>BuildConfig</code> reste lisible dans l'APK : un vrai secret reste côté serveur</td></tr><tr><td>Ignorer les migrations Room</td><td>Toujours définir <code>Migration(oldV, newV)</code>, ne jamais utiliser <code>fallbackToDestructiveMigration()</code> en prod</td></tr><tr><td>Fragment backstack manuel en Compose</td><td>Déléguer entièrement à <code>navigation-compose</code></td></tr></tbody></table>
+<h2>Versions de référence (au 01/01/2027 — à revérifier sur developer.android.com/build/releases et Maven Central)</h2>
 <ul>
-<li>Kotlin : <strong>2.0.x</strong></li>
-<li>AGP : <strong>8.5.x</strong></li>
-<li>Compose BOM : <strong>2025.05.00</strong></li>
-<li><code>compileSdk</code> / <code>targetSdk</code> : <strong>35</strong></li>
+<li>Kotlin : <strong>2.4.x</strong> (2.5.0 parue en décembre 2026)</li>
+<li>AGP : <strong>9.5.x</strong> (API 37 au maximum)</li>
+<li>Compose BOM : <strong>2026.12.00</strong></li>
+<li><code>compileSdk</code> : <strong>37</strong> ; <code>targetSdk</code> : <strong>36</strong> au minimum pour publier ou mettre à jour une app sur Google Play (depuis le 31/08/2026)</li>
 <li><code>minSdk</code> recommandé : <strong>24</strong> (Android 7.0, ~97 % devices)</li>
-<li>Lifecycle / ViewModel : <strong>2.8.x</strong></li>
-<li>Hilt : <strong>2.51.x</strong></li>
-<li>Room : <strong>2.7.x</strong></li>
-<li>Coroutines : <strong>1.8.x</strong></li>
+<li>Lifecycle / ViewModel : <strong>2.11.x</strong></li>
+<li>Hilt : <strong>2.61</strong></li>
+<li>Room : <strong>2.8.x</strong></li>
+<li>Coroutines : <strong>1.11.x</strong></li>
 </ul>
 </article>
 </main>

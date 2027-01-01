@@ -118,7 +118,7 @@ kafka-topics.sh --bootstrap-server broker:9092 --describe --topic orders.created
 <li>Enregistrer dans Confluent Schema Registry avec compatibilité <code>BACKWARD</code> par défaut</li>
 <li>Inclure les champs obligatoires : <code>event_id</code> (UUID), <code>event_type</code>, <code>occurred_at</code> (ISO-8601), <code>source</code>, <code>correlation_id</code></li>
 </ul>
-<pre><code class="lang-json">// Avro schema — orders.created
+<pre><code class="lang-jsonc">// Avro schema — orders.created
 {
   &quot;type&quot;: &quot;record&quot;,
   &quot;name&quot;: &quot;OrderCreated&quot;,
@@ -133,10 +133,13 @@ kafka-topics.sh --bootstrap-server broker:9092 --describe --topic orders.created
 }</code></pre>
 <h3>3. Configurer les producers</h3>
 <p>Choisir les garanties selon le besoin :</p>
-<table><thead><tr><th>Cas</th><th><code>acks</code></th><th><code>enable.idempotence</code></th><th><code>transactional.id</code></th></tr></thead><tbody><tr><td>Fire-and-forget (logs)</td><td><code>0</code></td><td>false</td><td>—</td></tr><tr><td>At-least-once (défaut)</td><td><code>all</code></td><td>false</td><td>—</td></tr><tr><td>Exactly-once</td><td><code>all</code></td><td>true</td><td><code>txn-{service}-{instance}</code></td></tr></tbody></table>
+<table><thead><tr><th>Cas</th><th><code>acks</code></th><th><code>enable.idempotence</code></th><th><code>transactional.id</code></th></tr></thead><tbody><tr><td>Fire-and-forget (logs)</td><td><code>0</code></td><td>false</td><td>—</td></tr><tr><td>At-least-once, sans doublon dû aux renvois du producer (défaut depuis Kafka 3.0)</td><td><code>all</code></td><td>true</td><td>—</td></tr><tr><td>Exactly-once</td><td><code>all</code></td><td>true</td><td><code>txn-{service}-{instance}</code></td></tr></tbody></table>
 <pre><code class="lang-java">// Producer Java — exactly-once
 Properties props = new Properties();
 props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, &quot;broker:9092&quot;);
+props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, KafkaAvroSerializer.class);
+props.put(&quot;schema.registry.url&quot;, &quot;http://schema-registry:8081&quot;);
 props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
 props.put(ProducerConfig.ACKS_CONFIG, &quot;all&quot;);
 props.put(ProducerConfig.TRANSACTIONAL_ID_CONFIG, &quot;txn-orders-1&quot;);
@@ -155,7 +158,7 @@ producer.commitTransaction();</code></pre>
 <li>Un consumer group par cas d'usage logique (pas par microservice)</li>
 <li>Commit offset <strong>après</strong> traitement réussi, jamais avant</li>
 <li><code>max.poll.records</code> : réduire si le traitement par batch est lent (défaut 500)</li>
-<li><code>session.timeout.ms</code> &gt; temps max de traitement d'un batch</li>
+<li><code>max.poll.interval.ms</code> (5 min par défaut) &gt; temps max de traitement d'un batch ; <code>session.timeout.ms</code> ne surveille que les heartbeats, envoyés en arrière-plan</li>
 </ul>
 <pre><code class="lang-java">// Consumer Java — commit manuel
 props.put(ConsumerConfig.GROUP_ID_CONFIG, &quot;orders-billing-service&quot;);
@@ -177,9 +180,10 @@ while (true) {
 <pre><code>orders.created → payment-service → payments.processed → inventory-service → inventory.reserved
                                  ↘ payments.failed   → orders.cancelled</code></pre>
 <p><strong>CDC avec Debezium</strong> — capturer les changements base de données :</p>
-<pre><code class="lang-json">// connector config (Postgres)
+<pre><code class="lang-jsonc">// connector config (Postgres) — ajouter database.user et database.password (depuis un coffre)
 {
   &quot;connector.class&quot;: &quot;io.debezium.connector.postgresql.PostgresConnector&quot;,
+  &quot;plugin.name&quot;: &quot;pgoutput&quot;,
   &quot;database.hostname&quot;: &quot;postgres&quot;,
   &quot;database.dbname&quot;: &quot;mydb&quot;,
   &quot;table.include.list&quot;: &quot;public.orders&quot;,
@@ -190,18 +194,21 @@ while (true) {
 <h3>6. Kafka Streams — traitements stateful</h3>
 <pre><code class="lang-java">StreamsBuilder builder = new StreamsBuilder();
 
-// Comptage par client sur fenêtre de 1h (hopping)
+// Comptage par client sur fenêtre de 1h (tumbling : fenêtres fixes, sans chevauchement)
 KStream&lt;String, OrderCreated&gt; orders = builder.stream(&quot;orders.created&quot;);
-orders
-  .groupByKey()
+// Le topic a pour clé la commande : repasser au client avant de grouper ou de joindre
+KStream&lt;String, OrderCreated&gt; byCustomer =
+    orders.selectKey((orderId, order) -&gt; order.getCustomerId());
+byCustomer
+  .groupByKey(Grouped.with(Serdes.String(), orderSerde))
   .windowedBy(TimeWindows.ofSizeWithNoGrace(Duration.ofHours(1)))
   .count(Materialized.as(&quot;orders-per-customer&quot;))
-  .toStream()
-  .to(&quot;orders.count-per-customer-1h&quot;);
+  .toStream((window, count) -&gt; window.key() + &quot;@&quot; + window.window().start())
+  .to(&quot;orders.count-per-customer-1h&quot;, Produced.with(Serdes.String(), Serdes.Long()));
 
 // Stream-Table join
 KTable&lt;String, CustomerProfile&gt; profiles = builder.table(&quot;customers.profiles&quot;);
-orders.join(profiles,
+byCustomer.join(profiles,
     (order, profile) -&gt; enrich(order, profile),
     Joined.with(Serdes.String(), orderSerde, profileSerde))
   .to(&quot;orders.enriched&quot;);</code></pre>
@@ -217,12 +224,13 @@ props.put(StreamsConfig.NUM_STANDBY_REPLICAS_CONFIG, 1);</code></pre>
 </ul>
 <h3>8. Monitoring &amp; alertes</h3>
 <p>Métriques critiques à surveiller :</p>
-<table><thead><tr><th>Métrique</th><th>Outil</th><th>Seuil d'alerte</th></tr></thead><tbody><tr><td><code>kafka.consumer.lag</code></td><td>JMX / Prometheus</td><td>&gt; 10 000 msgs</td></tr><tr><td><code>under-replicated-partitions</code></td><td>Kafka MBean</td><td>&gt; 0</td></tr><tr><td><code>records-error-rate</code></td><td>Kafka MBean</td><td>&gt; 0</td></tr><tr><td>Latence end-to-end</td><td>OpenTelemetry</td><td>&gt; SLA défini</td></tr></tbody></table>
+<table><thead><tr><th>Métrique</th><th>Outil</th><th>Seuil d'alerte</th></tr></thead><tbody><tr><td>Lag du consumer (<code>records-lag-max</code>)</td><td>JMX / Prometheus</td><td>&gt; 10 000 msgs</td></tr><tr><td><code>UnderReplicatedPartitions</code></td><td>Kafka MBean</td><td>&gt; 0</td></tr><tr><td><code>records-error-rate</code></td><td>Kafka MBean</td><td>&gt; 0</td></tr><tr><td>Latence end-to-end</td><td>OpenTelemetry</td><td>&gt; SLA défini</td></tr></tbody></table>
 <pre><code class="lang-bash"># Consumer lag via CLI
 kafka-consumer-groups.sh --bootstrap-server broker:9092 \
   --describe --group orders-billing-service
 
-# Reset offset en cas d'incident (dry-run)
+# Reset offset en cas d'incident (dry-run) — consumers du groupe arrêtés ; avec --execute,
+# --to-earliest fait retraiter TOUS les messages conservés : vérifier l'idempotence avant
 kafka-consumer-groups.sh --bootstrap-server broker:9092 \
   --group orders-billing-service --topic orders.created \
   --reset-offsets --to-earliest --dry-run</code></pre>
@@ -236,7 +244,7 @@ kafka-consumer-groups.sh --bootstrap-server broker:9092 \
 <li><strong>Consumer group partagé entre envs</strong> (dev/prod sur le même cluster) : les offsets se mélangent. Utiliser des clusters ou des <code>group.id</code> stricts par environnement.</li>
 <li><strong>Pas de DLT</strong> : un message poison bloque tout le consumer group indéfiniment. Toujours prévoir <code>topic.DLT</code>.</li>
 <li><strong>Rebalancing fréquent</strong> : souvent dû à <code>max.poll.interval.ms</code> trop court ou traitement trop lent. Augmenter <code>max.poll.interval.ms</code> ou réduire <code>max.poll.records</code>.</li>
-<li><strong>Schema sans compatibilité</strong> : un changement de schéma casse les consumers existants. Toujours tester avec <code>kafka-schema-registry-test-compatibility</code>.</li>
+<li><strong>Schema sans compatibilité</strong> : un changement de schéma casse les consumers existants. Toujours tester avant publication : <code>POST /compatibility/subjects/&lt;sujet&gt;-value/versions/latest</code> du Schema Registry, ou le but Maven <code>schema-registry:test-compatibility</code>.</li>
 <li><strong><code>acks=1</code> sur topics critiques</strong> : perte de données si le leader crashe avant réplication. Utiliser <code>acks=all</code> + <code>min.insync.replicas=2</code>.</li>
 </ul>
 </article>

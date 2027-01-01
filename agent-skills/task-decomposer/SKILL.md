@@ -108,11 +108,11 @@ graph TD
 
 | Complexité | Modèle recommandé | Tokens estimés | Timeout |
 |---|---|---|---|
-| `low` | claude-haiku / gpt-4o-mini | ~500 | 15 s |
-| `medium` | claude-sonnet / gpt-4o | ~2 000 | 60 s |
-| `high` | claude-opus / o3 | ~8 000 | 180 s |
+| `low` | claude-haiku-5-5 / gpt-6-luna | ~500 | 15 s |
+| `medium` | claude-sonnet-5-6 / gpt-6.1-terra | ~2 000 | 60 s |
+| `high` | claude-opus-5-6 / gpt-6.2-sol | ~8 000 | 180 s |
 
-Calculer le coût total estimé sur le chemin critique uniquement — les branches parallèles ne s'additionnent pas.
+**Durée** estimée = somme le long du chemin critique (les branches parallèles ne s'additionnent pas). **Coût** estimé = somme de **toutes** les sous-tâches, parallèles comprises : chaque branche est facturée. Ajouter une marge pour les retries.
 
 ### 5. Assigner aux sous-agents
 
@@ -165,7 +165,8 @@ async def handle_task_failure(task: SubTask, plan, results):
         return await retry_with_upgrade(task, results)
     # Tentative 2 : sous-décomposition
     finer = decompose_further(task)
-    return await execute_plan(build_and_validate_dag(finer), ...)
+    batches = execution_batches(build_and_validate_dag(finer))
+    return await execute_plan(batches, run_task, validate)
 ```
 
 ## Anti-patterns et garde-fous

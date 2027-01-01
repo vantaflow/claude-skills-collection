@@ -71,7 +71,7 @@ Note les impacts concrets, car ils indiquent la sévérité et l'urgence.
 - **Alimentation** : perte ou prise de poids notable, alimentation désordonnée
 - **Relations** : irritabilité en dehors du travail, isolement, conflits familiaux
 - **Loisirs** : incapacité à décrocher, perte de plaisir dans les activités aimées
-- **Pensées** : idées noires, sentiment de désespoir — **si présents, orienter immédiatement vers un professionnel**
+- **Pensées** : idées noires, sentiment de désespoir — **si présents, orienter immédiatement vers le 3114 (24h/24), ou le 15/112 en cas de danger**
 
 ---
 
@@ -114,8 +114,9 @@ Propose 2 à 3 actions réalistes et non culpabilisantes. Adapte au contexte de 
 ## Étape 7 — Orientation professionnelle
 
 ### Quand consulter en urgence
+**Idées noires ou pensées de se faire du mal : ne pas attendre un rendez-vous** → **3114** maintenant (24h/24) ; plan, moyen à portée ou danger immédiat → **15 ou 112**. Basculer vers le skill `psy-crisis-escalation`.
+
 Si l'un de ces éléments est présent, recommande de consulter **dans les 48h** :
-- Idées noires ou pensées de se faire du mal
 - Incapacité totale à fonctionner au quotidien (lever, manger, sortir)
 - Crise de larmes ou de panique non contrôlée depuis plusieurs jours
 

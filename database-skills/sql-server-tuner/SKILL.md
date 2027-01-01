@@ -33,7 +33,7 @@ FROM sys.databases ORDER BY size DESC;
 SELECT TOP 10 wait_type,
        waiting_tasks_count,
        CAST(wait_time_ms / 1000.0 AS DECIMAL(10,2)) AS wait_sec,
-       CAST(signal_wait_time_ms * 100.0 / wait_time_ms AS DECIMAL(5,2)) AS pct_signal
+       CAST(signal_wait_time_ms * 100.0 / NULLIF(wait_time_ms, 0) AS DECIMAL(5,2)) AS pct_signal
 FROM sys.dm_os_wait_stats
 WHERE wait_type NOT IN (
     'SLEEP_TASK','BROKER_TO_FLUSH','BROKER_EVENTHANDLER','WAITFOR',
@@ -41,7 +41,7 @@ WHERE wait_type NOT IN (
     'SQLTRACE_BUFFER_FLUSH','CLR_QUANTUM_TASK','HADR_WORK_QUEUE',
     'LOGMGR_QUEUE','REQUEST_FOR_DEADLOCK_SEARCH','SNI_HTTP_ACCEPT',
     'ONDEMAND_TASK_MANAGER','SERVER_IDLE_CHECK','SLEEP_MASTERDBREADY',
-    'FT_IFTS_SCHEDULER_IDLE_WAIT','XE_DISPATCHER_WAIT','ASYNC_NETWORK_IO',
+    'FT_IFTS_SCHEDULER_IDLE_WAIT','XE_DISPATCHER_WAIT',
     'SLEEP_TEMPDBSTARTUP','DBMIRROR_EVENTS_QUEUE')
 ORDER BY wait_time_ms DESC;
 ```
@@ -55,6 +55,7 @@ ORDER BY wait_time_ms DESC;
 | `CXPACKET / CXCONSUMER` | Parallelisme excessif | Ajuster MAXDOP, `cost threshold` |
 | `RESOURCE_SEMAPHORE` | Pression mémoire sur grants | Requêtes avec sort/hash coûteux, revoir index |
 | `WRITELOG` | I/O log lent | Déplacer LDF sur SSD dédié |
+| `ASYNC_NETWORK_IO` | Client qui consomme lentement ses résultats | Réduire les lignes renvoyées, corriger la lecture côté application |
 
 ### 3. Identifier les requêtes coûteuses
 
@@ -102,7 +103,7 @@ JOIN sys.dm_db_missing_index_details mid ON mig.index_handle = mid.index_handle
 ORDER BY score DESC;
 ```
 
-2. Repérer les index inutilisés (candidats à la suppression) :
+2. Repérer les index inutilisés (candidats à la suppression). Les compteurs repartent de zéro au redémarrage de l'instance : attendre un cycle métier complet (clôture mensuelle comprise) et garder le script de création avant tout `DROP INDEX`.
 ```sql
 SELECT OBJECT_NAME(i.object_id) AS table_name, i.name AS index_name,
        i.type_desc, ius.user_seeks, ius.user_scans, ius.user_lookups, ius.user_updates
@@ -112,6 +113,7 @@ LEFT JOIN sys.dm_db_index_usage_stats ius
     AND ius.database_id = DB_ID()
 WHERE OBJECTPROPERTY(i.object_id,'IsUserTable') = 1
   AND i.type_desc <> 'HEAP'
+  AND i.is_primary_key = 0 AND i.is_unique_constraint = 0 AND i.is_unique = 0  -- ils portent une contrainte
   AND (ius.user_seeks IS NULL OR ius.user_seeks + ius.user_scans + ius.user_lookups = 0)
 ORDER BY ISNULL(ius.user_updates, 0) DESC;
 ```
@@ -132,7 +134,7 @@ Pièges fréquents à éliminer en priorité :
 ```sql
 -- Réécriture SARGable
 -- Avant (non-SARGable)
-WHERE CONVERT(DATE, CreatedAt) = '2025-01-01'
+WHERE CONVERT(CHAR(10), CreatedAt, 120) = '2025-01-01'
 -- Après
 WHERE CreatedAt >= '2025-01-01' AND CreatedAt < '2025-01-02'
 ```
@@ -141,9 +143,9 @@ WHERE CreatedAt >= '2025-01-01' AND CreatedAt < '2025-01-02'
 
 ```sql
 -- Nombre de fichiers recommandé : MIN(nb_CPU_logiques, 8), taille pré-allouée identique
--- SQL Server 2019+ : activer optimisation metadata en mémoire
+-- SQL Server 2019+ : activer optimisation metadata en mémoire (effet après redémarrage du service)
 ALTER SERVER CONFIGURATION SET MEMORY_OPTIMIZED TEMPDB_METADATA = ON;
--- Vérifier la fragmentation tempdb
+-- Vérifier le nombre et la taille des fichiers tempdb
 SELECT file_id, name, physical_name, size * 8 / 1024 AS size_MB
 FROM tempdb.sys.database_files;
 ```
@@ -157,7 +159,8 @@ Activer RCSI sur les bases OLTP pour réduire la contention lecture/écriture sa
 ```sql
 -- Vérifier l'état
 SELECT name, is_read_committed_snapshot_on FROM sys.databases;
--- Activer (nécessite accès exclusif momentané)
+-- Activer hors période de pointe : au bout de 5 s, les transactions encore ouvertes sont ANNULÉES
+-- (prévoir aussi la place du version store dans tempdb)
 ALTER DATABASE [MaBase] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK AFTER 5 SECONDS;
 ```
 
@@ -177,7 +180,7 @@ ORDER BY avg_fragmentation_in_percent DESC;
 | Opération | Fréquence | Remarque |
 |---|---|---|
 | Rebuild index | Hebdo (nuit) | Online si édition Enterprise |
-| Update statistics | Après rebuild + quotidien si changement > 20 % | `WITH FULLSCAN` sur tables clés |
+| Update statistics | Après reorganize + quotidien si changement > 20 % | `WITH FULLSCAN` sur tables clés ; inutile après un rebuild, qui met déjà à jour celles de l'index |
 | DBCC CHECKDB | Hebdo off-peak | Jamais skipper ; alerter sur erreur |
 | Backup full | Quotidien | Tester la restauration |
 

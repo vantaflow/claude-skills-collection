@@ -12,13 +12,16 @@ description: Maîtrise de Tailwind CSS — utility-first, configuration custom, 
 ```bash
 # Tailwind v4 (2025+) — recommandé pour tous les nouveaux projets
 npm install tailwindcss @tailwindcss/vite
-# OU avec PostCSS
-npm install tailwindcss postcss autoprefixer
+# OU avec PostCSS : plugin "@tailwindcss/postcss" dans postcss.config.mjs (sans autoprefixer ni init)
+npm install tailwindcss @tailwindcss/postcss postcss
+
+# Tailwind v3 (projet existant)
+npm install -D tailwindcss@3 postcss autoprefixer
 npx tailwindcss init -p
 ```
 
 **Critère de décision v3 vs v4 :**
-- v4 : projet neuf, Vite/Remix/Next 15+, CSS-first config (`@theme`), performances build x2
+- v4 : projet neuf, Vite/Remix/Next 15+, CSS-first config (`@theme`), builds complets jusqu'à 5× plus rapides
 - v3 : projet existant ou contrainte de compatibilité ecosystème (plugins tiers non migrés)
 
 ### 2. Configurer `tailwind.config.ts`
@@ -39,6 +42,7 @@ export default {
         brand: {
           50: '#f0f9ff',
           500: '#0ea5e9',
+          600: '#0284c7',
           900: '#0c4a6e',
         },
         destructive: 'hsl(var(--color-destructive) / <alpha-value>)',
@@ -63,7 +67,9 @@ export default {
 /* app.css */
 @import "tailwindcss";
 @theme {
+  --color-brand-50: oklch(97% 0.02 240);
   --color-brand-500: oklch(62% 0.19 240);
+  --color-brand-600: oklch(54% 0.18 240);
   --font-sans: "Inter Variable", system-ui, sans-serif;
 }
 ```
@@ -104,7 +110,7 @@ colors: {
 
 **Composition conditionnelle avec `cn` (clsx + tailwind-merge) :**
 ```ts
-import { clsx } from 'clsx'
+import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
 
 export function cn(...inputs: ClassValue[]) {
@@ -135,8 +141,13 @@ export function cn(...inputs: ClassValue[]) {
 ### 5. Dark mode
 
 ```ts
-// tailwind.config.ts
+// tailwind.config.ts (v3)
 darkMode: 'class' // toggle via JS — meilleure UX
+```
+
+```css
+/* app.css (v4) — sans cette ligne, dark: suit le réglage du système et ignore la classe .dark */
+@custom-variant dark (&:where(.dark, .dark *));
 ```
 
 ```ts
@@ -155,7 +166,7 @@ function useDarkMode() {
 ### 6. Plugins custom
 
 ```ts
-// Plugin utilitaires — ex: text-balance manquant en v3
+// Plugin utilitaires (v3) — text-balance est natif depuis la v3.4
 const plugin = require('tailwindcss/plugin')
 
 module.exports = {
@@ -177,22 +188,35 @@ module.exports = {
 // Usage : <div class="grid-cols-auto-64">
 ```
 
+En v4, un utilitaire simple s'écrit en CSS ; un plugin JS se charge avec `@plugin` :
+```css
+@plugin "@tailwindcss/typography";
+@utility grid-auto-cards {
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+}
+```
+
 ### 7. Optimiser pour la production
 
 ```bash
-# Vérifier la taille du CSS généré
-npx tailwindcss -i ./src/app.css -o ./dist/out.css --minify
+# Vérifier la taille du CSS généré (v4 : paquet @tailwindcss/cli ; v3 : npx tailwindcss)
+npx @tailwindcss/cli -i ./src/app.css -o ./dist/out.css --minify
 du -sh dist/out.css  # objectif : < 20 KB en prod typique
 
 # Analyser les classes non purgées (safelist si nécessaire)
 ```
 
 ```ts
-// Safelist pour classes générées dynamiquement (ex: couleur depuis DB)
+// tailwind.config.ts (v3) — safelist pour classes générées dynamiquement (ex: couleur depuis DB)
 safelist: [
   'bg-red-500', 'bg-green-500', 'bg-blue-500',
   { pattern: /^(bg|text|border)-(brand|destructive)-\d{2,3}$/ },
 ]
+```
+
+```css
+/* v4 : l'option safelist n'existe plus */
+@source inline("bg-{red,green,blue}-500");
 ```
 
 **Règle `@apply` :** uniquement pour les composants de base répétés dans des fichiers `.css` — jamais dans des composants JSX.
@@ -231,7 +255,7 @@ Layout (display, position) → Flexbox/Grid → Sizing → Spacing → Typograph
 ## Bonnes pratiques 2026
 
 - **v4 par défaut** pour tout projet neuf : config CSS-first, support P3/oklch, zero config JS.
-- **Variants composés** (v3.4+) : `[@media(hover:hover)]:hover:bg-brand-600` pour cibler les vrais hover devices.
+- **Variants arbitraires** (v3.1+) : `[@media(hover:hover)]:hover:bg-brand-600` pour cibler les vrais hover devices ; inutile en v4, où `hover:` ne s'applique qu'à ces appareils.
 - **Arbitrary values** avec modération : `w-[327px]` acceptable ponctuellement, jamais pour les tokens systèmes.
 - **Accessibilité** : toujours inclure `focus-visible:ring-2 focus-visible:ring-brand-500` sur les éléments interactifs ; tester le contraste avec `oklch` avant de figer la palette.
 - **Container queries** (plugin officiel v3, natif v4) : préférer `@container` au responsive basé sur viewport pour les composants réutilisables.

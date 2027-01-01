@@ -25,18 +25,19 @@ Avant tout mapping ou requête, répondre à ces questions :
 
 **Toujours définir un mapping explicite** — ne jamais laisser Elasticsearch inférer en production.
 
-```json
+```http
 PUT /produits
 {
   "mappings": {
     "properties": {
       "titre":        { "type": "text", "analyzer": "french",
-                        "fields": { "raw": { "type": "keyword" } } },
+                        "fields": { "raw": { "type": "keyword" },
+                                    "suggest": { "type": "search_as_you_type" } } },
       "categorie":    { "type": "keyword" },
       "prix":         { "type": "scaled_float", "scaling_factor": 100 },
       "created_at":   { "type": "date", "format": "strict_date_optional_time" },
       "tags":         { "type": "keyword" },
-      "description":  { "type": "text", "index": false, "doc_values": false }
+      "description":  { "type": "text", "analyzer": "french" }
     }
   }
 }
@@ -54,19 +55,21 @@ PUT /produits
 
 ### 3. Configurer l'index et l'ILM
 
-```json
+```http
 PUT _ilm/policy/logs-policy
 {
   "policy": {
     "phases": {
-      "hot":    { "actions": { "rollover": { "max_size": "50gb", "max_age": "7d" } } },
+      "hot":    { "actions": { "rollover": { "max_primary_shard_size": "50gb", "max_age": "7d" } } },
       "warm":   { "min_age": "7d",  "actions": { "shrink": { "number_of_shards": 1 }, "forcemerge": { "max_num_segments": 1 } } },
-      "cold":   { "min_age": "30d", "actions": { "freeze": {} } },
+      "cold":   { "min_age": "30d", "actions": { "set_priority": { "priority": 0 } } },
       "delete": { "min_age": "90d", "actions": { "delete": {} } }
     }
   }
 }
 ```
+
+L'action `freeze` a été supprimée en 8.0 ; pour réduire le stockage en cold, voir `searchable_snapshot` (selon la licence).
 
 **Règle de sizing des shards :**
 - Cible : **20–50 Go par shard**
@@ -75,7 +78,7 @@ PUT _ilm/policy/logs-policy
 
 **Alias obligatoire pour zero-downtime reindex :**
 
-```bash
+```http
 POST _aliases
 {
   "actions": [
@@ -91,7 +94,7 @@ POST _aliases
 
 **Cas courants :**
 
-```json
+```http
 // Full-text avec boost et filtre
 GET /produits/_search
 {
@@ -105,7 +108,7 @@ GET /produits/_search
 }
 ```
 
-```json
+```http
 // Auto-complétion avec search_as_you_type
 GET /produits/_search
 {
@@ -113,13 +116,13 @@ GET /produits/_search
     "multi_match": {
       "query": "chaus",
       "type": "bool_prefix",
-      "fields": ["titre", "titre._2gram", "titre._3gram"]
+      "fields": ["titre.suggest", "titre.suggest._2gram", "titre.suggest._3gram"]
     }
   }
 }
 ```
 
-```json
+```http
 // Agrégation : top catégories + prix moyen
 GET /produits/_search
 {
@@ -143,11 +146,11 @@ GET /produits/_search
 
 ### 5. Réindexation sans downtime
 
-```bash
+```http
 # 1. Créer le nouvel index avec le mapping corrigé
 PUT /produits-v2 { ... }
 
-# 2. Réindexer
+# 2. Réindexer (copie l'index tel qu'il est à cet instant : suspendre les écritures, ou les rejouer ensuite)
 POST _reindex?wait_for_completion=false
 {
   "source": { "index": "produits-v1" },
@@ -166,7 +169,7 @@ GET _tasks/<task_id>
 
 **Index settings pour la production :**
 
-```json
+```http
 PUT /produits/_settings
 {
   "index": {
@@ -180,10 +183,12 @@ PUT /produits/_settings
 
 **Désactiver ce qui n'est pas utilisé :**
 
-```json
+```jsonc
 // Dans le mapping
-"description": { "type": "text", "norms": false }          // si pas besoin de scoring par longueur
-"identifiant": { "type": "keyword", "doc_values": false }   // si jamais agrégé/trié
+{
+  "description": { "type": "text", "norms": false },          // si pas besoin de scoring par longueur
+  "identifiant": { "type": "keyword", "doc_values": false }   // si jamais agrégé/trié
+}
 ```
 
 **Bulk indexing :**
@@ -197,7 +202,7 @@ curl -X POST "localhost:9200/_bulk" -H 'Content-Type: application/json' --data-b
 
 ### 7. Monitorer le cluster
 
-```bash
+```http
 # Santé globale
 GET _cluster/health?pretty
 
@@ -238,8 +243,8 @@ GET _cat/thread_pool?v&h=name,active,queue,rejected
 ## Bonnes pratiques 2026
 
 - **Data streams** pour tout ce qui est time-series (logs, métriques) — remplace les index alias + ILM manuels.
-- **ESQL** (Elasticsearch Query Language) disponible depuis 8.11 : syntaxe SQL-like pour l'analytique, plus lisible que le DSL JSON.
-- **Semantic search** : utiliser `semantic_text` (8.12+) avec un modèle ELSER pour la recherche sémantique native sans infra vectorielle externe.
+- **ES|QL** (Elasticsearch Query Language), stable depuis 8.14 : langage à base de pipes pour l'analytique, plus lisible que le DSL JSON.
+- **Semantic search** : utiliser `semantic_text` (apparu en 8.15, stable depuis 8.18 / 9.0) avec un modèle ELSER pour la recherche sémantique native sans infra vectorielle externe.
 - **k-NN search** : `dense_vector` + `knn` query pour la recherche par similarité (embeddings). Dimensionner HNSW (`m`, `ef_construction`) selon le recall cible.
 - Toujours tester les requêtes avec `_explain` et `profile: true` avant mise en production.
 - Snapshots automatiques vers S3/Azure Blob : politique de snapshot au minimum quotidienne en production.

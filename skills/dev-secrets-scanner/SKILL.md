@@ -15,8 +15,8 @@ brew install gitleaks          # macOS
 choco install gitleaks         # Windows
 pip install detect-secrets     # multi-plateforme
 
-# Scan du répertoire courant
-gitleaks detect --source . --report-format json --report-path leaks.json
+# Scan du répertoire courant (fichiers présents, sans l'historique)
+gitleaks dir . --report-format json --report-path leaks.json
 
 # Baseline detect-secrets (ignore les faux positifs existants validés)
 detect-secrets scan > .secrets.baseline
@@ -31,10 +31,12 @@ detect-secrets audit .secrets.baseline
 
 ```bash
 # gitleaks — historique complet
-gitleaks detect --source . --log-opts="--all" --report-format json --report-path leaks-history.json
+# (`gitleaks detect`, déprécié depuis la v8.19, est remplacé par `git`, `dir` et `stdin`)
+gitleaks git . --log-opts="--all" --report-format json --report-path leaks-history.json
 
-# truffleHog — haute entropie + patterns, branches et stash inclus
-trufflehog git file://. --only-verified --json > trufflehog-report.json
+# truffleHog — détecteurs par fournisseur, toutes les branches ; « verified » = secret encore actif
+# (interroge l'API du fournisseur ; « unknown » = vérification en échec, à contrôler à la main)
+trufflehog git file://. --results=verified,unknown --json > trufflehog-report.json
 
 # Repérer les commits "correctifs" (indice qu'un secret a été exposé)
 git log --all --oneline | grep -iE "remove|delete|fix.*secret|fix.*key|fix.*token|fix.*pass"
@@ -60,7 +62,7 @@ git log --all --oneline | grep -iE "remove|delete|fix.*secret|fix.*key|fix.*toke
 git check-ignore -v .env .env.local *.pem *.key secrets/
 
 # Détecter les fichiers sensibles déjà trackés (= en danger)
-git ls-files | grep -E "\.(env|pem|key|p12|pfx|jks|ppk)$"
+git ls-files | grep -E "(^|/)\.env(\.|$)|\.(env|pem|key|p12|pfx|jks|ppk)$"
 ```
 
 ---
@@ -73,17 +75,19 @@ AWS Secret Key      : [0-9a-zA-Z/+]{40}
 GCP API Key         : AIza[0-9A-Za-z\-_]{35}
 GCP Service Account : "type": "service_account"
 Azure Conn String   : DefaultEndpointsProtocol=https;AccountName=
-Azure Client Secret : [0-9a-f]{8}-[0-9a-f]{4}-...(avec contexte client_secret)
+Azure Client Secret : [a-zA-Z0-9_~.]{3}[0-9]Q~[a-zA-Z0-9_~.-]{31,34}   (un GUID est l'ID, pas le secret)
 JWT secret faible   : (jwt|secret)[_-]?(key|secret)\s*[:=]\s*["'][^"']{1,20}["']
-Stripe live key     : sk_live_[0-9a-zA-Z]{24}
-Slack bot token     : xoxb-[0-9]{11}-[0-9]{11}-[0-9a-zA-Z]{24}
-GitHub PAT          : ghp_[0-9a-zA-Z]{36}
+Stripe live key     : (sk|rk)_live_[0-9a-zA-Z]{10,99}
+Slack bot token     : xoxb-[0-9]{10,13}-[0-9]{10,13}[0-9a-zA-Z-]*
+GitHub PAT          : ghp_[0-9a-zA-Z]{36} (classique), github_pat_[0-9a-zA-Z_]{82} (à granularité fine)
 ```
 
 ```bash
 # Grep manuel ciblé dans les sources
-grep -rE "AKIA[0-9A-Z]{16}" . --include="*.{js,ts,py,java,go,cs,yml,json}"
-grep -rE "sk_live_" . --include="*.{js,ts,py,rb,php}"
+# (un --include par extension : entre guillemets, "*.{js,ts}" ne correspond à aucun fichier)
+grep -rE "AKIA[0-9A-Z]{16}" . --include='*.js' --include='*.ts' --include='*.py' --include='*.java' \
+  --include='*.go' --include='*.cs' --include='*.yml' --include='*.yaml' --include='*.json'
+grep -rE "sk_live_" . --include='*.js' --include='*.ts' --include='*.py' --include='*.rb' --include='*.php'
 ```
 
 ---
@@ -91,11 +95,11 @@ grep -rE "sk_live_" . --include="*.{js,ts,py,rb,php}"
 ### 5. Détection de haute entropie (secrets non étiquetés)
 
 ```bash
-# truffleHog — détecte les chaînes aléatoires longues même sans label
-trufflehog filesystem . --entropy --json
+# truffleHog — écarte les résultats non vérifiés de faible entropie (commencer à 3.0)
+trufflehog filesystem . --filter-entropy=3.0 --json
 
-# Python rapide : entropie de Shannon sur les chaînes longues
-python3 - <<'EOF'
+# Python rapide : entropie de Shannon sur les chaînes longues, même sans label
+python3 - suspicious_file.txt <<'EOF'
 import math, re, sys
 
 def entropy(s):
@@ -106,7 +110,7 @@ for line in open(sys.argv[1]):
     for token in re.findall(r'[A-Za-z0-9+/=_\-]{20,}', line):
         if entropy(token) > 4.5:
             print(f"{entropy(token):.2f}  {token}")
-EOF suspicious_file.txt
+EOF
 ```
 
 **Seuil recommandé** : entropie > 4.5 bits/char sur une chaîne > 20 caractères = suspect.
@@ -118,7 +122,7 @@ EOF suspicious_file.txt
 ```bash
 # Détecter les assignations directes à risque (Node.js / Python)
 grep -rE "(api_key|password|secret|token)\s*[:=]\s*[\"'][^\"']{8,}" . \
-  --include="*.{js,ts,py,java,go,cs}" \
+  --include='*.js' --include='*.ts' --include='*.py' --include='*.java' --include='*.go' --include='*.cs' \
   --exclude-dir={node_modules,.git,dist,build}
 ```
 
@@ -150,14 +154,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}  # dépôts d'organisation seulement
+```
 
-# Pre-commit hook (ajouter dans .pre-commit-config.yaml)
+```yaml
+# .pre-commit-config.yaml
 repos:
   - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.18.4
+    rev: v8.30.1        # au 01/01/2027 ; mettre à jour avec `pre-commit autoupdate`
     hooks:
       - id: gitleaks
 ```
@@ -179,15 +186,27 @@ pre-commit run --all-files
 3. **Réécrire l'historique Git** pour supprimer la trace
 
 ```bash
-# BFG Repo Cleaner — plus rapide que git filter-branch
-java -jar bfg.jar --replace-text secrets-to-remove.txt
+# BFG Repo Cleaner — sur un clone miroir neuf (retirer d'abord le secret du dernier commit :
+# BFG ne modifie pas le contenu du commit courant)
+git clone --mirror <url-du-depot> depot.git
+java -jar bfg.jar --replace-text secrets-to-remove.txt depot.git
+cd depot.git
 git reflog expire --expire=now --all
 git gc --prune=now --aggressive
-git push --force-with-lease
+git push    # le clone miroir pousse toutes les branches et étiquettes
 
-# secrets-to-remove.txt : une valeur par ligne (regex supporté)
+# Alternative recommandée par GitHub : git-filter-repo (≥ 2.47)
+git-filter-repo --sensitive-data-removal --replace-text ../secrets-to-remove.txt
+git push --force --mirror origin
+```
+
+`secrets-to-remove.txt` contient une valeur par ligne (préfixe `regex:` pour une expression) :
+
+```text
 AKIA1234EXAMPLE5678==>REMOVED
 ```
+
+Après la réécriture, chaque collaborateur doit refaire un clone : un ancien clone poussé ramène le secret.
 
 4. **Migrer vers un vault**
 
@@ -196,12 +215,12 @@ AKIA1234EXAMPLE5678==>REMOVED
 az keyvault secret set --vault-name mon-vault --name MonSecret --value "$MA_VALEUR"
 # Lecture dans l'appli : SDK Azure.Identity + SecretClient
 
-# HashiCorp Vault
-vault kv put secret/myapp db_password=MonPass
+# HashiCorp Vault (« - » lit la valeur sur l'entrée standard : rien dans l'historique du shell)
+printf '%s' "$MA_VALEUR" | vault kv put secret/myapp db_password=-
 vault kv get -field=db_password secret/myapp
 
 # AWS Secrets Manager
-aws secretsmanager create-secret --name prod/myapp/db --secret-string '{"password":"xyz"}'
+aws secretsmanager create-secret --name prod/myapp/db --secret-string file://secret.json
 ```
 
 5. **Notifier** les équipes de sécurité si le repo est/était public

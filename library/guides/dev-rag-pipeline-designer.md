@@ -27,12 +27,18 @@ Identifier les relations inter-documents (références croisées, hiérarchies) 
 
 Chaîne : **chargement → parsing → nettoyage → enrichissement métadonnées → stockage brut**
 
-```python
-from langchain_community.document_loaders import PyMuPDFLoader, DirectoryLoader
-from datetime import datetime
+> `langchain-community` est arrêté et archivé depuis le 19/06/2026 : plus de correctifs, même de sécurité. Prendre les paquets dédiés (`langchain-qdrant`, `langchain-chroma`, `langchain-pymupdf4llm`…) ; pour un loader qui n'existe que là, figer `langchain-community==0.4.2` et l'isoler dans l'étape d'ingestion.
 
-loader = DirectoryLoader("./docs", glob="**/*.pdf", loader_cls=PyMuPDFLoader)
-documents = loader.load()
+```python
+# pip install langchain-pymupdf4llm (PyMuPDF : licence AGPL-3.0 ou commerciale)
+from datetime import datetime
+from pathlib import Path
+
+from langchain_pymupdf4llm import PyMuPDF4LLMLoader
+
+documents = []
+for pdf in Path("./docs").rglob("*.pdf"):
+    documents.extend(PyMuPDF4LLMLoader(str(pdf), mode="page").load())
 
 for doc in documents:
     doc.metadata.update({
@@ -43,10 +49,9 @@ for doc in documents:
 ```
 
 Loaders recommandés par type :
-- PDF → `PyMuPDFLoader` (rapide, conserve layout) ou `PDFPlumberLoader` (tableaux)
-- DOCX → `Docx2txtLoader`
-- HTML/Web → `RecursiveUrlLoader` + `Html2TextTransformer`
-- Code → `GenericLoader` + `LanguageParser` (LangChain)
+- PDF → `PyMuPDF4LLMLoader` (rapide, sortie Markdown, tableaux) ou `langchain-docling`
+- DOCX, PPTX, HTML → `langchain-docling` ou `langchain-unstructured`
+- Code → `RecursiveCharacterTextSplitter.from_language(...)` sur les fichiers lus tels quels
 - CSV/XLSX → chunker personnalisé par ligne ou par groupe de lignes
 
 ---
@@ -59,18 +64,19 @@ Loaders recommandés par type :
 |---|---|---|
 | `RecursiveCharacterTextSplitter` | Défaut universel | 600–1000 tokens, overlap 10–15% |
 | `MarkdownHeaderTextSplitter` | Markdown structuré | Par section H2/H3 |
-| `SemanticChunker` (LangChain) | Texte dense, sujets variés | Variable |
+| `SemanticChunker` (`langchain-experimental`) | Texte dense, sujets variés | Variable |
 | Parent-child chunking | Contexte large + précision fine | Parent 2000 / enfant 300 |
 | Sentence-level | FAQ, contenu court | 1–3 phrases |
 
 ```python
-from langchain.text_splitter import RecursiveCharacterTextSplitter
+# pip install langchain-text-splitters tiktoken
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-splitter = RecursiveCharacterTextSplitter(
+# from_tiktoken_encoder compte en tokens ; le constructeur simple compte en caractères
+splitter = RecursiveCharacterTextSplitter.from_tiktoken_encoder(
     chunk_size=800,
     chunk_overlap=120,           # ~15% overlap
-    separators=["\n\n", "\n", ". ", "! ", "? ", " "],
-    length_function=len,
+    separators=["\n\n", "\n", ". ", "! ", "? ", " ", ""],
     add_start_index=True,        # métadonnée de position dans le doc
 )
 chunks = splitter.split_documents(documents)
@@ -78,7 +84,7 @@ print(f"{len(documents)} docs → {len(chunks)} chunks")
 
 # Inspecter manuellement 10 chunks aléatoires avant d'indexer
 import random
-for c in random.sample(chunks, 10):
+for c in random.sample(chunks, min(10, len(chunks))):
     print("---", c.metadata.get("source"), c.page_content[:200])
 ```
 
@@ -88,13 +94,13 @@ for c in random.sample(chunks, 10):
 
 Une fois choisi, changer = ré-indexer tout le corpus. Bien choisir dès le départ.
 
-| Modèle | Dims | Cas d'usage | Coût |
+| Modèle | Dims | Cas d'usage | Coût (au 01/01/2027, à revérifier) |
 |---|---|---|---|
-| `text-embedding-3-small` (OpenAI) | 1536 | Bon compromis qualité/prix | $0.02/1M tokens |
-| `text-embedding-3-large` (OpenAI) | 3072 | Meilleure qualité en | $0.13/1M tokens |
+| `text-embedding-3-small` (OpenAI) | 1536 | Bon compromis qualité/prix | $0.02/1M tokens ([tarifs](https://developers.openai.com/api/docs/pricing)) |
+| `text-embedding-3-large` (OpenAI) | 3072 | Meilleure qualité que small | $0.13/1M tokens |
 | `intfloat/multilingual-e5-large` | 1024 | Multilingue local | Gratuit (GPU) |
 | `BAAI/bge-m3` | 1024 | Multilingue, dense+sparse | Gratuit (GPU) |
-| `Cohere embed-multilingual-v3.0` | 1024 | Multilingue SaaS | $0.10/1M tokens |
+| Cohere `embed-v5.0-pro` / `embed-v5.0-fast` | 2048 (256 à 2048) | Multilingue SaaS, texte et images | Voir [cohere.com/pricing](https://cohere.com/pricing) |
 
 ```python
 # OpenAI
@@ -102,7 +108,7 @@ from langchain_openai import OpenAIEmbeddings
 embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
 
 # Local GPU/CPU
-from langchain_community.embeddings import HuggingFaceEmbeddings
+from langchain_huggingface import HuggingFaceEmbeddings
 embeddings = HuggingFaceEmbeddings(
     model_name="BAAI/bge-m3",
     model_kwargs={"device": "cuda"},   # "cpu" si pas de GPU
@@ -132,19 +138,19 @@ vectorstore = Chroma.from_documents(
 
 # Qdrant (production self-hosted)
 from langchain_qdrant import QdrantVectorStore
-from qdrant_client import QdrantClient
-client = QdrantClient(url="http://localhost:6333")
 vectorstore = QdrantVectorStore.from_documents(
-    chunks, embeddings, client=client, collection_name="my_kb"
+    chunks, embeddings, url="http://localhost:6333", collection_name="my_kb"
 )
 
-# pgvector (stack PostgreSQL existante)
-from langchain_postgres import PGVector
-vectorstore = PGVector(
-    embeddings=embeddings,
-    connection="postgresql+psycopg://user:pass@localhost/mydb",
-    collection_name="documents",
+# pgvector (stack PostgreSQL existante) — PGVectorStore remplace PGVector, déprécié
+import os
+from langchain_postgres import PGEngine, PGVectorStore
+engine = PGEngine.from_connection_string(url=os.environ["PG_URL"])  # postgresql+psycopg://…
+engine.init_vectorstore_table(table_name="documents", vector_size=1024)  # dims du modèle ; une seule fois
+vectorstore = PGVectorStore.create_sync(
+    engine=engine, table_name="documents", embedding_service=embeddings
 )
+vectorstore.add_documents(chunks)
 ```
 
 Indexer par batch de 500–1000 chunks pour éviter les timeouts.
@@ -160,38 +166,54 @@ Query → [BM25 top-20] + [Dense top-20] → RRF fusion → Cross-encoder re-ran
 ```
 
 ```python
-from langchain.retrievers import EnsembleRetriever, BM25Retriever
-from langchain.retrievers import ContextualCompressionRetriever
-from langchain.retrievers.document_compressors import CrossEncoderReranker
+# pip install langchain-qdrant fastembed sentence-transformers
+from langchain_core.documents import Document
+from langchain_core.runnables import RunnableLambda
+from langchain_qdrant import FastEmbedSparse, QdrantVectorStore, RetrievalMode
+from qdrant_client import models
+from sentence_transformers import CrossEncoder
 
-# Hybrid search : BM25 + dense, pondéré
-bm25 = BM25Retriever.from_documents(chunks, k=15)
-dense = vectorstore.as_retriever(search_kwargs={"k": 15})
-ensemble = EnsembleRetriever(
-    retrievers=[bm25, dense],
-    weights=[0.35, 0.65],   # ajuster selon corpus
+# Hybrid search : dense + BM25, fusionnés par Qdrant
+hybrid = QdrantVectorStore.from_documents(
+    chunks,
+    embeddings,
+    sparse_embedding=FastEmbedSparse(model_name="Qdrant/bm25", language="french"),
+    retrieval_mode=RetrievalMode.HYBRID,
+    url="http://localhost:6333",
+    collection_name="my_kb_hybrid",
 )
+candidates = hybrid.as_retriever(search_kwargs={"k": 20})
 
-# Re-ranking cross-encoder
-reranker = CrossEncoderReranker(
-    model_name="cross-encoder/ms-marco-MiniLM-L-6-v2",
-    top_n=5,
-)
-retriever = ContextualCompressionRetriever(
-    base_compressor=reranker,
-    base_retriever=ensemble,
-)
+# Re-ranking cross-encoder multilingue (les ms-marco-MiniLM sont entraînés sur l'anglais)
+reranker = CrossEncoder("BAAI/bge-reranker-v2-m3")
 
-# Filtrage par métadonnées avant la recherche vectorielle (Qdrant/Chroma)
-retriever_filtered = vectorstore.as_retriever(
-    search_kwargs={"k": 10, "filter": {"department": "finance", "year": 2025}}
-)
+def rerank(query: str, top_n: int = 5) -> list[Document]:
+    docs = candidates.invoke(query)
+    if not docs:
+        return []
+    scores = reranker.predict([(query, d.page_content) for d in docs])
+    ranked = sorted(zip(scores, docs), key=lambda pair: pair[0], reverse=True)
+    return [d for _, d in ranked[:top_n]]
+
+retriever = RunnableLambda(rerank)
+
+# Filtrage par métadonnées pendant la recherche : Qdrant attend un models.Filter
+retriever_filtered = hybrid.as_retriever(search_kwargs={
+    "k": 10,
+    "filter": models.Filter(must=[
+        models.FieldCondition(key="metadata.department", match=models.MatchValue(value="finance")),
+        models.FieldCondition(key="metadata.year", match=models.MatchValue(value=2025)),
+    ]),
+})
+# Chroma : {"$and": [{"department": "finance"}, {"year": 2025}]}
 ```
+
+`EnsembleRetriever`, `ContextualCompressionRetriever` et `MultiQueryRetriever` ont quitté `langchain` 1.x pour le paquet `langchain-classic` (`from langchain_classic.retrievers import …`).
 
 **Techniques avancées 2026 :**
 - **HyDE (Hypothetical Document Embeddings)** : générer une réponse fictive, embedder cette réponse pour chercher les vrais documents — améliore le recall sur requêtes abstraites.
 - **Multi-query retrieval** : LangChain `MultiQueryRetriever` génère 3–5 variantes de la question, fusionne les résultats.
-- **Contextual retrieval** (Anthropic 2025) : enrichir chaque chunk avec un résumé de contexte généré par LLM avant indexation.
+- **Contextual retrieval** (Anthropic, 2024) : enrichir chaque chunk avec un résumé de contexte généré par LLM avant indexation.
 
 ---
 
@@ -221,7 +243,8 @@ def format_docs(docs):
         for d in docs
     )
 
-llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+# gpt-4o et gpt-4o-mini s'arrêtent le 14/01/2027 ; remplaçant indiqué par OpenAI : gpt-6-luna
+llm = ChatOpenAI(model="gpt-6-luna")
 prompt = ChatPromptTemplate.from_template(RAG_PROMPT)
 
 chain = (
@@ -241,24 +264,36 @@ Limiter à 4–6 chunks dans le contexte : au-delà, la qualité baisse (lost-in
 Construire un dataset de 50–100 paires question / réponse attendue **manuellement validé** avant d'optimiser quoi que ce soit.
 
 ```python
-from ragas import evaluate
-from ragas.metrics import (
-    faithfulness,           # hallucinations : réponse ⊂ documents ?
-    answer_relevancy,       # la réponse répond-elle à la question ?
-    context_precision,      # documents récupérés pertinents ?
-    context_recall,         # tous les docs nécessaires récupérés ?
-)
-from datasets import Dataset
+# ragas 0.4 : métriques « collections » ; evaluate() et les métriques en minuscules sont dépréciées
+import asyncio
 
-test_data = Dataset.from_dict({
-    "question":     questions,
-    "answer":       generated_answers,
-    "contexts":     retrieved_contexts,   # liste de listes de strings
-    "ground_truth": ground_truths,
-})
-results = evaluate(test_data, metrics=[faithfulness, answer_relevancy,
-                                        context_precision, context_recall])
-print(results.to_pandas())
+from openai import AsyncOpenAI
+from ragas.embeddings import OpenAIEmbeddings
+from ragas.llms import llm_factory
+from ragas.metrics.collections import (
+    AnswerRelevancy,        # la réponse répond-elle à la question ?
+    ContextPrecision,       # documents récupérés pertinents ?
+    ContextRecall,          # tous les docs nécessaires récupérés ?
+    Faithfulness,           # hallucinations : réponse ⊂ documents ?
+)
+
+client = AsyncOpenAI()
+llm = llm_factory("gpt-6-luna", client=client)
+embeddings = OpenAIEmbeddings(client=client, model="text-embedding-3-small")
+
+async def score(question: str, answer: str, contexts: list[str], reference: str) -> dict:
+    f = await Faithfulness(llm=llm).ascore(
+        user_input=question, response=answer, retrieved_contexts=contexts)
+    a = await AnswerRelevancy(llm=llm, embeddings=embeddings).ascore(
+        user_input=question, response=answer)
+    p = await ContextPrecision(llm=llm).ascore(
+        user_input=question, reference=reference, retrieved_contexts=contexts)
+    r = await ContextRecall(llm=llm).ascore(
+        user_input=question, retrieved_contexts=contexts, reference=reference)
+    return {"faithfulness": f.value, "answer_relevancy": a.value,
+            "context_precision": p.value, "context_recall": r.value}
+
+print(asyncio.run(score(question, answer, contexts, reference)))
 # Seuils minimaux acceptables : faithfulness > 0.85, context_precision > 0.75
 ```
 
@@ -283,9 +318,10 @@ print(results.to_pandas())
 ## Bonnes pratiques 2026
 
 - **Observabilité dès le jour 1** : logger query, retrieved docs, latence et score de faithfulness par requête (LangSmith, Phoenix/Arize, ou simple CSV).
-- **Cache sémantique** : GPTCache ou Redis avec recherche vectorielle — évite de re-calculer pour des questions similaires (économie 30–60% de tokens LLM).
-- **Sécurité** : filtrer les chunks par rôle utilisateur via métadonnées (`user_role` dans le filtre vector store) — ne pas mélanger données sensibles sans ACL.
-- **Modèles d'embedding locaux** : pour la confidentialité ou les volumes importants, `BAAI/bge-m3` rivalise avec les modèles cloud sur MTEB (score ~65 vs ~64 pour `text-embedding-3-large`).
+- **Cache sémantique** : Redis avec recherche vectorielle — évite de re-calculer pour des questions similaires. Une clé de cache par périmètre de droits, sinon la réponse d'un utilisateur est servie à un autre.
+- **Sécurité** : filtrer les chunks par rôle utilisateur via métadonnées, avec un filtre construit côté serveur depuis la session, jamais depuis la question — ne pas mélanger données sensibles sans ACL.
+- **Documents non fiables** : un document indexé peut contenir des instructions cachées (injection indirecte). Traiter le contexte comme des données, et ne donner au LLM aucun outil ni droit au-delà de la question.
+- **Modèles d'embedding locaux** : pour la confidentialité ou les volumes importants, `BAAI/bge-m3`. Le comparer aux modèles cloud sur vos propres questions, et sur le [classement MTEB](https://huggingface.co/spaces/mteb/leaderboard) pour votre langue.
 - **Agentic RAG** : pour les questions multi-hop, utiliser un agent (LangGraph, LlamaIndex Workflows) qui décompose la question, itère sur le retrieval et synthèse — meilleur que RAG naïf sur questions complexes.
 - **Structured RAG** : combiner vector search + SQL/GraphQL pour les données mixtes (texte + données tabulaires).
 

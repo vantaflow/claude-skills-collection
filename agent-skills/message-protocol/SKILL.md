@@ -133,12 +133,14 @@ async def is_duplicate(r: aioredis.Redis, message_id: str, ttl: int = 3600) -> b
 - **Timestamp-based** : éviter en distribué (dérives d'horloge NTP).
 
 ```python
-import asyncio
+import asyncio, itertools
 
-# Priority queue : tuple (priorité, AgentMessage)
+# Priority queue : tuple (priorité, n° d'ordre, AgentMessage)
+# Sans le numéro d'ordre, deux messages de même priorité lèvent TypeError (AgentMessage n'est pas comparable)
+seq = itertools.count()
 pq: asyncio.PriorityQueue = asyncio.PriorityQueue()
-await pq.put((2, message_normal))
-await pq.put((0, message_urgent))  # traité en premier
+await pq.put((2, next(seq), message_normal))
+await pq.put((0, next(seq), message_urgent))  # traité en premier
 ```
 
 ### 6. Sérialiser et versionner
@@ -177,9 +179,8 @@ class AckTracker:
         self._timeout = timeout
 
     def expect(self, correlation_id: str) -> asyncio.Future:
-        fut = asyncio.get_event_loop().create_future()
-        self._pending[correlation_id] = fut
-        return fut
+        # À appeler AVANT l'envoi : sinon une réponse rapide arrive sans personne pour l'attendre
+        return self._pending.setdefault(correlation_id, asyncio.get_running_loop().create_future())
 
     def acknowledge(self, correlation_id: str, result: dict):
         fut = self._pending.pop(correlation_id, None)
@@ -208,8 +209,12 @@ class AckTracker:
 
 ```python
 # Redis Streams — publish / consume
+import json
+from dataclasses import asdict
+
 async def publish(r: aioredis.Redis, stream: str, msg: AgentMessage):
-    await r.xadd(stream, {"data": msg.model_dump_json()}, maxlen=10_000)
+    # AgentMessage est une dataclass : asdict + json (model_dump_json n'existe que sur un modèle Pydantic)
+    await r.xadd(stream, {"data": json.dumps(asdict(msg))}, maxlen=10_000)
 
 async def consume(r: aioredis.Redis, stream: str, group: str, consumer: str):
     try:
@@ -221,8 +226,11 @@ async def consume(r: aioredis.Redis, stream: str, group: str, consumer: str):
         for _, messages in results:
             for msg_id, fields in messages:
                 yield msg_id, AgentMessage(**json.loads(fields[b"data"]))
+                # Atteint seulement quand l'appelant demande le message suivant, donc après son traitement
                 await r.xack(stream, group, msg_id)
 ```
+
+Un consommateur qui s'arrête laisse ses messages « en attente » : les reprendre avec `XAUTOCLAIM`.
 
 **Dead-Letter Queue (DLQ)** : tout message non traité après N retries (max 3) doit atterrir dans une DLQ séparée pour analyse post-mortem.
 
@@ -311,5 +319,5 @@ messages_processed.labels(type=message.type, status="success").inc()
 - **Adapte au framework** :
   - **LangGraph** → `Command` objects + state graph nativement.
   - **CrewAI** → retours de `tool` comme messages structurés.
-  - **AutoGen** → `GroupChat` + `ConversableAgent` avec `reply_func` personnalisés.
+  - **Microsoft Agent Framework** (successeur d'AutoGen, archivé par Microsoft) → workflows et orchestrations (`GroupChatBuilder`, `HandoffBuilder`).
   - **Custom** → `MessageBus` + `asyncio.Queue` + dispatcher centralisé.

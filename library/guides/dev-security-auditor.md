@@ -21,9 +21,9 @@ Avant toute analyse, établir :
 
 **JWT — vérifications immédiates :**
 ```bash
-# Décoder un JWT sans vérifier la signature
-echo "eyJ..." | cut -d. -f2 | base64 -d 2>/dev/null | jq .
-# Vérifier alg: jamais "none", préférer RS256/ES256 à HS256 sur API publique
+# Décoder l'en-tête (-f1) puis le contenu (-f2) d'un JWT, sans vérifier la signature
+for i in 1 2; do echo "eyJ..." | cut -d. -f$i | tr '_-' '/+' | base64 -d 2>/dev/null | jq .; done
+# Vérifier alg (dans l'en-tête) : jamais "none", préférer RS256/ES256 à HS256 sur API publique
 ```
 
 Checklist :
@@ -99,7 +99,7 @@ curl -sI https://example.com | grep -iE "strict|content-security|x-frame|x-conte
 
 | Header | Valeur recommandée |
 |---|---|
-| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains; preload` |
+| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` (`preload` seulement si tous les sous-domaines sont en HTTPS : retrait de la liste très long) |
 | `Content-Security-Policy` | policy stricte, pas de `unsafe-inline` |
 | `X-Frame-Options` | `DENY` ou `SAMEORIGIN` |
 | `X-Content-Type-Options` | `nosniff` |
@@ -125,11 +125,11 @@ app.use(cors({ origin: '*', credentials: true }));
 
 ```bash
 # Scan de secrets dans le dépôt (à lancer en local ou CI)
-trufflehog git file://. --only-verified
-gitleaks detect --source . --verbose
+trufflehog git file://. --results=verified,unknown
+gitleaks git . --verbose
 
-# Vérifier l'historique git aussi
-git log --all --full-history -- "**/*.env" "**/*secret*" "**/*key*"
+# Vérifier l'historique git aussi ("**/*.env" oublierait le .env à la racine)
+git log --all --full-history -- "*.env*" "*secret*" "*key*"
 ```
 
 Pièges fréquents :
@@ -147,16 +147,16 @@ npx snyk test
 
 # Python
 pip-audit
-safety check -r requirements.txt
+safety scan                     # remplace « safety check » ; compte Safety requis
 
 # .NET
-dotnet list package --vulnerable
+dotnet list package --vulnerable --include-transitive
 
-# Java / Maven
-mvn dependency-check:check
+# Java / Maven (clé API NVD conseillée : sans elle, le premier téléchargement est très lent)
+mvn org.owasp:dependency-check-maven:check
 
-# Multi-langages
-docker run --rm -v $(pwd):/app aquasec/trivy fs /app
+# Multi-langages — version figée : des images trivy piégées (0.69.4 à 0.69.6) ont été publiées en mars 2026
+docker run --rm -v "$(pwd)":/app aquasec/trivy:0.77.0 fs /app
 ```
 
 Critères de décision :

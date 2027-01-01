@@ -106,7 +106,12 @@ cp -r claude-skills-collection/skills/dev-image-processing-pipeline ~/.claude/sk
 val preview = Preview.Builder().build()
 val imageCapture = ImageCapture.Builder()
     .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-    .setTargetResolution(Size(1920, 1080))
+    .setResolutionSelector(   // remplace setTargetResolution (déprécié)
+        ResolutionSelector.Builder().setResolutionStrategy(
+            ResolutionStrategy(Size(1920, 1080),
+                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+        ).build()
+    )
     .build()
 val imageAnalysis = ImageAnalysis.Builder()
     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -114,10 +119,12 @@ val imageAnalysis = ImageAnalysis.Builder()
 
 cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, preview, imageCapture, imageAnalysis)</code></pre>
 <p>Correction EXIF obligatoire avant tout traitement :</p>
-<pre><code class="lang-kotlin">val matrix = Matrix().apply { postRotate(exifOrientation.toFloat()) }
+<pre><code class="lang-kotlin">// rotationDegrees (androidx.exifinterface) donne des degrés ; TAG_ORIENTATION est un code de 1 à 8, pas un angle
+val degrees = ExifInterface(inputStream).rotationDegrees
+val matrix = Matrix().apply { postRotate(degrees.toFloat()) }
 val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)</code></pre>
 <h3>2. Détection de document / rectification perspective</h3>
-<p>Avec ML Kit Document Scanner (API 23+) :</p>
+<p>Avec ML Kit Document Scanner (Android API 21+, services Google Play, au moins 1,7 Go de RAM) :</p>
 <pre><code class="lang-kotlin">val options = GmsDocumentScannerOptions.Builder()
     .setGalleryImportAllowed(false)
     .setResultFormats(RESULT_FORMAT_JPEG, RESULT_FORMAT_PDF)
@@ -128,7 +135,7 @@ scanner.getStartScanIntent(activity).addOnSuccessListener { intentSender -&gt;
     scannerLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
 }</code></pre>
 <p>Fallback OpenCV pour contrôle fin :</p>
-<pre><code class="lang-kotlin">val gray = Mat(); Imgproc.cvtColor(src, gray, Imgproc.COLOR_BGR2GRAY)
+<pre><code class="lang-kotlin">val gray = Mat(); Imgproc.cvtColor(src, gray, Imgproc.COLOR_RGBA2GRAY)  // bitmapToMat produit du RGBA
 Imgproc.GaussianBlur(gray, gray, Size(5.0, 5.0), 0.0)
 Imgproc.Canny(gray, gray, 75.0, 200.0)
 val contours = mutableListOf&lt;MatOfPoint&gt;()
@@ -137,7 +144,7 @@ Imgproc.findContours(gray, contours, Mat(), Imgproc.RETR_LIST, Imgproc.CHAIN_APP
 <h3>3. Enhancement qualité</h3>
 <p>Ordre d'application recommandé :</p>
 <ol>
-<li>Débruitage : <code>Imgproc.fastNlMeansDenoisingColored(src, dst, 10f, 10f, 7, 21)</code></li>
+<li>Débruitage : <code>Photo.fastNlMeansDenoisingColored(src, dst, 10f, 10f, 7, 21)</code> (<code>org.opencv.photo.Photo</code>, image à 3 canaux : convertir le RGBA avant)</li>
 <li>Sharpening (unsharp mask) :</li>
 </ol>
 <pre><code class="lang-kotlin">val blurred = Mat(); Imgproc.GaussianBlur(src, blurred, Size(0.0, 0.0), 3.0)
@@ -182,7 +189,7 @@ fun computeBlur(bmp: Bitmap): Double {
     var bytes: ByteArray
     do {
         val out = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, quality, out)
+        bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, quality, out)  // API 30+ ; avant : CompressFormat.WEBP
         bytes = out.toByteArray()
         quality -= 5
     } while (bytes.size / 1024 &gt; maxSizeKb &amp;&amp; quality &gt; 50)
@@ -198,6 +205,7 @@ fun computeBlur(bmp: Bitmap): Double {
 val inputImage = InputImage.fromBitmap(enhancedBitmap, 0)
 recognizer.process(inputImage)
     .addOnSuccessListener { visionText -&gt;
+        // Formats à adapter au pays (RIB : 20 chiffres en Tunisie, 24 au Maroc)
         val cin = Regex(&quot;&quot;&quot;[A-Z]\d{7}&quot;&quot;&quot;).find(visionText.text)?.value
         val rib = Regex(&quot;&quot;&quot;\d{20}&quot;&quot;&quot;).find(visionText.text)?.value
         // Luhn check sur carte, MRZ parser pour passeport
@@ -208,18 +216,19 @@ implementation 'com.google.mlkit:text-recognition:16.0.1'
 // Autres écritures via artefacts dédiés : text-recognition-chinese,
 // -devanagari, -japanese, -korean (un par script à reconnaître).</code></pre>
 <h3>7. Stockage temporaire sécurisé</h3>
-<pre><code class="lang-kotlin">// Fichier chiffré via EncryptedFile (Jetpack Security)
+<pre><code class="lang-kotlin">// Fichier chiffré via EncryptedFile (Jetpack Security) — bibliothèque dépréciée depuis la 1.1.0 :
+// nouveau projet = clé AES-GCM dans l'Android Keystore, ou Tink
 val encryptedFile = EncryptedFile.Builder(
     context, File(context.cacheDir, &quot;img_${uuid}.tmp&quot;),
     MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
-    EncryptedFile.FileEncryptionScheme.AES256_GCM_HASHED_FILENAME
+    EncryptedFile.FileEncryptionScheme.AES256_GCM_HKDF_4KB
 ).build()
 encryptedFile.openFileOutput().use { it.write(imageBytes) }
 
 // Purge automatique via WorkManager après upload ou 24 h</code></pre>
 <h3>8. Performance et gestion mémoire</h3>
-<pre><code class="lang-kotlin">// Processing asynchrone — toujours sur IO
-viewModelScope.launch(Dispatchers.IO) {
+<pre><code class="lang-kotlin">// Traitement d'image = calcul → Dispatchers.Default ; Dispatchers.IO pour lire/écrire/envoyer les fichiers
+viewModelScope.launch(Dispatchers.Default) {
     val result = processImage(bitmap)   // timeout : 5 s max
     withContext(Dispatchers.Main) { updateUI(result) }
 }
@@ -232,12 +241,12 @@ try { /* traitement */ } finally { mat.release() }
 imageView.load(uri) { size(800, 600); allowHardware(false) }</code></pre>
 <hr>
 <h2>Garde-fous / Anti-patterns / Pièges</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td>Traiter le Bitmap sur le thread principal</td><td>ANR / freeze UI</td><td><code>Dispatchers.IO</code> obligatoire</td></tr><tr><td>Ne pas appeler <code>mat.release()</code></td><td>OOM natif non détecté par GC Java</td><td>Bloc <code>try/finally</code> systématique</td></tr><tr><td>Stocker images brutes non chiffrées dans le cache</td><td>Fuite données KYC</td><td><code>EncryptedFile</code> + purge auto</td></tr><tr><td>Enhancement avant rectification perspective</td><td>Artefacts sur bords déformés</td><td>Toujours rectifier <strong>avant</strong> d'améliorer</td></tr><tr><td>Résolution 4K+ passée à ML Kit OCR</td><td>Lenteur sans gain qualité</td><td>Redimensionner à ≤ 2 MP avant OCR</td></tr><tr><td>Fallback silencieux en cas de qualité insuffisante</td><td>Données OCR corrompues</td><td>Rejet explicite + message utilisateur</td></tr><tr><td>Initialiser ML Kit dans le constructeur du ViewModel</td><td>Crash si contexte indisponible</td><td>Injection lazy ou Factory</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td>Traiter le Bitmap sur le thread principal</td><td>ANR / freeze UI</td><td><code>Dispatchers.Default</code> obligatoire</td></tr><tr><td>Ne pas appeler <code>mat.release()</code></td><td>OOM natif non détecté par GC Java</td><td>Bloc <code>try/finally</code> systématique</td></tr><tr><td>Stocker images brutes non chiffrées dans le cache</td><td>Fuite données KYC</td><td><code>EncryptedFile</code> + purge auto</td></tr><tr><td>Enhancement avant rectification perspective</td><td>Artefacts sur bords déformés</td><td>Toujours rectifier <strong>avant</strong> d'améliorer</td></tr><tr><td>Résolution 4K+ passée à ML Kit OCR</td><td>Lenteur sans gain qualité</td><td>Redimensionner à ≤ 2 MP avant OCR</td></tr><tr><td>Fallback silencieux en cas de qualité insuffisante</td><td>Données OCR corrompues</td><td>Rejet explicite + message utilisateur</td></tr><tr><td>Initialiser ML Kit dans le constructeur du ViewModel</td><td>Crash si contexte indisponible</td><td>Injection lazy ou Factory</td></tr></tbody></table>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>ML Kit Text Recognition v2</strong> : scripts pris en charge = latin, chinois, devanagari, japonais, coréen (un artefact bundled par script). L'arabe n'est PAS supporté nativement — pour de l'OCR arabe, prévoir Tesseract (tessdata <code>ara</code>) ou un service cloud.</li>
-<li><strong>CameraX 1.4+</strong> : utiliser <code>ZoomState</code> et <code>TapToFocus</code> via <code>CameraControl</code> plutôt que manipuler manuellement la mise au point.</li>
+<li><strong>CameraX 1.4+</strong> : utiliser <code>CameraControl.setZoomRatio()</code> et <code>startFocusAndMetering()</code> plutôt que manipuler manuellement la mise au point.</li>
 <li><strong>Kotlin Multiplatform</strong> : factoriser <code>processImage(ImageData) -&gt; ProcessedResult</code> dans <code>:shared</code> ; <code>CameraX</code> (Android) et <code>AVFoundation</code> (iOS) restent dans les modules platform via <code>expect</code>/<code>actual</code>.</li>
 <li><strong>Privacy by design</strong> : traitement 100 % on-device quand possible, pas de transfert d'image brute vers serveur, auto-delete après upload confirmé.</li>
 <li><strong>Profiling</strong> : utiliser Android Studio Profiler (Memory + CPU) sur un appareil physique mid-range (≤ 3 Go RAM) — les émulateurs masquent les fuites de mémoire native OpenCV.</li>

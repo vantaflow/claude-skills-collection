@@ -138,7 +138,7 @@ cp -r claude-skills-collection/skills/finance-tax-prep-checklist ~/.claude/skill
 <ul>
 <li>[ ] IFU (Imprimé Fiscal Unique) de chaque établissement bancaire / courtier</li>
 <li>[ ] Relevés PEA, assurance-vie : rachats, dividendes, plus-values réalisées</li>
-<li>[ ] Cryptomonnaies : export CSV des transactions 2025 (Koinly, CoinTracking, ou export brut)</li>
+<li>[ ] Cryptomonnaies : export CSV des transactions de l'année N-1 (Koinly, CoinTracking, ou export brut)</li>
 </ul>
 <h3>Charges déductibles &amp; réductions d'impôt</h3>
 <ul>
@@ -150,17 +150,18 @@ cp -r claude-skills-collection/skills/finance-tax-prep-checklist ~/.claude/skill
 <li>[ ] Frais de scolarité enfants : attestation établissement</li>
 </ul>
 <hr>
-<h2>Étape 3 — Timeline France 2025 (déclaration revenus 2024)</h2>
-<table><thead><tr><th>Date</th><th>Action</th></tr></thead><tbody><tr><td>Début avril 2025</td><td>Ouverture du service en ligne impots.gouv.fr</td></tr><tr><td>~22 mai 2025</td><td>Date limite zones 1 (dep. 1–19 + DOM)</td></tr><tr><td>~28 mai 2025</td><td>Date limite zones 2 (dep. 20–54)</td></tr><tr><td>~5 juin 2025</td><td>Date limite zones 3 (dep. 55–976)</td></tr><tr><td>Juillet–août</td><td>Avis d'imposition disponibles, ajustement taux PAS</td></tr></tbody></table>
+<h2>Étape 3 — Timeline France (repère : campagne 2026, revenus 2025)</h2>
+<table><thead><tr><th>Date</th><th>Action</th></tr></thead><tbody><tr><td>9 avril 2026</td><td>Ouverture du service en ligne impots.gouv.fr</td></tr><tr><td>19 mai 2026</td><td>Date limite de la déclaration papier</td></tr><tr><td>21 mai 2026</td><td>Date limite zone 1 (dép. 01–19 + non-résidents)</td></tr><tr><td>28 mai 2026</td><td>Date limite zone 2 (dép. 20–54, Corse comprise)</td></tr><tr><td>4 juin 2026</td><td>Date limite zone 3 (dép. 55–976, DOM compris)</td></tr><tr><td>Juillet–août</td><td>Avis d'imposition disponibles, ajustement taux PAS</td></tr></tbody></table>
+<blockquote>Les dates changent chaque année. Le calendrier 2027 (revenus 2026) n'était pas publié au 01/01/2027 : le vérifier sur impots.gouv.fr avant de donner une échéance.</blockquote>
 <blockquote>Pour les autres pays, demander à l'utilisateur ou consulter le site de l'administration fiscale locale.</blockquote>
 <hr>
 <h2>Étape 4 — Tableau de suivi (à personnaliser)</h2>
 <pre><code class="lang-markdown">| Document              | Statut     | Source                        | Notes              |
 |-----------------------|------------|-------------------------------|--------------------|
 | Fiche de paie déc.    | ✅ Reçu    | Espace RH / coffre-fort RH    |                    |
-| IFU Boursorama        | ⏳ Attente | Espace client &gt; Fiscalité     | Disponible fév.    |
+| IFU BoursoBank        | ⏳ Attente | Espace client &gt; Fiscalité     | Disponible fév.    |
 | Attestation dons      | ✅ Reçu    | Email association             | Montant : 150 €    |
-| Export crypto         | ❌ Manque  | Koinly export CSV 2024        | À faire            |</code></pre>
+| Export crypto         | ❌ Manque  | Koinly export CSV N-1         | À faire            |</code></pre>
 <hr>
 <h2>Étape 5 — Points à clarifier avec un comptable</h2>
 <p>Orienter vers un expert-comptable ou l'administration (impots.gouv.fr) pour :</p>
@@ -175,12 +176,12 @@ cp -r claude-skills-collection/skills/finance-tax-prep-checklist ~/.claude/skill
 <h2>Garde-fous et pièges fréquents</h2>
 <ul>
 <li><strong>IFU manquant</strong> : disponible mi-février ; ne pas déclarer avant réception sinon correction obligatoire.</li>
-<li><strong>Frais réels</strong> : option irrévocable pour l'année ; vérifier si gain &gt; abattement 10 % avant de cocher.</li>
-<li><strong>Cryptomonnaies</strong> : obligation déclarative dès la première cession taxable (art. 150 VH bis CGI) ; chaque swap crypto/crypto peut être taxable selon jurisprudence 2024.</li>
+<li><strong>Frais réels</strong> : option à refaire chaque année ; vérifier si gain &gt; abattement 10 % avant de choisir (modifiable ensuite par le service de correction en ligne).</li>
+<li><strong>Cryptomonnaies</strong> : cessions contre euros imposables, sauf si leur total de l'année ne dépasse pas 305 € (art. 150 VH bis CGI) ; un échange crypto/crypto sans soulte n'est pas imposé l'année de l'échange. Comptes ouverts sur une plateforme étrangère à déclarer chaque année (formulaire 3916-bis, amende de 750 € par compte omis). Règles à revérifier sur impots.gouv.fr.</li>
 <li><strong>Déclaration pré-remplie ≠ déclaration juste</strong> : toujours vérifier les cases pré-remplies (revenus étrangers, AEA, frais réels oubliés).</li>
 <li><strong>Délai de reprise</strong> : l'administration peut redresser jusqu'à 3 ans (N+3) ; conserver tous justificatifs au moins 3 ans après l'avis.</li>
-<li><strong>Pénalités de retard</strong> : 10 % du montant dû après mise en demeure, intérêts de retard 0,2 %/mois.</li>
-<li><strong>Option frais réels déclarée en ligne</strong> : cocher la case 1AK/1BK ET saisir le montant ; oublier le montant = 0 € déductible.</li>
+<li><strong>Pénalités de retard</strong> : 10 % sans mise en demeure, 20 % si dépôt dans les 30 jours d'une mise en demeure, 40 % au-delà ; plus intérêts de retard 0,2 %/mois.</li>
+<li><strong>Option frais réels déclarée en ligne</strong> : saisir le montant en case 1AK/1BK ; sans montant, l'abattement de 10 % s'applique.</li>
 </ul>
 <hr>
 <h2>Règles du skill</h2>

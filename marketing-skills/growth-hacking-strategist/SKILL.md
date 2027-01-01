@@ -31,7 +31,8 @@ K = invitations_envoyées_par_user × taux_conversion_invitation
 Utiliser le framework ICE pour prioriser les expériences :
 
 ```
-Score ICE = (Impact × Confiance × Facilité) / 3
+Score ICE = (Impact + Confiance + Facilité) / 3
+# Variante courante : Impact × Confiance × Facilité (sans diviser) ; garder la même méthode partout
 # Impact  : 1-10 (combien ça déplace la métrique nord ?)
 # Confiance : 1-10 (données probantes ?)
 # Facilité : 1-10 (effort d'implémentation inversé)
@@ -47,8 +48,8 @@ Critères de décision :
 
 Tester 3 à 5 canaux en parallèle avec un budget fixe, mesurer le CAC réel :
 
-```bash
-# Template de suivi CAC par canal (CSV / Google Sheets)
+Template de suivi CAC par canal (CSV / Google Sheets) :
+```csv
 Canal,Dépense,Inscriptions,Activations,CAC_brut,CAC_activé
 SEO,0,450,180,0,0
 Paid_Google,1200,95,62,12.6,19.4
@@ -88,7 +89,7 @@ Checklist onboarding haute conversion :
 ### 5. Rétention — analyser par cohorte
 
 ```sql
--- Courbe de rétention par semaine d'inscription (BigQuery / Redshift)
+-- Courbe de rétention par semaine d'inscription (BigQuery ; Redshift : DATE_TRUNC('week', …) et DATEDIFF)
 SELECT
   DATE_TRUNC(first_seen, WEEK) AS cohort_week,
   DATE_DIFF(activity_date, first_seen, DAY) AS day_number,
@@ -158,7 +159,7 @@ Cadence recommandée :
 ## Anti-patterns et pièges
 
 - **Scaler avant product-market fit** : dépenser en paid ads quand la rétention J30 < 20 % = argent brûlé.
-- **Dark patterns** : faux comptes à rebours, abonnements cachés, désinscription difficile — détruisent la confiance et exposent aux régulations (RGPD, DSA 2026).
+- **Dark patterns** : faux comptes à rebours, abonnements cachés, désinscription difficile — détruisent la confiance et exposent aux sanctions (RGPD, DSA art. 25 pour les plateformes en ligne, droit de la consommation).
 - **Optimiser une étape isolée** : améliorer le taux d'inscription sans regarder le taux d'activation fausse les métriques.
 - **Tests A/B trop courts** : conclure avant la taille d'échantillon requise → faux positifs. Utiliser un calculateur de puissance statistique.
 - **Ignorer les cohortes** : les métriques agrégées cachent la dégradation de rétention sur les nouvelles cohortes.

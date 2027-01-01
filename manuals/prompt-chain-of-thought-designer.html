@@ -98,7 +98,14 @@ cp -r claude-skills-collection/skills/prompt-chain-of-thought-designer ~/.claude
 <h1>Chain of Thought Designer</h1>
 <h2>Critères de décision — Quand utiliser CoT ?</h2>
 <table><thead><tr><th>Situation</th><th>Approche recommandée</th></tr></thead><tbody><tr><td>Réponse factuelle simple</td><td>Prompt direct, pas de CoT</td></tr><tr><td>Calcul ou logique multi-étapes</td><td><strong>Zero-shot CoT</strong></td></tr><tr><td>Tâche répétitive avec format strict</td><td><strong>Structured CoT</strong></td></tr><tr><td>Erreurs fréquentes sur un type de raisonnement</td><td><strong>Few-shot CoT</strong></td></tr><tr><td>Agents autonomes / tool calling</td><td><strong>Self-consistency + vérification</strong></td></tr><tr><td>Sortie critique (finance, médical, code)</td><td><strong>CoT + validation explicite</strong></td></tr></tbody></table>
-<p>Règle de base : si un humain expert ferait une brouillon avant de répondre, utilisez CoT.</p>
+<p>Règle de base : si un humain expert ferait un brouillon avant de répondre, utilisez CoT.</p>
+<p><strong>D'abord, vérifier si le modèle raisonne déjà.</strong> Les modèles Claude actuels, GPT (5 et suivants) et Gemini (3 et suivants) ont un raisonnement intégré. Avec eux :</p>
+<ul>
+<li>régler la profondeur par l'API (<code>output_config.effort</code> chez Claude, <code>reasoning.effort</code> chez OpenAI), pas par « raisonne étape par étape » ;</li>
+<li>donner l'objectif, les contraintes et le format, et laisser le modèle choisir ses étapes ;</li>
+<li>ne pas demander de recopier le raisonnement interne dans la réponse : tokens payés deux fois, et refus possible chez Claude (<code>stop_details.category: &quot;reasoning_extraction&quot;</code>). Pour l'afficher, lire les blocs de raisonnement résumés que renvoie l'API. Demander une <strong>justification courte</strong> de la réponse reste possible.</li>
+</ul>
+<p>Les patterns ci-dessous servent surtout aux modèles sans raisonnement intégré (petits modèles, modèles locaux), ou quand une procédure métier doit être suivie et tracée étape par étape.</p>
 <hr>
 <h2>Étape 1 — Cadrer la tâche</h2>
 <p>Répondre à ces 4 questions avant de concevoir le prompt :</p>
@@ -152,7 +159,8 @@ Réponse : 18h00.
 ---
 Maintenant résous : [NOUVELLE QUESTION]</code></pre>
 <h3>Self-Consistency (pour tâches critiques)</h3>
-<p>Demander N raisonnements indépendants, prendre la réponse majoritaire :</p>
+<p>Lancer N <strong>appels séparés</strong> du même prompt (5 par exemple) et prendre la réponse majoritaire, côté code. Dans un seul appel, les raisonnements s'influencent et ne sont pas indépendants.</p>
+<p>Variante économique en un seul appel (autocritique, moins fiable) :</p>
 <pre><code>Résous ce problème de 3 façons différentes, en partant d'angles différents.
 Compare tes 3 réponses. Si elles divergent, identifie l'erreur et corrige.
 Donne ensuite ta réponse finale.</code></pre>
@@ -214,10 +222,10 @@ CoT correct : 1 machine = 1 pièce en 5 min → 100 machines = 100 pièces en 5 
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>Séparer raisonnement et réponse</strong> avec des balises XML (<code>&lt;thinking&gt;...&lt;/thinking&gt;</code> puis <code>&lt;answer&gt;...&lt;/answer&gt;</code>) — Claude et GPT-4o les respectent mieux que les headers Markdown dans les pipelines programmatiques.</li>
+<li><strong>Séparer raisonnement et réponse</strong> : sur un modèle sans raisonnement intégré, avec des balises XML (<code>&lt;thinking&gt;...&lt;/thinking&gt;</code> puis <code>&lt;answer&gt;...&lt;/answer&gt;</code>) ; sur les autres, l'API sépare déjà les deux.</li>
 <li><strong>Préférer l'anglais</strong> pour les instructions de raisonnement sur les benchmarks numériques et logiques — les modèles ont été davantage entraînés en anglais sur ces domaines.</li>
-<li><strong>Limiter la température</strong> (0.0–0.3) pour les tâches de raisonnement logique strict ; monter à 0.5–0.7 uniquement pour la génération créative avec CoT.</li>
-<li><strong>Cacher le raisonnement</strong> à l'utilisateur final si nécessaire : générer en deux appels (1er appel CoT interne, 2e appel synthèse uniquement).</li>
+<li><strong>Limiter la température</strong> (0.0–0.3) pour les tâches de raisonnement logique strict, quand le modèle accepte ce paramètre. Les modèles Claude actuels le refusent (erreur 400) et les Gemini récents l'ont déprécié.</li>
+<li><strong>Cacher le raisonnement</strong> à l'utilisateur final si nécessaire : raisonnement intégré non affiché, ou deux appels (1er appel CoT interne, 2e appel synthèse uniquement).</li>
 <li><strong>Versionner les prompts CoT</strong> comme du code — un changement mineur de formulation peut dégrader significativement les performances.</li>
 </ul>
 </article>

@@ -107,10 +107,11 @@ npx cypress open          # génère la structure + ouvre l'UI de sélection</co
     commands.ts ← commandes personnalisées
     e2e.ts      ← hooks globaux (beforeEach, etc.)
 cypress.config.ts</code></pre>
-<p><code>cypress.config.ts</code> minimal (Cypress 13+) :</p>
+<p><code>cypress.config.ts</code> minimal (Cypress 16 : Node 22, 24 ou 26) :</p>
 <pre><code class="lang-ts">import { defineConfig } from 'cypress';
 
 export default defineConfig({
+  expose: { api_url: 'https://staging-api.example.com' }, // valeurs publiques (section 7)
   e2e: {
     baseUrl: 'http://localhost:3000',
     viewportWidth: 1280,
@@ -155,8 +156,10 @@ cy.get('[data-testid=&quot;submit-order&quot;]').click();</code></pre>
 });
 
 Cypress.Commands.add('visitAs', (role: 'admin' | 'user', path: string) =&gt; {
-  const creds = Cypress.env(`credentials_${role}`);
-  cy.login(creds.email, creds.password);
+  const keys = [`${role}_email`, `${role}_password`];
+  cy.env(keys).then((env) =&gt; {
+    cy.login(env[keys[0]], env[keys[1]]);
+  });
   cy.visit(path);
 });</code></pre>
 <p><code>cypress/support/index.d.ts</code> (typage) :</p>
@@ -168,8 +171,8 @@ Cypress.Commands.add('visitAs', (role: 'admin' | 'user', path: string) =&gt; {
 }</code></pre>
 <p>Règle : <strong>ne jamais dupliquer la logique de login dans chaque spec</strong> — une commande, un seul endroit à maintenir.</p>
 <h2>5. Fixtures et données de test</h2>
-<pre><code class="lang-json">// cypress/fixtures/user.json
-{
+<p><code>cypress/fixtures/user.json</code> (du JSON strict : pas de commentaire) :</p>
+<pre><code class="lang-json">{
   &quot;email&quot;: &quot;test@example.com&quot;,
   &quot;name&quot;: &quot;Alice Dupont&quot;,
   &quot;role&quot;: &quot;admin&quot;
@@ -203,18 +206,23 @@ cy.intercept('GET', '/api/cart').as('getCart');
 cy.wait('@getCart').its('response.statusCode').should('eq', 200);</code></pre>
 <p>Critère : utiliser <code>cy.intercept()</code> + <code>cy.wait('@alias')</code> systématiquement à la place de <code>cy.wait(ms)</code>.</p>
 <h2>7. Gestion des variables d'environnement</h2>
-<p><code>cypress.env.json</code> (gitignore) :</p>
+<p><code>Cypress.env()</code> est supprimé dans Cypress 16. Deux API le remplacent :</p>
+<ul>
+<li><strong><code>cy.env([...])</code></strong> pour les secrets : commande asynchrone qui ne livre que les clés demandées ;</li>
+<li><strong><code>Cypress.expose('clé')</code></strong> pour les valeurs publiques : synchrone, mais lisible par toute la page testée — jamais de secret.</li>
+</ul>
+<p><code>cypress.env.json</code> (gitignore), lu par <code>cy.env()</code> :</p>
 <pre><code class="lang-json">{
-  &quot;credentials_admin&quot;: { &quot;email&quot;: &quot;admin@example.com&quot;, &quot;password&quot;: &quot;secret&quot; },
-  &quot;api_url&quot;: &quot;https://staging-api.example.com&quot;
+  &quot;admin_email&quot;: &quot;admin@example.com&quot;,
+  &quot;admin_password&quot;: &quot;&lt;mot-de-passe-du-compte-de-test&gt;&quot;
 }</code></pre>
 <p>En CI (GitHub Actions) :</p>
 <pre><code class="lang-yaml">- name: Run Cypress
-  run: npx cypress run --headless
+  run: npx cypress run
   env:
-    CYPRESS_credentials_admin: '{&quot;email&quot;:&quot;${{ secrets.ADMIN_EMAIL }}&quot;,&quot;password&quot;:&quot;${{ secrets.ADMIN_PASS }}&quot;}'
-    CYPRESS_api_url: ${{ secrets.STAGING_API_URL }}</code></pre>
-<p>Accès dans les tests : <code>Cypress.env('api_url')</code>.</p>
+    CYPRESS_admin_email: ${{ secrets.ADMIN_EMAIL }}
+    CYPRESS_admin_password: ${{ secrets.ADMIN_PASS }}</code></pre>
+<p>Accès dans les tests : <code>cy.env(['admin_email']).then(({ admin_email }) =&gt; { … })</code> et <code>Cypress.expose('api_url')</code>.</p>
 <h2>8. Intégration CI</h2>
 <pre><code class="lang-yaml"># .github/workflows/e2e.yml
 name: E2E
@@ -224,7 +232,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: cypress-io/github-action@v6
+      - uses: cypress-io/github-action@ff1bfba8c015f37c569bbd298653c288a1914cb6 # v7.4.12
         with:
           start: npm run dev
           wait-on: 'http://localhost:3000'

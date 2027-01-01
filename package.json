@@ -1,18 +1,19 @@
 {
   "name": "claude-skills-collection",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "348 professional skills for Claude Code — dev, cloud, security, AI/ML, business, and more",
   "author": "Vanta Flow",
   "license": "MIT",
   "scripts": {
     "check": "node scripts/check-skills.mjs",
     "check:routing": "node scripts/check-routing.mjs",
+    "check:examples": "node scripts/check-examples.mjs",
     "build:skills": "node scripts/build-skills.mjs",
     "build:library": "node scripts/build-library.mjs",
     "build:manuals": "node scripts/build-manuals.mjs",
     "build:catalog": "node scripts/build-catalog.mjs",
     "build:marketplace": "node scripts/build-marketplace.mjs",
-    "build": "npm run check && npm run check:routing && npm run build:skills && npm run build:library && npm run build:manuals && npm run build:catalog && npm run build:marketplace",
+    "build": "npm run check && npm run check:routing && npm run check:examples && npm run build:skills && npm run build:library && npm run build:manuals && npm run build:catalog && npm run build:marketplace",
     "test": "node scripts/test.mjs"
   },
   "repository": {
@@ -37,6 +38,7 @@
     ".claude-plugin",
     "docs",
     "skills.json",
+    "CHANGELOG.md",
     "README.md",
     "README.en.md",
     "SECURITY.md",

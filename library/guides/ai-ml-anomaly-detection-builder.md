@@ -23,7 +23,7 @@ description: Conception de systèmes de détection d'anomalies (statistique, ML,
 
 ```
 Données labellisées suffisantes ?
-├─ OUI → XGBoost / LightGBM avec class_weight + seuil F1-optimal
+├─ OUI → XGBoost / LightGBM avec scale_pos_weight + seuil F1-optimal
 │         (baseline solide, explicable, rapide)
 └─ NON
     ├─ Données tabulaires basses dimensions (< 50 features) ?
@@ -31,7 +31,7 @@ Données labellisées suffisantes ?
     │       si résultats insuffisants → One-Class SVM (kernel RBF)
     ├─ Séries temporelles ?
     │   ├─ Courte fenêtre (< 1 h) → SARIMA residuals ou STL decomposition
-    │   └─ Longue séquence → LSTM Autoencoder ou Transformer (TadGAN, Anomaly Transformer)
+    │   └─ Longue séquence → LSTM Autoencoder, GAN (TadGAN) ou Transformer (Anomaly Transformer)
     ├─ Images / texte ?
     │   └─ Autoencoder convolutif ou VAE + seuil sur reconstruction error
     └─ Logs / événements discrets ?
@@ -46,20 +46,23 @@ Données labellisées suffisantes ?
 import pandas as pd
 from sklearn.preprocessing import RobustScaler
 
-df = pd.read_parquet("data/raw.parquet")
+df = pd.read_parquet("data/raw.parquet").set_index("timestamp").sort_index()
 
-# 1. Statistiques glissantes (features temporelles)
+# 1. Statistiques glissantes (features temporelles) — fenêtres en temps : "5min", pas 5 lignes
 for w in [5, 30, 60]:  # minutes
-    df[f"mean_{w}m"] = df["value"].rolling(w).mean()
-    df[f"std_{w}m"]  = df["value"].rolling(w).std()
+    df[f"mean_{w}m"] = df["value"].rolling(f"{w}min").mean()
+    df[f"std_{w}m"]  = df["value"].rolling(f"{w}min").std()
 
 # 2. Ratios / deltas — souvent plus discriminants que la valeur brute
 df["pct_change"] = df["value"].pct_change()
-df["z_score"]    = (df["value"] - df["value"].rolling(60).mean()) / df["value"].rolling(60).std()
+df["z_score"]    = (df["value"] - df["mean_60m"]) / df["std_60m"]
 
-# 3. Normalisation robuste (insensible aux outliers existants)
+# 3. Normalisation robuste (insensible aux outliers existants) — fit sur le train uniquement
+df = df.dropna(subset=features)
+split = int(len(df) * 0.8)                      # découpage chronologique
 scaler = RobustScaler()
-X = scaler.fit_transform(df[features].dropna())
+X_train = scaler.fit_transform(df[features].iloc[:split])
+X_test  = scaler.transform(df[features].iloc[split:])
 ```
 
 **Pièges fréquents en préparation :**
@@ -99,17 +102,22 @@ class LSTMAutoencoder(nn.Module):
         self.encoder = nn.LSTM(n_features, hidden, batch_first=True)
         self.bottleneck = nn.Linear(hidden, latent)
         self.expand     = nn.Linear(latent, hidden)
-        self.decoder    = nn.LSTM(hidden, n_features, batch_first=True)
+        self.decoder    = nn.LSTM(hidden, hidden, batch_first=True)
+        # Sortie linéaire : un LSTM seul ne sort que dans [-1, 1] et ne peut pas
+        # reconstruire des données normalisées par RobustScaler
+        self.head       = nn.Linear(hidden, n_features)
 
     def forward(self, x):
-        enc_out, _ = self.encoder(x)
-        h = torch.relu(self.bottleneck(enc_out))
-        h = torch.relu(self.expand(h))
+        _, (h_n, _) = self.encoder(x)
+        z = self.bottleneck(h_n[-1])                    # UN vecteur par séquence : vrai goulot
+        h = torch.relu(self.expand(z)).unsqueeze(1).repeat(1, x.size(1), 1)
         dec_out, _ = self.decoder(h)
-        return dec_out
+        return self.head(dec_out)
 
-# Score = MSE de reconstruction par séquence
-recon_error = ((x_test - model(x_test)) ** 2).mean(dim=(1, 2))
+# Score = MSE de reconstruction par séquence (modèle entraîné sur des séquences normales)
+model.eval()
+with torch.no_grad():
+    recon_error = ((x_test - model(x_test)) ** 2).mean(dim=(1, 2))
 ```
 
 ### Baseline statistique (toujours comparer)
@@ -134,6 +142,7 @@ from sklearn.metrics import precision_recall_curve, f1_score
 import numpy as np
 
 # Si labels disponibles : maximiser F1 ou recall à precision minimale acceptable
+# y_true et scores viennent du jeu de VALIDATION : calibrer sur le test fausse l'évaluation de l'étape 6
 precision, recall, thresholds = precision_recall_curve(y_true, scores)
 min_precision = 0.30  # tolérance aux faux positifs
 mask = precision[:-1] >= min_precision
@@ -212,11 +221,14 @@ for msg in consumer:
 ```python
 # Calculer le Population Stability Index (PSI) pour détecter le drift
 def psi(expected, actual, buckets=10):
-    def scale(x):
-        counts, _ = np.histogram(x, bins=buckets)
-        return (counts + 1e-9) / len(x)  # éviter division par 0
-    e, a = scale(expected), scale(actual)
-    return np.sum((a - e) * np.log(a / e))
+    # Mêmes bornes pour les deux échantillons (quantiles de la référence) :
+    # des bornes recalculées sur chacun masqueraient le décalage
+    edges = np.quantile(expected, np.linspace(0, 1, buckets + 1)[1:-1])
+    def share(x):
+        counts = np.bincount(np.searchsorted(edges, x), minlength=buckets)
+        return np.clip(counts / len(x), 1e-4, None)  # éviter log(0)
+    e, a = share(expected), share(actual)
+    return float(np.sum((a - e) * np.log(a / e)))
 
 psi_score = psi(scores_train, scores_production_last_week)
 # PSI > 0.2 → recalibration urgente ; 0.1–0.2 → surveiller
@@ -234,7 +246,7 @@ psi_score = psi(scores_train, scores_production_last_week)
 | Anti-pattern | Conséquence | Correction |
 |---|---|---|
 | Scaler fitté sur tout le dataset | Data leakage, faux bons résultats | Fit scaler uniquement sur train |
-| Contamination Isolation Forest = 0.5 par défaut | Trop d'anomalies détectées | Estimer le vrai ratio ou utiliser `score_samples` + seuil manuel |
+| `contamination` d'Isolation Forest choisi au hasard (défaut `"auto"`, maximum 0.5) | Trop ou trop peu d'anomalies signalées par `predict` | Estimer le vrai ratio ou utiliser `score_samples` + seuil manuel |
 | Évaluer uniquement sur accuracy | Ignorer toutes les vraies anomalies | AUC-PR obligatoire |
 | Threshold codé en dur sans monitoring | Dérive silencieuse en prod | PSI + recalibration périodique |
 | Un seul détecteur en production | Point de défaillance unique | Ensemble : vote majoritaire sur 2-3 détecteurs |
@@ -254,7 +266,7 @@ pip install drain3                           # parsing de logs
 ```
 
 - **PyOD** : 40+ algorithmes unifiés, API sklearn-compatible.
-- **Alibi-Detect** : drift detection + outlier, prêt production.
+- **Alibi-Detect** : drift detection + outlier. Licence Business Source License 1.1, et non open source : vérifier ses conditions avant un usage commercial en production (alternative Apache 2.0 pour le drift : `evidently`).
 - **River** : détection en ligne (streaming), mise à jour incrémentale.
 - **Stumpy** : Matrix Profile, excellent pour motifs répétitifs dans les séries temporelles.
 

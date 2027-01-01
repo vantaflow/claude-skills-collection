@@ -100,14 +100,15 @@ cp -r claude-skills-collection/skills/ai-ml-computer-vision-guide ~/.claude/skil
 <hr>
 <h2>1. Choisir la bonne tâche et le bon modèle</h2>
 <h3>Critères de décision</h3>
-<table><thead><tr><th>Besoin</th><th>Tâche</th><th>Modèles recommandés (2026)</th></tr></thead><tbody><tr><td>« Qu'est-ce que c'est ? »</td><td>Classification</td><td>EfficientNetV2, ConvNeXt-v2, ViT-S/16</td></tr><tr><td>« Où est l'objet ? » (boîtes)</td><td>Détection</td><td>YOLOv10/v11, RT-DETR, Co-DETR</td></tr><tr><td>« Pixel par pixel, quelle classe ? »</td><td>Segmentation sémantique</td><td>SegFormer-B4, OneFormer</td></tr><tr><td>« Chaque instance séparément ? »</td><td>Segmentation d'instance</td><td>Mask2Former, YOLOv8-seg</td></tr><tr><td>« N'importe quel objet à prompter »</td><td>Segmentation zéro-shot</td><td>SAM 2 (Meta)</td></tr><tr><td>Traitement bas-niveau (filtrage, calibration)</td><td>Vision classique</td><td>OpenCV (pas de DL)</td></tr></tbody></table>
+<table><thead><tr><th>Besoin</th><th>Tâche</th><th>Modèles recommandés (2026)</th></tr></thead><tbody><tr><td>« Qu'est-ce que c'est ? »</td><td>Classification</td><td>EfficientNetV2, ConvNeXt-v2, ViT-S/16</td></tr><tr><td>« Où est l'objet ? » (boîtes)</td><td>Détection</td><td>YOLO26, YOLO11, RT-DETR, Co-DETR</td></tr><tr><td>« Pixel par pixel, quelle classe ? »</td><td>Segmentation sémantique</td><td>SegFormer-B4, OneFormer</td></tr><tr><td>« Chaque instance séparément ? »</td><td>Segmentation d'instance</td><td>Mask2Former, YOLO26-seg</td></tr><tr><td>« N'importe quel objet à prompter »</td><td>Segmentation zéro-shot</td><td>SAM 3 (Meta, prompts texte ou image), SAM 2</td></tr><tr><td>Traitement bas-niveau (filtrage, calibration)</td><td>Vision classique</td><td>OpenCV (pas de DL)</td></tr></tbody></table>
 <p><strong>Règle de décision rapide :</strong></p>
 <ul>
-<li>Contraintes temps réel &amp; edge → YOLO (v10+) ou EfficientDet</li>
+<li>Contraintes temps réel &amp; edge → YOLO26 (nouveau projet) ou YOLO11</li>
 <li>Précision maximale, budget GPU → Co-DETR, Mask2Former</li>
-<li>Peu de données (&lt; 500 images) → fine-tuning d'un modèle fondation (SAM 2, DINOv2)</li>
-<li>Mobile/embarqué → MobileNetV4, YOLO-NAS-s, TFLite</li>
+<li>Peu de données (&lt; 500 images) → fine-tuning d'un modèle fondation (SAM 3, DINOv3)</li>
+<li>Mobile/embarqué → MobileNetV4, YOLO26n, LiteRT (ex-TFLite)</li>
 </ul>
+<p><strong>Licence à vérifier avant de choisir</strong> : les modèles et le paquet Ultralytics (YOLOv8, YOLO11, YOLO26…) sont sous AGPL-3.0. Un produit à code fermé demande une licence Enterprise payante. SAM 3 et DINOv3 ont leur propre licence Meta, à accepter sur Hugging Face.</p>
 <hr>
 <h2>2. Préparer le dataset</h2>
 <h3>Structure de dossiers (classification)</h3>
@@ -118,11 +119,16 @@ cp -r claude-skills-collection/skills/ai-ml-computer-vision-guide ~/.claude/skil
   val/
   test/</code></pre>
 <h3>Outils d'annotation recommandés</h3>
-<table><thead><tr><th>Outil</th><th>Détection</th><th>Segmentation</th><th>Gratuit</th></tr></thead><tbody><tr><td>CVAT (auto-annotate avec SAM)</td><td>✓</td><td>✓</td><td>✓</td></tr><tr><td>Roboflow</td><td>✓</td><td>✓</td><td>freemium</td></tr><tr><td>LabelImg</td><td>✓</td><td>✗</td><td>✓</td></tr></tbody></table>
+<table><thead><tr><th>Outil</th><th>Détection</th><th>Segmentation</th><th>Gratuit</th></tr></thead><tbody><tr><td>CVAT (auto-annotate avec SAM)</td><td>✓</td><td>✓</td><td>✓</td></tr><tr><td>Roboflow</td><td>✓</td><td>✓</td><td>freemium</td></tr><tr><td>Label Studio (remplace LabelImg, qui n'est plus développé)</td><td>✓</td><td>✓</td><td>✓</td></tr></tbody></table>
 <h3>Convertir vers YOLO format (depuis COCO)</h3>
-<pre><code class="lang-bash">pip install roboflow
-# ou directement via la CLI Roboflow
-roboflow convert -f yolov8 -i coco_annotations.json -o ./yolo_dataset</code></pre>
+<pre><code class="lang-python">from ultralytics.data.converter import convert_coco
+
+convert_coco(
+    labels_dir=&quot;annotations/&quot;,     # dossier des fichiers JSON COCO
+    save_dir=&quot;yolo_dataset/&quot;,
+    use_segments=False,            # True pour la segmentation
+    cls91to80=False,               # True seulement pour les classes officielles de COCO
+)</code></pre>
 <h3>Vérifier la distribution des classes</h3>
 <pre><code class="lang-python">from collections import Counter
 import json
@@ -145,11 +151,13 @@ for cid, n in counts.most_common():
 <pre><code class="lang-python">import albumentations as A
 from albumentations.pytorch import ToTensorV2
 
+# Syntaxe Albumentations 2.x. Le paquet `albumentations` (MIT) est archivé depuis 2025 ;
+# son successeur `albumentationsx` est sous AGPL-3.0 ou licence commerciale.
 train_transform = A.Compose([
-    A.RandomResizedCrop(640, 640, scale=(0.5, 1.0)),
+    A.RandomResizedCrop(size=(640, 640), scale=(0.5, 1.0)),
     A.HorizontalFlip(p=0.5),
     A.ColorJitter(brightness=0.3, contrast=0.3, saturation=0.2, hue=0.05, p=0.7),
-    A.GaussNoise(var_limit=(10, 50), p=0.3),
+    A.GaussNoise(std_range=(0.01, 0.03), p=0.3),   # fraction de l'intensité max ; var_limit n'existe plus
     A.MotionBlur(blur_limit=7, p=0.2),
     A.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
     ToTensorV2(),
@@ -160,6 +168,7 @@ val_transform = A.Compose([
     A.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
     ToTensorV2(),
 ])</code></pre>
+<p>Ce pipeline sert à vos propres boucles PyTorch. Ultralytics applique déjà ses augmentations et sa normalisation (pixels ramenés entre 0 et 1, sans mean/std ImageNet) : ne pas normaliser deux fois.</p>
 <p><strong>Augmentations avancées :</strong></p>
 <ul>
 <li><code>Mosaic</code> (4 images en une) : intégrée dans YOLOv8+, activer avec <code>mosaic=1.0</code></li>
@@ -167,12 +176,12 @@ val_transform = A.Compose([
 <li><code>CopyPaste</code> : excellent pour les objets rares ou petits</li>
 </ul>
 <hr>
-<h2>4. Entraîner avec YOLOv8/v10 (cas le plus courant)</h2>
+<h2>4. Entraîner avec YOLO (cas le plus courant)</h2>
 <pre><code class="lang-bash">pip install ultralytics</code></pre>
 <pre><code class="lang-python">from ultralytics import YOLO
 
 # Entraînement détection
-model = YOLO(&quot;yolov8m.pt&quot;)  # n/s/m/l/x selon le compromis taille/perf
+model = YOLO(&quot;yolo26m.pt&quot;)  # n/s/m/l/x selon le compromis taille/perf
 results = model.train(
     data=&quot;dataset.yaml&quot;,       # chemins train/val/test + noms de classes
     epochs=100,
@@ -211,7 +220,7 @@ optimizer = torch.optim.AdamW([
 scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=30)</code></pre>
 <hr>
 <h2>5. Métriques et évaluation</h2>
-<table><thead><tr><th>Tâche</th><th>Métrique principale</th><th>Métriques secondaires</th></tr></thead><tbody><tr><td>Classification</td><td>Top-1 Accuracy</td><td>Top-5, F1 par classe</td></tr><tr><td>Détection</td><td>mAP@0.5:0.95</td><td>mAP@0.5, precision, recall par classe</td></tr><tr><td>Segmentation</td><td>mIoU</td><td>Dice, precision par classe</td></tr></tbody></table>
+<table><thead><tr><th>Tâche</th><th>Métrique principale</th><th>Métriques secondaires</th></tr></thead><tbody><tr><td>Classification</td><td>Top-1 Accuracy</td><td>Top-5, F1 par classe</td></tr><tr><td>Détection</td><td>mAP@0.5:0.95</td><td>mAP@0.5, precision, recall par classe</td></tr><tr><td>Segmentation sémantique</td><td>mIoU</td><td>Dice, precision par classe</td></tr><tr><td>Segmentation d'instance</td><td>mAP des masques @0.5:0.95</td><td>mAP@0.5</td></tr></tbody></table>
 <pre><code class="lang-python"># Matrice de confusion (classification)
 from sklearn.metrics import classification_report, ConfusionMatrixDisplay
 import matplotlib.pyplot as plt
@@ -233,10 +242,16 @@ session = ort.InferenceSession(&quot;model.onnx&quot;, providers=[&quot;CUDAExec
 input_name = session.get_inputs()[0].name
 outputs = session.run(None, {input_name: img_tensor.numpy()})</code></pre>
 <h3>Quantification INT8 (TensorRT)</h3>
-<pre><code class="lang-bash"># Via trtexec
-trtexec --onnx=model.onnx --int8 --saveEngine=model_int8.trt --minShapes=input:1x3x640x640 --maxShapes=input:8x3x640x640</code></pre>
+<pre><code class="lang-bash"># 1. Quantifier hors ligne avec des images de calibration représentatives
+#    (TensorRT 11 a retiré --int8 et --calib de trtexec)
+pip install --extra-index-url https://pypi.nvidia.com &quot;nvidia-modelopt[all]&quot;
+python -m modelopt.onnx.quantization --onnx_path model.onnx \
+  --calibration_data calib.npz --output_path model_int8.onnx
+
+# 2. Construire le moteur. Modèle exporté en taille fixe (dynamic=False) : pas de --minShapes/--maxShapes
+trtexec --onnx=model_int8.onnx --saveEngine=model_int8.engine</code></pre>
 <h3>Comparatif formats de déploiement</h3>
-<table><thead><tr><th>Format</th><th>Latence</th><th>Taille</th><th>Compatibilité</th></tr></thead><tbody><tr><td>PyTorch (FP32)</td><td>baseline</td><td>baseline</td><td>GPU/CPU Python</td></tr><tr><td>ONNX (FP32)</td><td>−10 à −20 %</td><td>=</td><td>Multi-runtime, multi-OS</td></tr><tr><td>TensorRT INT8</td><td>−50 à −80 %</td><td>/4</td><td>NVIDIA GPU uniquement</td></tr><tr><td>TFLite INT8</td><td>−40 %</td><td>/4</td><td>Mobile Android/iOS</td></tr><tr><td>Core ML</td><td>−30 %</td><td>/2</td><td>Apple silicon</td></tr></tbody></table>
+<table><thead><tr><th>Format</th><th>Latence</th><th>Taille</th><th>Compatibilité</th></tr></thead><tbody><tr><td>PyTorch (FP32)</td><td>baseline</td><td>baseline</td><td>GPU/CPU Python</td></tr><tr><td>ONNX (FP32)</td><td>−10 à −20 %</td><td>=</td><td>Multi-runtime, multi-OS</td></tr><tr><td>TensorRT INT8</td><td>−50 à −80 %</td><td>/4</td><td>NVIDIA GPU uniquement</td></tr><tr><td>LiteRT (ex-TFLite) INT8</td><td>−40 %</td><td>/4</td><td>Mobile Android/iOS</td></tr><tr><td>Core ML</td><td>−30 %</td><td>/2</td><td>Apple silicon</td></tr></tbody></table>
 <hr>
 <h2>7. Garde-fous, anti-patterns et pièges</h2>
 <h3>Pièges classiques</h3>
@@ -244,7 +259,7 @@ trtexec --onnx=model.onnx --int8 --saveEngine=model_int8.trt --minShapes=input:1
 <li><strong>Data leakage</strong> : images similaires (ex. burst photo) dans train ET val → métriques trop optimistes. Toujours hasher ou dédupliquer avant de splitter.</li>
 <li><strong>Class imbalance ignorée</strong> : utiliser <code>WeightedRandomSampler</code> ou Focal Loss, jamais se contenter de la distribution brute.</li>
 <li><strong>Normalisation incohérente</strong> : entraîner avec ImageNet mean/std puis inférer sans normalisation → prédictions aléatoires.</li>
-<li><strong>NMS mal configuré</strong> : <code>iou_threshold</code> trop bas = faux doublons supprimés ; trop haut = objets superposés non détectés. Tester 0.45–0.65.</li>
+<li><strong>NMS mal configuré</strong> : <code>iou_threshold</code> trop bas = de vrais objets proches ou superposés sont supprimés ; trop haut = doublons conservés. Tester 0.45–0.7.</li>
 <li><strong>Résolution trop faible</strong> : les petits objets (&lt; 32×32 px) sont quasi-invisibles à 416×416 — utiliser 640 ou 1280.</li>
 <li><strong>Annotations incomplètes</strong> : les objets non annotés sont traités comme négatifs → la loss pénalise les vrais positifs.</li>
 </ul>
@@ -258,7 +273,7 @@ trtexec --onnx=model.onnx --int8 --saveEngine=model_int8.trt --minShapes=input:1
 </ul>
 <h3>Bonnes pratiques 2026</h3>
 <ul>
-<li>Utiliser <strong>DINOv2</strong> ou <strong>SAM 2</strong> comme backbone ou annotateur automatique pour réduire le besoin en annotations manuelles.</li>
+<li>Utiliser <strong>DINOv3</strong> comme backbone ou <strong>SAM 3</strong> comme annotateur automatique pour réduire le besoin en annotations manuelles.</li>
 <li>Activer <strong>torch.compile()</strong> (PyTorch 2.x) pour +20–40 % de vitesse d'entraînement sans changement de code.</li>
 <li>Logger les expériences avec <strong>MLflow</strong> ou <strong>Weights &amp; Biases</strong> dès le premier run.</li>
 <li>Versionner les datasets avec <strong>DVC</strong> ou <strong>Roboflow Versions</strong> — ne jamais modifier un dataset en place.</li>

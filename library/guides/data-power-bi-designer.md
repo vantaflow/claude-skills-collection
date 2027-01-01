@@ -108,21 +108,22 @@ Ordre d'une page bien conçue : KPIs haut → graphiques principaux centre → f
 
 -- Rôle "Région" : filtre par région assignée
 [Code Région] IN
-    VALUES(
+    SELECTCOLUMNS(
         FILTER(RegionUtilisateurs,
             RegionUtilisateurs[Email] = USERPRINCIPALNAME()
-        )[Code Région]
+        ),
+        "Code", RegionUtilisateurs[Code Région]
     )
 ```
 
 - Tester avec **Modeling → View as → [nom du rôle]** avant de publier.
 - En mode **Dynamic RLS** : une table de mapping Email↔Périmètre est plus maintenable que des rôles statiques par région.
-- RLS s'applique uniquement aux rapports Power BI Service, pas aux exports Excel ou aux connexions directes SSAS avec identité propre.
+- **Le RLS ne filtre que les utilisateurs au rôle Viewer** du workspace (y compris dans « Analyser dans Excel »). Il ne s'applique pas aux Admin, Membres et Contributeurs, qui voient tout : ne jamais donner ces rôles à quelqu'un dont les données doivent être filtrées.
 
 ### 7. Optimiser les performances
 - **DAX Studio** : analyser les mesures lentes avec Server Timings + Query Plan.
 - **Performance Analyzer** (dans Power BI Desktop) : identifier les visuels lents (> 500 ms = à optimiser).
-- Réduire la cardinalité : encoder les colonnes de statuts comme entiers (0/1/2) pas comme texte.
+- Réduire la cardinalité : séparer date et heure, retirer les identifiants uniques inutiles, convertir en nombre les identifiants texte à forte cardinalité (`SO123456` → `123456`).
 - Supprimer les colonnes non utilisées dans les rapports (réduire la taille du fichier .pbix).
 - Préférer `SUMX` sur des tables petites ; éviter `FILTER(ALL(Table), ...)` sur de grandes tables.
 
@@ -138,8 +139,8 @@ CALCULATE([CA Total], Ventes[Montant] > 1000)
 
 ### 8. Publier et distribuer
 - **Pipelines de déploiement** : workspace Dev → Test → Prod avec règles de paramétrage par étape.
-- Refresh planifié : maximum 8x/jour en Pro, 48x/jour en Premium. Toujours configurer une alerte d'échec de refresh.
-- **Abonnements email** : rapport en PDF/PNG envoyé automatiquement, utile pour les destinataires sans licence Power BI.
+- Refresh planifié : maximum 8x/jour en Pro, 48x/jour en PPU ou sur capacité Premium/Fabric. Toujours configurer une alerte d'échec de refresh.
+- **Abonnements email** : rapport envoyé automatiquement (PDF ou PowerPoint joint). Il faut une licence Pro ou PPU, ou un workspace sur capacité payante ; destinataires externes : capacité payante obligatoire (hors PPU).
 - Intégration Teams : épingler les rapports dans des onglets Teams pour la distribution sans sortir de l'outil.
 
 ---
@@ -158,10 +159,10 @@ CALCULATE([CA Total], Ventes[Montant] > 1000)
 
 ## Bonnes pratiques 2026
 
-- **Fabric / Direct Lake** : pour les entrepôts sur Microsoft Fabric, utiliser le mode Direct Lake (remplace Import + DirectQuery) — lecture directe depuis OneLake sans import ni requêtes SQL en temps réel.
+- **Fabric / Direct Lake** : pour les entrepôts sur Microsoft Fabric, envisager le mode Direct Lake — lecture directe des tables Delta d'OneLake, sans copie complète à chaque refresh. Import et DirectQuery restent adaptés à d'autres cas (petits modèles, self-service).
 - **Copilot Power BI** : générer des mesures DAX avec le Copilot intégré, mais toujours relire et valider la logique métier — le Copilot hallucine sur les contextes de filtre complexes.
 - **Semantic Model centralisé** : un seul modèle sémantique partagé (anciennement "dataset") référencé par plusieurs rapports — évite la duplication de la logique DAX.
-- **Versioning .pbix** : Power BI Desktop 2025+ supporte le format `.pbip` (dossiers) compatible Git — utiliser ce format pour les projets en équipe.
+- **Versioning** : Power BI Desktop enregistre au format projet `.pbip` (dossiers de fichiers texte) compatible Git, à la place du `.pbix` binaire — utiliser ce format pour les projets en équipe.
 - **Accessibilité** : activer Alt text sur tous les visuels, tester avec le lecteur d'écran intégré (Tab order dans View → Accessibility).
 
 

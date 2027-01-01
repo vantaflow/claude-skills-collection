@@ -106,30 +106,30 @@ cp -r claude-skills-collection/skills/devops-github-actions-expert ~/.claude/ski
 </ol>
 <p>   ```yaml    name: CI    on:      push:        branches: [main]      pull_request:        branches: [main]    permissions:           # Principe du moindre privilège global      contents: read    jobs:      build:        runs-on: ubuntu-latest        permissions:          contents: read        steps:</p>
 <ul>
-<li>uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2</li>
-<li>uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0</li>
+<li>uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1</li>
+<li>uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0</li>
 </ul>
-<p>           with:              node-version: '22'              cache: 'npm'</p>
+<p>           with:              node-version: '24'              cache: 'npm'</p>
 <ul>
 <li>run: npm ci</li>
 <li>run: npm run build</li>
 </ul>
 <p>     test:        needs: build        runs-on: ubuntu-latest        steps:</p>
 <ul>
-<li>uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683</li>
+<li>uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1</li>
 <li>run: npm ci &amp;&amp; npm test</li>
 </ul>
 <p>   ```</p>
 <ol>
 <li><strong>Configurer les matrix builds</strong> — Tester plusieurs environnements sans duplication.</li>
 </ol>
-<p>   ```yaml    strategy:      fail-fast: false        # Ne pas annuler les autres axes si un échoue      matrix:        node: ['20', '22']        os: [ubuntu-latest, windows-latest]        include:</p>
+<p>   ```yaml    strategy:      fail-fast: false        # Ne pas annuler les autres axes si un échoue      matrix:        node: ['22', '24']        os: [ubuntu-latest, windows-latest]        include:</p>
 <ul>
-<li>node: '22'</li>
+<li>node: '24'</li>
 </ul>
 <p>           os: ubuntu-latest            coverage: true     # Variable custom pour un axe précis        exclude:</p>
 <ul>
-<li>node: '20'</li>
+<li>node: '22'</li>
 </ul>
 <p>           os: windows-latest    runs-on: ${{ matrix.os }}    steps:</p>
 <ul>
@@ -137,16 +137,16 @@ cp -r claude-skills-collection/skills/devops-github-actions-expert ~/.claude/ski
 </ul>
 <p>       run: npm run test:coverage    ```</p>
 <ol>
-<li><strong>Gérer les secrets et variables</strong> — Hiérarchie : Organization &gt; Repository &gt; Environment.</li>
+<li><strong>Gérer les secrets et variables</strong> — À nom égal, le niveau le plus précis l'emporte : Environment, puis Repository, puis Organization.</li>
 </ol>
-<p>   ```yaml    env:      DATABASE_URL: ${{ vars.DATABASE_URL }}      # Variable non-sensible    steps:</p>
+<p>   ```yaml    env:      API_BASE_URL: ${{ vars.API_BASE_URL }}      # Variable non-sensible (jamais une URL avec mot de passe)    steps:</p>
 <ul>
 <li>name: Deploy</li>
 </ul>
 <p>       env:          API_KEY: ${{ secrets.PROD_API_KEY }}    # Secret injecté en env, jamais en arg CLI        run: ./deploy.sh    ```</p>
 <p>   <strong>OIDC (recommandé sur AWS/Azure/GCP)</strong> — supprime les secrets statiques cloud :    ```yaml    permissions:      id-token: write      contents: read    steps:</p>
 <ul>
-<li>uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502  # v4</li>
+<li>uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739  # v6.3.3</li>
 </ul>
 <p>       with:          role-to-assume: arn:aws:iam::123456789012:role/GitHubActions          aws-region: eu-west-1    ```</p>
 <ol>
@@ -154,11 +154,11 @@ cp -r claude-skills-collection/skills/devops-github-actions-expert ~/.claude/ski
 </ol>
 <p>   ```yaml</p>
 <ul>
-<li>uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020</li>
+<li>uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0</li>
 </ul>
-<p>     with:        node-version: '22'        cache: 'npm'           # Gère le cache automatiquement (préférer cette option)    # Ou cache manuel pour des cas custom :</p>
+<p>     with:        node-version: '24'        cache: 'npm'           # Gère le cache automatiquement (préférer cette option)    # Ou cache manuel pour des cas custom :</p>
 <ul>
-<li>uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684  # v4</li>
+<li>uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0</li>
 </ul>
 <p>     with:        path: ~/.m2/repository        key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}        restore-keys: |          ${{ runner.os }}-maven-    ```</p>
 <ol>
@@ -173,21 +173,19 @@ cp -r claude-skills-collection/skills/devops-github-actions-expert ~/.claude/ski
 <ol>
 <li><strong>Sécuriser le pipeline</strong> — Checklist obligatoire.</li>
 </ol>
-<p>   ```yaml    # Épingler sur SHA (jamais sur tag mutable)</p>
+<p>   ```yaml    jobs:      build:        runs-on: ubuntu-latest        permissions:            # Nécessaires pour attester la provenance du build          contents: read          id-token: write          attestations: write        steps:          # Épingler sur SHA (jamais sur tag mutable)</p>
 <ul>
-<li>uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2</li>
+<li>uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1</li>
+<li>run: ./build.sh     # produit dist/app.tar.gz</li>
+<li>uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2</li>
 </ul>
-<p>   # Attester la provenance du build    permissions:      id-token: write      attestations: write    steps:</p>
-<ul>
-<li>uses: actions/attest-build-provenance@v4</li>
-</ul>
-<p>       with:          subject-path: dist/app.tar.gz    ```</p>
+<p>           with:              subject-path: dist/app.tar.gz    ```</p>
 <ol>
 <li><strong>Optimiser les temps d'exécution</strong> — Techniques d'accélération.</li>
 </ol>
 <p>   ```yaml    # Skip jobs si les fichiers concernés n'ont pas changé</p>
 <ul>
-<li>uses: dorny/paths-filter@de90cc6fb38fc0963ad72b210f1f284cd68cea36  # v3</li>
+<li>uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3</li>
 </ul>
 <p>     id: changes      with:        filters: |          backend:</p>
 <ul>
@@ -199,20 +197,20 @@ cp -r claude-skills-collection/skills/devops-github-actions-expert ~/.claude/ski
 <p>     run: npm run test:backend</p>
 <p>   # Partager des artifacts entre jobs</p>
 <ul>
-<li>uses: actions/upload-artifact@v7</li>
+<li>uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2</li>
 </ul>
 <p>     with:        name: dist        path: dist/        retention-days: 1    ```</p>
 <h2>Anti-patterns et pièges</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Correction</th></tr></thead><tbody><tr><td><code>uses: actions/checkout@v7</code> (tag mutable)</td><td>Supply chain attack</td><td>Épingler sur le SHA du commit</td></tr><tr><td><code>permissions: write-all</code> global</td><td>Élévation de privilèges</td><td>Déclarer seulement les permissions nécessaires par job</td></tr><tr><td>Secrets affichés dans les <code>run</code></td><td>Fuite dans les logs</td><td>Injecter via <code>env:</code> jamais via <code>${{ secrets.X }}</code> dans les commandes shell</td></tr><tr><td><code>continue-on-error: true</code> sans logging</td><td>Masquer des défaillances silencieuses</td><td>Utiliser avec un step de reporting explicite</td></tr><tr><td>Pas de <code>timeout-minutes</code></td><td>Job bloqué indéfiniment = facture</td><td>Toujours fixer un timeout (par défaut GitHub : 6h)</td></tr><tr><td>Stocker des credentials dans les variables (vars)</td><td>Exposition accidentelle</td><td>Vars = config publique, secrets = credentials</td></tr><tr><td>Concurrence non gérée sur déploiements</td><td>Double déploiement</td><td>Utiliser <code>concurrency</code> avec <code>cancel-in-progress: true</code></td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Correction</th></tr></thead><tbody><tr><td><code>uses: actions/checkout@v7</code> (tag mutable)</td><td>Supply chain attack</td><td>Épingler sur le SHA du commit</td></tr><tr><td><code>permissions: write-all</code> global</td><td>Élévation de privilèges</td><td>Déclarer seulement les permissions nécessaires par job</td></tr><tr><td>Secrets affichés dans les <code>run</code></td><td>Fuite dans les logs</td><td>Injecter via <code>env:</code> jamais via <code>${{ secrets.X }}</code> dans les commandes shell</td></tr><tr><td><code>continue-on-error: true</code> sans logging</td><td>Masquer des défaillances silencieuses</td><td>Utiliser avec un step de reporting explicite</td></tr><tr><td>Pas de <code>timeout-minutes</code></td><td>Job bloqué indéfiniment = facture</td><td>Toujours fixer un timeout (par défaut GitHub : 6h)</td></tr><tr><td>Stocker des credentials dans les variables (vars)</td><td>Exposition accidentelle</td><td>Vars = config publique, secrets = credentials</td></tr><tr><td>Concurrence non gérée sur déploiements</td><td>Double déploiement</td><td>Utiliser <code>concurrency</code> avec <code>cancel-in-progress: false</code> (un déploiement interrompu laisse un état partiel ; <code>true</code> convient à la CI)</td></tr></tbody></table>
 <pre><code class="lang-yaml"># Gestion de la concurrence pour les déploiements
 concurrency:
-  group: deploy-${{ github.ref }}
-  cancel-in-progress: true</code></pre>
+  group: deploy-production       # un seul déploiement à la fois, quelle que soit la branche
+  cancel-in-progress: false      # laisser finir celui en cours</code></pre>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>Dependabot pour les actions</strong> — Ajouter <code>.github/dependabot.yml</code> pour maintenir les SHA à jour automatiquement :</li>
 </ul>
-<p>  ```yaml   updates:</p>
+<p>  ```yaml   version: 2   updates:</p>
 <ul>
 <li>package-ecosystem: &quot;github-actions&quot;</li>
 </ul>
@@ -220,7 +218,7 @@ concurrency:
 <ul>
 <li><strong>Required status checks</strong> — Protéger <code>main</code> : activer les branch protection rules avec au moins un check CI obligatoire et <code>Require branches to be up to date</code>.</li>
 <li><strong>Environments de déploiement</strong> — Toujours utiliser un Environment GitHub (<code>Settings &gt; Environments</code>) avec reviewers pour la production ; les secrets d'environnement écrasent les secrets repo.</li>
-<li><strong>Self-hosted runners</strong> — Isoler dans des VMs éphémères (ou containers) ; ne jamais utiliser sur des repos publics sans <code>if: github.event.pull_request.head.repo.full_name == github.repository</code> pour bloquer les forks.</li>
+<li><strong>Self-hosted runners</strong> — Isoler dans des VMs éphémères (ou containers) ; ne pas les utiliser sur des repos publics : n'importe qui peut ouvrir une PR depuis un fork, et une condition <code>if</code> dans le workflow ne protège pas, la PR peut la retirer.</li>
 <li><strong>Audit des logs</strong> — Activer <code>ACTIONS_STEP_DEBUG</code> et <code>ACTIONS_RUNNER_DEBUG</code> en secrets (valeur <code>true</code>) pour le debugging ; les désactiver en production.</li>
 </ul>
 </article>

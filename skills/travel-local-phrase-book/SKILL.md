@@ -85,13 +85,14 @@ Structurer en trois sous-sections :
 
 ### Étape 5 — Bonus situationnel (si niveau zéro ou voyage imminent)
 
-Générer une **carte de survie imprimable** : 5-7 phrases absolument critiques, police grande, avec script natif — destinée à être montrée à un local.
+Générer une **carte de survie imprimable** : 5-7 phrases absolument critiques, police grande, avec script natif — destinée à être montrée à un local. Toujours y écrire les numéros d'urgence du pays, vérifiés sur une source officielle.
 
 Exemple pour le Japon :
 
 ```
 🆘 CARTE DE SURVIE — Japon
 
+Ambulance, pompiers : 119   |   Police : 110
 Hôpital → 病院 (Byōin)
 Police → 警察 (Keisatsu)
 Je suis perdu → 迷子になりました (Maigo ni narimashita)
@@ -115,7 +116,7 @@ Je suis allergique à [X] → [X]アレルギーがあります ([X] arerugī ga
 
 - Recommander **Google Translate mode appareil photo** (scan de menus) et **mode hors-ligne** (télécharger la langue avant départ)
 - Signaler si **Duolingo / Pimsleur** a un cours court adapté (langues populaires)
-- Pour les pays à faible connectivité : suggérer l'app **iTranslate** ou **SayHi** en cache local
+- Pour les pays à faible connectivité : suggérer l'app **iTranslate** ou **Google Translate** avec la langue téléchargée (SayHi a fermé en 2024)
 - Mentionner **Papago** pour coréen/japonais/chinois (meilleure que Google Translate sur ces langues en 2026)
 - Si le voyage inclut des zones rurales : les phrases en script natif sont encore plus critiques que la translittération latine
 

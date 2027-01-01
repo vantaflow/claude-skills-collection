@@ -45,14 +45,15 @@ Types d'événements minimum à définir :
 
 ## 3. Implémenter le serveur
 
-### SignalR (.NET 8)
+### SignalR (.NET 10)
 
 ```csharp
 // Program.cs
 builder.Services.AddSignalR(o => {
     o.MaximumReceiveMessageSize = 32 * 1024; // 32 KB max
-    o.EnableDetailedErrors = app.Environment.IsDevelopment();
+    o.EnableDetailedErrors = builder.Environment.IsDevelopment();
 });
+var app = builder.Build();
 app.MapHub<ChatHub>("/hubs/chat");
 
 // ChatHub.cs
@@ -98,10 +99,13 @@ const io = new Server(httpServer, {
 });
 
 io.use(async (socket, next) => {
-  const token = socket.handshake.auth.token;
-  const user = await verifyJwt(token); // lance une erreur si invalide
-  socket.data.user = user;
-  next();
+  try {
+    socket.data.user = await verifyJwt(socket.handshake.auth.token); // lance une erreur si invalide
+    next();
+  } catch {
+    // sans ce catch, un jeton invalide lève un rejet non géré qui arrête le processus Node
+    next(new Error("unauthorized"));
+  }
 });
 
 io.on("connection", async (socket) => {
@@ -109,7 +113,9 @@ io.on("connection", async (socket) => {
   const channels = await getChannels(userId);
   socket.join(channels);
 
-  socket.on("CHAT_MESSAGE", async ({ channel, text }) => {
+  socket.on("CHAT_MESSAGE", (msg) => {
+    const { channel, text } = msg ?? {}; // donnée du client : peut être absente ou malformée
+    if (typeof channel !== "string" || typeof text !== "string") return socket.emit("ERROR", { code: 400 });
     if (!channels.includes(channel)) return socket.emit("ERROR", { code: 403 });
     io.to(channel).emit("CHAT_MESSAGE", { from: userId, text, ts: Date.now() });
   });
@@ -126,6 +132,7 @@ function createWebSocketClient(url: string) {
   let ws: WebSocket;
   let attempt = 0;
   const MAX_DELAY = 30_000;
+  const queue: string[] = []; // à borner en production
 
   function connect() {
     ws = new WebSocket(url);
@@ -133,7 +140,7 @@ function createWebSocketClient(url: string) {
     ws.onopen = () => {
       attempt = 0;
       // Rejouer les messages en attente
-      drainQueue();
+      while (queue.length) ws.send(queue.shift()!);
     };
 
     ws.onmessage = (e) => handleMessage(JSON.parse(e.data));
@@ -147,7 +154,14 @@ function createWebSocketClient(url: string) {
   }
 
   connect();
-  return { send: (msg: object) => ws.send(JSON.stringify(msg)) };
+  return {
+    send: (msg: object) => {
+      const data = JSON.stringify(msg);
+      // ws.send() lève une erreur tant que la connexion n'est pas ouverte
+      if (ws.readyState === WebSocket.OPEN) ws.send(data);
+      else queue.push(data);
+    },
+  };
 }
 ```
 
@@ -179,14 +193,15 @@ io.adapter(createAdapter(pub, sub));
 ```
 
 **Points clés** :
-- Active les **sticky sessions** sur le load balancer pendant la phase de handshake HTTP (upgrade WS). Après l'upgrade, la connexion TCP est persistante — les sticky sessions ne sont plus nécessaires si le backplane est en place.
+- Active les **sticky sessions** sur le load balancer, même avec un backplane : la négociation SignalR et le long polling de Socket.io font plusieurs requêtes HTTP qui doivent arriver sur le même serveur. On ne peut s'en passer que si tous les clients utilisent WebSocket seul (SignalR : `skipNegotiation: true` + transport WebSockets ; Socket.io : `transports: ["websocket"]`) ou avec Azure SignalR Service.
 - Si tu utilises Nginx : `proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`
 
 ---
 
 ## 6. Sécurité
 
-- **Authentification** : JWT via `Authorization: Bearer` header lors du handshake (query string acceptable mais éviter en prod — visible dans les logs).
+- **Authentification** : un navigateur ne peut pas ajouter d'en-tête `Authorization` à un WebSocket (un client .NET ou serveur, si). Dans le navigateur : cookie `HttpOnly`, champ `auth` de Socket.io, ou `access_token` en query string (ce que fait SignalR ; à lire côté serveur dans `OnMessageReceived` et à masquer dans les logs, avec un jeton court).
+- **Origine** : vérifier l'en-tête `Origin` au handshake ; CORS ne protège pas les WebSockets et, avec un cookie, un autre site pourrait ouvrir la connexion au nom de l'utilisateur.
 - **Autorisation** : vérifier les droits à chaque message, pas seulement à la connexion.
 - **Rate limiting** : limiter le nombre de messages par connexion/seconde côté serveur.
 - **Taille des messages** : impose un maximum (32 KB recommandé) pour éviter les attaques par saturation mémoire.

@@ -9,13 +9,13 @@ description: Construction d'agents de navigation web autonomes incluant scraping
 
 | Critère | Playwright | Puppeteer | Selenium |
 |---|---|---|---|
-| Multi-navigateur | ✅ Chromium, Firefox, WebKit | ❌ Chrome/Edge uniquement | ✅ tous |
-| Auto-wait natif | ✅ | ❌ (manuel) | ❌ (manuel) |
+| Multi-navigateur | ✅ Chromium, Firefox, WebKit | ⚠️ Chrome et Firefox (pas WebKit) | ✅ tous |
+| Auto-wait natif | ✅ | ✅ avec `page.locator()` | ❌ (manuel) |
 | Interception réseau | ✅ `route()` | ✅ `setRequestInterception` | ❌ limité |
-| Support mobile | ✅ `devices` preset | ❌ | ❌ |
+| Support mobile | ✅ `devices` preset | ✅ `KnownDevices` + `page.emulate()` | ❌ |
 | Ecosystème / doc | Excellent (2024–2026) | Bon | Vieillissant |
 
-**Décision** : Playwright par défaut sur tout nouveau projet. Puppeteer si contrainte Chrome-only ou lib existante. Selenium uniquement legacy/Java.
+**Décision** : Playwright par défaut sur tout nouveau projet. Puppeteer si cible Chrome/Firefox ou lib existante. Selenium uniquement legacy/Java.
 
 ```bash
 # Installation Playwright (Node.js)
@@ -57,8 +57,8 @@ page.locator('[data-id="checkout"]')                // 4e choix
 // Auto-wait + retry inclus dans Playwright — ne pas ajouter de sleep manuel
 await page.getByRole('button', { name: 'Valider' }).click()
 
-// Shadow DOM
-const shadow = page.locator('my-component').locator('pierce=button')
+// Shadow DOM ouvert : traversé par défaut (sauf XPath), aucun préfixe à ajouter
+const shadow = page.locator('my-component').getByRole('button')
 
 // iFrame
 const frame = page.frameLocator('#checkout-iframe')
@@ -67,7 +67,7 @@ await frame.getByLabel('Numéro carte').fill('4111111111111111')
 
 ## 4. Intégrer la vision LLM (multimodal)
 
-Utiliser les screenshots quand le DOM est insuffisant (canvas, interfaces riches, CAPTCHAs visuels lisibles).
+Utiliser les screenshots quand le DOM est insuffisant (canvas, interfaces riches). Devant un CAPTCHA : s'arrêter et passer la main à un humain, ne pas le faire résoudre par le modèle.
 
 ```typescript
 import Anthropic from '@anthropic-ai/sdk'
@@ -107,16 +107,17 @@ const context = await browser.newContext({
   storageState: 'session.json'
 })
 
-// TOTP (2FA) avec otplib
-import { totp } from 'otplib'
-const code = totp.generate(process.env.TOTP_SECRET!)
+// TOTP (2FA) avec otplib v13+ (l'export `totp` de la v12 n'existe plus)
+import { generate } from 'otplib'
+const code = await generate({ secret: process.env.TOTP_SECRET! })
 await page.getByLabel('Code OTP').fill(code)
 ```
 
 ## 6. Anti-détection — périmètre légal uniquement
 
 ```typescript
-// Playwright : stealth via playwright-extra
+// Uniquement sur ses propres sites ou avec l'accord écrit de l'exploitant
+// Playwright : stealth via playwright-extra (les deux paquets n'ont plus de version depuis mars 2023)
 import { chromium } from 'playwright-extra'
 import StealthPlugin from 'puppeteer-extra-plugin-stealth'
 chromium.use(StealthPlugin())
@@ -178,7 +179,7 @@ test('workflow checkout complet', async ({ page }) => {
 
 ```bash
 # Lancer en CI (headless, reporters JUnit)
-npx playwright test --reporter=junit --output=results.xml
+PLAYWRIGHT_JUNIT_OUTPUT_NAME=results.xml npx playwright test --reporter=junit
 ```
 
 Monitoring : alerter si taux d'échec > 5 % sur 1 h. Versionner les snapshots DOM avec des tests de régression sur les sélecteurs clés.
@@ -196,7 +197,7 @@ Monitoring : alerter si taux d'échec > 5 % sur 1 h. Versionner les snapshots DO
 ## Bonnes pratiques 2026
 
 - Playwright MCP (`@playwright/mcp`) permet à Claude d'appeler directement les outils de navigation — idéal pour les agents LLM-driven sans coder les sélecteurs.
-- Préférer les `locator` chainables aux `$` / `$$` (deprecated dans les nouvelles versions).
+- Préférer les `locator` chainables aux `$` / `$$` (déconseillés par la documentation Playwright).
 - Pour le scraping à grande échelle : Crawlee (Node) ou Scrapy + Playwright (Python) > code custom.
 - Toujours isoler la logique de navigation de la logique métier pour faciliter les changements de sélecteurs sans modifier l'orchestrateur.
 

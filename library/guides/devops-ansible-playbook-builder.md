@@ -13,7 +13,7 @@ Recenser : systèmes d'exploitation (RHEL/Ubuntu/Debian), accès SSH (clé ou ba
 
 **Critères de décision — inventaire statique vs dynamique :**
 - < 20 hôtes stables → inventaire statique INI/YAML
-- Cloud (AWS, Azure, GCP) ou infra éphémère → plugin dynamique (`amazon.aws.ec2`, `azure.azcollection.azure_rm`)
+- Cloud (AWS, Azure, GCP) ou infra éphémère → plugin dynamique (`amazon.aws.aws_ec2`, `azure.azcollection.azure_rm`)
 
 ### 2. Structurer l'inventaire
 
@@ -35,7 +35,9 @@ inventories/
   production/
     hosts.ini
     group_vars/
-      all.yml          # variables communes
+      all/
+        vars.yml       # variables communes
+        vault.yml      # secrets chiffrés (étape 5)
       web.yml          # variables groupe web
     host_vars/
       db01.prod.example.com.yml
@@ -43,6 +45,8 @@ inventories/
     hosts.ini
     group_vars/
 ```
+
+Ne pas garder un `all.yml` à côté du dossier `all/` : Ansible lit le dossier et ignore le fichier sans prévenir.
 
 Tester la connectivité avant tout playbook :
 ```bash
@@ -59,13 +63,15 @@ Structure minimale production-ready :
 - name: Configure web servers
   hosts: web
   become: true
-  gather_facts: true
+  gather_facts: false        # la collecte exige Python : la lancer après son installation
   tags: [web]
 
   pre_tasks:
-    - name: Ensure Python3 is present
-      raw: apt-get install -y python3
+    - name: Ensure Python3 is present (Debian/Ubuntu)
+      raw: test -e /usr/bin/python3 || (apt-get update && apt-get install -y python3)
       changed_when: false
+    - name: Gather facts
+      setup:
 
   roles:
     - role: common
@@ -79,6 +85,7 @@ Structure minimale production-ready :
         url: "https://{{ ansible_fqdn }}"
         status_code: 200
       delegate_to: localhost
+      become: false
 ```
 
 **Commandes courantes :**
@@ -87,7 +94,7 @@ Structure minimale production-ready :
 ansible-playbook -i inventories/production/hosts.ini site.yml --check --diff
 
 # Exécution ciblée par tag
-ansible-playbook site.yml -i inventories/production/hosts.ini --tags nginx
+ansible-playbook site.yml -i inventories/production/hosts.ini --tags web
 
 # Limiter à un hôte
 ansible-playbook site.yml -i inventories/production/hosts.ini --limit web01.prod.example.com
@@ -202,9 +209,9 @@ ansible-lint site.yml
 ansible-playbook --syntax-check site.yml
 
 # Test de role avec Molecule (driver Docker)
-pip install molecule molecule-docker
+pip install molecule "molecule-plugins[docker]"
 cd roles/nginx
-molecule init scenario --driver-name docker
+molecule init scenario   # puis, dans molecule/default/molecule.yml : driver: {name: docker}
 molecule test   # create → converge → verify → destroy
 ```
 
@@ -216,7 +223,7 @@ molecule test   # create → converge → verify → destroy
     - name: Check nginx service is running
       service_facts:
     - assert:
-        that: "'nginx' in services and services['nginx'].state == 'running'"
+        that: "'nginx.service' in services and services['nginx.service'].state == 'running'"
 ```
 
 ### 8. Orchestrer les déploiements
@@ -256,8 +263,8 @@ molecule test   # create → converge → verify → destroy
 ## Bonnes pratiques 2026
 
 - **Collections > rôles communautaires** : utiliser `ansible.posix`, `community.general`, `community.docker` via `requirements.yml` + `ansible-galaxy collection install -r requirements.yml`.
-- **`ansible.cfg` versionné** dans le dépôt : `[defaults] host_key_checking = True`, `forks = 10`, `callback_whitelist = profile_tasks`.
-- **Épingler la version Ansible** dans le CI (`pip install ansible-core==2.17.*`) pour éviter les régressions.
+- **`ansible.cfg` versionné** dans le dépôt : `[defaults] host_key_checking = True`, `forks = 10`, `callbacks_enabled = profile_tasks`.
+- **Épingler la version Ansible** dans le CI (`pip install "ansible-core==2.22.*"`, maintenue jusqu'en mai 2028) pour éviter les régressions.
 - **Pas de boucle `with_items`** → remplacer par `loop` (syntaxe moderne depuis Ansible 2.5).
 - **`changed_when` et `failed_when`** explicites sur les modules `command`/`shell` inévitables.
 - **Secrets rotation** : intégrer HashiCorp Vault ou AWS Secrets Manager via le lookup `community.hashi_vault.vault_read` plutôt que Ansible Vault seul pour les environnements multi-équipes.

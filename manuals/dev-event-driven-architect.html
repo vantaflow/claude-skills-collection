@@ -108,7 +108,7 @@ cp -r claude-skills-collection/skills/dev-event-driven-architect ~/.claude/skill
 <p>Pratiquer l'<strong>Event Storming</strong> pour découvrir les événements avec les parties métier avant d'écrire la moindre ligne de code.</p>
 <hr>
 <h3>2. Choisir le broker</h3>
-<table><thead><tr><th>Critère</th><th>RabbitMQ</th><th>Kafka</th><th>Azure Service Bus</th><th>Redis Streams</th></tr></thead><tbody><tr><td>Débit</td><td>Moyen (50 k msg/s)</td><td>Très élevé (M msg/s)</td><td>Moyen</td><td>Faible-moyen</td></tr><tr><td>Rétention</td><td>Non (ack = supprimé)</td><td>Oui (configurable)</td><td>14 jours max</td><td>Configurable</td></tr><tr><td>Ordering strict</td><td>Par queue</td><td>Par partition</td><td>Par session</td><td>Par stream</td></tr><tr><td>Rejeu</td><td>Non natif</td><td>Oui</td><td>Non natif</td><td>Oui</td></tr><tr><td>Complexité opé.</td><td>Faible</td><td>Élevée</td><td>Faible (SaaS)</td><td>Très faible</td></tr></tbody></table>
+<table><thead><tr><th>Critère</th><th>RabbitMQ</th><th>Kafka</th><th>Azure Service Bus</th><th>Redis Streams</th></tr></thead><tbody><tr><td>Débit</td><td>Moyen (50 k msg/s)</td><td>Très élevé (M msg/s)</td><td>Moyen</td><td>Faible-moyen</td></tr><tr><td>Rétention</td><td>Non (ack = supprimé), sauf Streams</td><td>Oui (configurable)</td><td>14 jours max en Basic, sans limite en Standard/Premium</td><td>Configurable</td></tr><tr><td>Ordering strict</td><td>Par queue</td><td>Par partition</td><td>Par session</td><td>Par stream</td></tr><tr><td>Rejeu</td><td>Avec Streams seulement</td><td>Oui</td><td>Non natif</td><td>Oui</td></tr><tr><td>Complexité opé.</td><td>Faible</td><td>Élevée</td><td>Faible (SaaS)</td><td>Très faible</td></tr></tbody></table>
 <p><strong>Règle de sélection :</strong></p>
 <ul>
 <li>Audit trail / event sourcing / gros débit → <strong>Kafka</strong></li>
@@ -118,7 +118,7 @@ cp -r claude-skills-collection/skills/dev-event-driven-architect ~/.claude/skill
 </ul>
 <hr>
 <h3>3. Topologie topics / queues</h3>
-<p><strong>RabbitMQ — exchange fanout + routing :</strong></p>
+<p><strong>RabbitMQ — exchange topic + routing :</strong></p>
 <pre><code>Exchange: order.events (type: topic)
   → order.placed        → queue: billing.order-placed
   → order.placed        → queue: inventory.order-placed
@@ -130,6 +130,7 @@ Consumer group: billing-svc  → offset par partition géré par Kafka</code></p
 <p>Règle : <strong>1 consumer group = 1 responsabilité</strong>. Ne pas partager un group entre services différents.</p>
 <hr>
 <h3>4. Implémenter le pattern</h3>
+<blockquote>Les exemples utilisent MassTransit : la v9 demande une licence commerciale, et la v8 (open source) n'est plus maintenue depuis le 31/12/2026. Trancher ce point avant de l'adopter (https://massient.com) ; les patterns valent aussi avec un autre client.</blockquote>
 <h4>Pub/Sub (découplage simple)</h4>
 <pre><code class="lang-csharp">// Producteur (.NET + MassTransit + RabbitMQ)
 await _publishEndpoint.Publish(new OrderPlaced
@@ -173,8 +174,15 @@ public class OrderSaga : MassTransitStateMachine&lt;OrderSagaState&gt;
     public State Completed      { get; private set; }
     public State Compensating   { get; private set; }
 
+    public Event&lt;OrderPlaced&gt;   OrderPlaced   { get; private set; }
+    public Event&lt;PaymentFailed&gt; PaymentFailed { get; private set; }
+
     public OrderSaga()
     {
+        InstanceState(x =&gt; x.CurrentState);
+        Event(() =&gt; OrderPlaced,   e =&gt; e.CorrelateById(m =&gt; m.Message.OrderId));
+        Event(() =&gt; PaymentFailed, e =&gt; e.CorrelateById(m =&gt; m.Message.OrderId));
+
         Initially(
             When(OrderPlaced)
                 .TransitionTo(PaymentPending)
@@ -199,17 +207,27 @@ public class Order
         return order;
     }
 
-    private void Apply(OrderPlaced e) { /* muter l'état */ }
+    private void Apply(IDomainEvent e)
+    {
+        switch (e)
+        {
+            case OrderPlaced placed: /* muter l'état */ break;
+        }
+    }
 }</code></pre>
 <hr>
 <h3>5. Idempotence et ordering</h3>
 <p><strong>Idempotence :</strong></p>
-<pre><code class="lang-csharp">// Vérifier si l'événement a déjà été traité (stocké dans DB ou cache Redis)
-if (await _processedEvents.ExistsAsync(context.Message.EventId))
+<pre><code class="lang-csharp">// L'EventId et l'effet métier s'enregistrent dans la même transaction ; l'index UNIQUE sur EventId
+// fait échouer un doublon traité en parallèle. Vérifier puis marquer à part laisserait passer un double traitement.
+await using var tx = await db.Database.BeginTransactionAsync();
+if (await db.ProcessedEvents.AnyAsync(e =&gt; e.EventId == context.Message.EventId))
     return; // skip silencieux
 
-await ProcessAsync(context.Message);
-await _processedEvents.MarkAsync(context.Message.EventId, ttl: TimeSpan.FromDays(7));</code></pre>
+db.ProcessedEvents.Add(new ProcessedEvent { EventId = context.Message.EventId });
+await ProcessAsync(db, context.Message);
+await db.SaveChangesAsync();
+await tx.CommitAsync();</code></pre>
 <p><strong>Ordering strict :</strong> utiliser une clé de partition cohérente (<code>CustomerId</code>, <code>OrderId</code>) pour que les messages d'une même entité atterrissent dans la même partition Kafka ou la même queue RabbitMQ.</p>
 <hr>
 <h3>6. Error handling</h3>
@@ -222,7 +240,7 @@ cfg.ReceiveEndpoint(&quot;order-placed&quot;, ep =&gt;
     ep.UseMessageRetry(r =&gt; r.Exponential(3, TimeSpan.FromSeconds(5),
                                              TimeSpan.FromSeconds(60),
                                              TimeSpan.FromSeconds(5)));
-    ep.UseDeadLetterQueue(&quot;order-placed-dlq&quot;);
+    // Rien à déclarer pour la DLQ : après le dernier échec, MassTransit déplace le message dans « order-placed_error »
     ep.ConfigureConsumer&lt;OrderPlacedConsumer&gt;(context);
 });</code></pre>
 <p>Alerter sur toute montée du DLQ (metric : <code>dlq_message_count &gt; 0</code>).</p>
@@ -230,14 +248,14 @@ cfg.ReceiveEndpoint(&quot;order-placed&quot;, ep =&gt;
 <h3>7. Monitoring et observabilité</h3>
 <p>Métriques essentielles :</p>
 <ul>
-<li><strong>Consumer lag</strong> (Kafka) : <code>kafka_consumer_lag_sum</code> — alerter si &gt; seuil sur 5 min.</li>
+<li><strong>Consumer lag</strong> (Kafka) : <code>kafka_consumergroup_lag_sum</code> (kafka_exporter) — alerter si &gt; seuil sur 5 min.</li>
 <li><strong>Queue depth</strong> (RabbitMQ/ASB) : messages accumulés = consumer lent ou mort.</li>
 <li><strong>DLQ count</strong> : tout message en DLQ = bug ou données invalides.</li>
 <li><strong>End-to-end latency</strong> : temps entre publication et traitement (tracer via <code>CorrelationId</code>).</li>
 </ul>
 <pre><code class="lang-csharp">// Injecter le CorrelationId dans le header de chaque message
-Activity.Current?.SetTag(&quot;messaging.message_id&quot;, message.EventId.ToString());
-Activity.Current?.SetTag(&quot;messaging.destination&quot;,  topicName);</code></pre>
+Activity.Current?.SetTag(&quot;messaging.message.id&quot;, message.EventId.ToString());
+Activity.Current?.SetTag(&quot;messaging.destination.name&quot;, topicName);</code></pre>
 <hr>
 <h3>8. Schema evolution</h3>
 <p>Stratégie recommandée : <strong>backward + forward compatible</strong> via <strong>Confluent Schema Registry</strong> (Avro) ou <strong>JSON Schema</strong> versioned.</p>
@@ -247,7 +265,7 @@ Activity.Current?.SetTag(&quot;messaging.destination&quot;,  topicName);</code><
 <li><strong>Supprimer</strong> un champ → KO sans migration consommateurs.</li>
 <li><strong>Renommer</strong> → créer un nouveau champ, déprécier l'ancien, supprimer après migration.</li>
 </ul>
-<pre><code class="lang-json">// v1
+<pre><code class="lang-jsonc">// v1
 { &quot;orderId&quot;: &quot;...&quot;, &quot;amount&quot;: 100 }
 
 // v2 — ajout optionnel, rétrocompatible
