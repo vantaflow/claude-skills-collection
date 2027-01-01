@@ -98,24 +98,25 @@ cp -r claude-skills-collection/skills/freelance-invoice-generator ~/.claude/skil
 <h1>Invoice Generator</h1>
 <h2>Étape 1 — Identifier le statut juridique</h2>
 <p>Le régime détermine les mentions obligatoires et la TVA applicable.</p>
-<table><thead><tr><th>Statut</th><th>TVA</th><th>Mention spécifique</th></tr></thead><tbody><tr><td>Micro-entrepreneur (France)</td><td>Non collectée si CA &lt; seuils</td><td>&quot;TVA non applicable, art. 293 B du CGI&quot;</td></tr><tr><td>EURL / SASU soumise à IS</td><td>Oui (20 % standard)</td><td>Numéro de TVA intracommunautaire obligatoire</td></tr><tr><td>Auto-entrepreneur Maroc</td><td>Non (exonéré 36 mois)</td><td>RC + ICE + Patente + IF</td></tr><tr><td>Freelance UE → client UE</td><td>Autoliquidation</td><td>&quot;Autoliquidation — art. 283-2 du CGI&quot;</td></tr></tbody></table>
+<table><thead><tr><th>Statut</th><th>TVA</th><th>Mention spécifique</th></tr></thead><tbody><tr><td>Micro-entrepreneur (France)</td><td>Non collectée si CA &lt; seuils</td><td>&quot;TVA non applicable, art. L. 233-3 du CIBS&quot; (depuis le 01/01/2027 ; &quot;art. 293 B du CGI&quot; reste admis jusqu'au 30/06/2028)</td></tr><tr><td>EURL / SASU soumise à IS</td><td>Oui (20 % standard)</td><td>Numéro de TVA intracommunautaire obligatoire</td></tr><tr><td>Auto-entrepreneur Maroc</td><td>Non (hors champ de la TVA)</td><td>ICE + IF + taxe professionnelle + n° au registre national de l'auto-entrepreneur (pas de RC)</td></tr><tr><td>Freelance UE → client UE</td><td>Autoliquidation</td><td>&quot;Autoliquidation — art. 283-2 du CGI&quot; (référence CGI admise jusqu'au 30/06/2028, puis article du CIBS)</td></tr></tbody></table>
 <h2>Étape 2 — Mentions légales obligatoires</h2>
 <p><strong>Bloc prestataire</strong></p>
 <ul>
-<li>Nom / raison sociale, adresse complète</li>
-<li>SIRET (France) ou RC + ICE (Maroc)</li>
-<li>Code APE/NAF (France)</li>
+<li>Nom / raison sociale (avec &quot;EI&quot; pour un entrepreneur individuel), adresse complète</li>
+<li>SIRET (France) ou RC + ICE (Maroc, sans RC pour un auto-entrepreneur)</li>
+<li>Code APE/NAF (France, facultatif)</li>
 <li>Numéro de TVA intracommunautaire si assujetti</li>
 </ul>
 <p><strong>Bloc client</strong></p>
 <ul>
 <li>Raison sociale et adresse de facturation</li>
 <li>Numéro de TVA intracommunautaire si applicable (B2B UE)</li>
+<li>Mentions ajoutées par la réforme de la facturation électronique : SIREN du client, adresse de livraison si différente, nature de l'opération (biens, services ou les deux), option pour la TVA sur les débits</li>
 </ul>
 <p><strong>Bloc facturation</strong></p>
 <ul>
 <li>Numéro de facture : format chronologique sans rupture (<code>2026-001</code>, <code>2026-002</code>, ...)</li>
-<li>Date d'émission</li>
+<li>Date d'émission et date de la prestation</li>
 <li>Date d'échéance (ex : &quot;30 jours nets&quot; → date explicite)</li>
 <li>Désignation précise de chaque prestation</li>
 <li>Quantité + prix unitaire HT + taux TVA + montant TVA + total TTC</li>
@@ -126,6 +127,7 @@ Indemnité forfaitaire de recouvrement : 40 EUR (art. L441-10 C. Com.).
 Escompte pour paiement anticipé : aucun.</code></pre>
 <h2>Étape 3 — Modèle de facture (Markdown → PDF)</h2>
 <pre><code class="lang-markdown"># FACTURE N° 2026-042
+Date d'émission : 2026-06-24
 
 **Émetteur**               **Client**
 vantaflow           ACME SAS
@@ -144,14 +146,15 @@ TVA : FR 00 123456789
 **Total TTC** : 8 760,00 €
 
 Date d'échéance : 2026-07-24 (30 jours nets)
+[Mentions légales de pied de facture — étape 2]
 
 IBAN : FR76 1234 5678 9012 3456 7890 123  |  BIC : BNPAFRPP</code></pre>
 <p>Convertir en PDF avec un outil CLI :</p>
 <pre><code class="lang-bash"># Option 1 — pandoc + LaTeX
 pandoc facture-2026-042.md -o facture-2026-042.pdf --pdf-engine=xelatex
 
-# Option 2 — wkhtmltopdf (HTML → PDF)
-wkhtmltopdf --page-size A4 facture-2026-042.html facture-2026-042.pdf</code></pre>
+# Option 2 — WeasyPrint (HTML → PDF ; wkhtmltopdf n'est plus maintenu)
+weasyprint facture-2026-042.html facture-2026-042.pdf</code></pre>
 <h2>Étape 4 — Numérotation et séquence</h2>
 <ul>
 <li>Format recommandé : <code>AAAA-NNN</code> (ex. <code>2026-001</code>)</li>
@@ -197,14 +200,14 @@ print(f&quot;En retard  : {len(en_retard)} facture(s)&quot;)
 for r in en_retard:
     print(f&quot;  → {r['numero']} / {r['client']} / {r['ttc']} € / éch. {r['echeance']}&quot;)</code></pre>
 <h2>Garde-fous et pièges fréquents</h2>
-<table><thead><tr><th>Piège</th><th>Conséquence</th><th>Correctif</th></tr></thead><tbody><tr><td>Modifier une facture émise</td><td>Fraude fiscale</td><td>Avoir + nouvelle facture</td></tr><tr><td>Numérotation avec saut ou doublon</td><td>Rejet comptable, redressement</td><td>Audit du registre avant émission</td></tr><tr><td>Oublier la mention d'exonération TVA</td><td>Facture non conforme</td><td>Ajouter &quot;TVA non applicable, art. 293 B CGI&quot;</td></tr><tr><td>Date d'échéance absente</td><td>Délai légal 30 j s'applique par défaut</td><td>Toujours dater l'échéance explicitement</td></tr><tr><td>Envoi sans accusé de réception</td><td>Preuve difficile en cas de litige</td><td>Email avec tracking ou LRAR pour gros montants</td></tr><tr><td>TVA intracommunautaire client absent</td><td>Autoliquidation refusée</td><td>Vérifier le numéro sur vies.europa.eu</td></tr></tbody></table>
+<table><thead><tr><th>Piège</th><th>Conséquence</th><th>Correctif</th></tr></thead><tbody><tr><td>Modifier une facture émise</td><td>Fraude fiscale</td><td>Avoir + nouvelle facture</td></tr><tr><td>Numérotation avec saut ou doublon</td><td>Rejet comptable, redressement</td><td>Audit du registre avant émission</td></tr><tr><td>Oublier la mention d'exonération TVA</td><td>Facture non conforme</td><td>Ajouter &quot;TVA non applicable, art. L. 233-3 du CIBS&quot; (ex-art. 293 B du CGI)</td></tr><tr><td>Date d'échéance absente</td><td>Délai légal 30 j s'applique par défaut</td><td>Toujours dater l'échéance explicitement</td></tr><tr><td>Envoi sans accusé de réception</td><td>Preuve difficile en cas de litige</td><td>Email avec tracking ou LRAR pour gros montants</td></tr><tr><td>TVA intracommunautaire client absent</td><td>Autoliquidation refusée</td><td>Vérifier le numéro sur ec.europa.eu/taxation_customs/vies</td></tr></tbody></table>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>Facturation électronique (France)</strong> : Depuis 2026, les grandes entreprises sont obligées de recevoir des factures au format Factur-X (PDF/A-3 + XML embarqué). Les PME/TPE doivent s'y conformer progressivement — privilégier Factur-X dès maintenant.</li>
+<li><strong>Facturation électronique (France)</strong> : Depuis le 1er septembre 2026, toutes les entreprises assujetties à la TVA, micro-entreprises comprises, doivent pouvoir <strong>recevoir</strong> des factures électroniques par une plateforme agréée. L'<strong>émission</strong> est obligatoire depuis cette date pour les grandes entreprises et les ETI, et le sera au 1er septembre 2027 pour les PME, TPE et micro-entreprises (calendrier au 01/01/2027 — à revérifier sur economie.gouv.fr). Un simple PDF par email ne suffira alors plus entre entreprises françaises : choisir sa plateforme agréée dès maintenant.</li>
 <li><strong>Archivage numérique probant</strong> : Utiliser un coffre-fort numérique certifié (NF Z42-020) ou signature électronique qualifiée eIDAS pour valeur légale sans impression.</li>
 <li><strong>Clause de réserve de propriété</strong> : Pour les livraisons de livrables (code, maquettes), stipuler que la propriété est transférée à réception du paiement intégral.</li>
 <li><strong>Acompte</strong> : Facturer 30–50 % à la commande pour les missions &gt; 3 000 € ; émettre une facture d'acompte distincte.</li>
-<li><strong>Harmonisation des conditions de paiement</strong> : Standardiser à 30 jours nets fin de mois ou 45 jours date de facture (plafond légal France B2B).</li>
+<li><strong>Harmonisation des conditions de paiement</strong> : Standardiser à 30 jours nets ; plafond légal France B2B : 60 jours date de facture, ou 45 jours fin de mois si le contrat le prévoit (art. L441-10 C. Com.).</li>
 </ul>
 </article>
 </main>

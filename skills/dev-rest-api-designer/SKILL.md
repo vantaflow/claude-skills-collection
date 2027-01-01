@@ -74,17 +74,17 @@ GET /orders?status=pending&created_after=2026-01-01&sort=amount:desc,created_at:
 
 Recommandation par défaut : **URL path** pour API publique, **header** pour API interne/partenaire.
 
-Politique de dépréciation obligatoire :
+Politique de dépréciation obligatoire (`Deprecation` : RFC 9745, date Unix précédée de `@` ; `Sunset` : RFC 8594) :
 ```
-Deprecation: true
-Sunset: Sat, 01 Jan 2027 00:00:00 GMT
+Deprecation: @1798761600
+Sunset: Fri, 31 Dec 2027 23:59:59 GMT
 Link: <https://api.example.com/v3/users>; rel="successor-version"
 ```
 
-### 5. Error handling — RFC 7807 Problem Details
+### 5. Error handling — RFC 9457 Problem Details (remplace la RFC 7807)
 
-```json
-HTTP/1.1 422 Unprocessable Entity
+```http
+HTTP/1.1 422 Unprocessable Content
 Content-Type: application/problem+json
 
 {
@@ -116,7 +116,10 @@ X-API-Key: sk_live_xxxxxxxxxxxx
 
 # OAuth2 Client Credentials (services internes)
 POST /oauth/token
-{ "grant_type": "client_credentials", "scope": "orders:read payments:write" }
+Authorization: Basic base64(client_id:client_secret)
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&scope=orders%3Aread%20payments%3Awrite
 ```
 
 Principes :
@@ -143,11 +146,13 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         '200':
+          description: Utilisateur trouvé
           content:
             application/json:
               schema: { $ref: '#/components/schemas/User' }
-              example: { id: "550e8400-...", email: "user@example.com" }
+              example: { id: "550e8400-e29b-41d4-a716-446655440000", email: "user@example.com" }
         '404':
+          description: Utilisateur inexistant
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
@@ -159,6 +164,14 @@ components:
       properties:
         id: { type: string, format: uuid }
         email: { type: string, format: email }
+    ProblemDetail:
+      type: object
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }
 ```
 
 Générer la spec avant le code (contract-first) avec Stoplight, Redocly ou directement dans le repo.
@@ -188,11 +201,11 @@ Idempotency-Key: a1b2c3d4-e5f6-...   # UUID généré côté client
 | Ignorer les IDs de corrélation | Debugging impossible en prod | `X-Request-Id` en entrée, retourné en réponse |
 | Pas de rate limiting documenté | Clients en boucle infinie sur 429 | Header `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `Retry-After` |
 | Réponses différentes pour le même endpoint | `GET /users` renvoie tantôt array, tantôt objet | Toujours `{ "data": [...] }` enveloppé |
-| `DELETE` qui renvoie 200 + body | Non cohérent avec l'idempotence | 204 No Content |
+| `DELETE` qui renvoie 200 + body vide ou `{}` | Le client parse un corps inutile | 204 No Content (200 reste permis avec un vrai contenu) |
 
 ## Bonnes pratiques 2026
 
-- **Contract-first** : spec OpenAPI committée dans le repo, générée avant l'implémentation, testée avec Schemathesis ou Dredd
+- **Contract-first** : spec OpenAPI committée dans le repo, générée avant l'implémentation, testée avec Schemathesis (Dredd est archivé depuis novembre 2024)
 - **Liens HATEOAS légers** : ajouter `_links.self` et `_links.next` dans les collections sans surcharger avec HAL complet si inutile
 - **Versionner les breaking changes seulement** : ajouter un champ est non-breaking ; en retirer, changer un type ou renommer = breaking
 - **`ETag` + `If-None-Match`** pour les GETs fréquents (réduction bande passante, cache côté client)

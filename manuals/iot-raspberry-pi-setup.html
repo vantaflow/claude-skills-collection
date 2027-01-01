@@ -106,24 +106,28 @@ cp -r claude-skills-collection/skills/iot-raspberry-pi-setup ~/.claude/skills/</
 # Via CLI (Linux/macOS) avec rpi-imager ou directement dd :
 # Recommandé : rpi-imager GUI → choisir &quot;Raspberry Pi OS Lite 64-bit&quot; pour headless
 
-# Options à configurer AVANT flashage (bouton roue dentée dans Imager) :
-# - Hostname : monpi.local
+# Options à configurer AVANT flashage (étape « Personnalisation » d'Imager) :
+# - Nom d'utilisateur et mot de passe (il n'y a plus de compte « pi » par défaut)
+# - Hostname : monpi
 # - SSH activé, clé publique injectée
 # - Wi-Fi SSID + mot de passe
 # - Locale fr_FR, timezone Europe/Paris</code></pre>
 <p>Choix OS :</p>
 <ul>
 <li><strong>Raspberry Pi OS Lite 64-bit</strong> : headless, léger, recommandé pour serveurs/GPIO</li>
-<li><strong>Ubuntu Server 24.04 LTS</strong> : si besoin snap, cloud-init, écosystème standard</li>
+<li><strong>Ubuntu Server LTS</strong> (24.04 ou 26.04) : si besoin snap, cloud-init, écosystème standard</li>
 <li><strong>DietPi</strong> : footprint minimal (~500 Mo RAM), optimisé IoT</li>
 <li><strong>Home Assistant OS</strong> : uniquement si dédiée domotique (ne pas mélanger)</li>
 </ul>
 <h2>3. Configuration réseau et SSH</h2>
-<pre><code class="lang-bash"># Premier accès SSH
+<pre><code class="lang-bash"># Premier accès SSH (pi = le nom d'utilisateur choisi dans Imager)
 ssh pi@monpi.local          # mDNS via avahi-daemon
 ssh pi@192.168.x.x          # IP fixe si mDNS indisponible
 
-# IP statique via NetworkManager (Bookworm 2023+)
+# IP statique via NetworkManager (Bookworm 2023+) — vérifier d'abord le nom exact de la connexion
+nmcli con show
+# Le &quot;con up&quot; final coupe la session SSH : se reconnecter sur la nouvelle adresse.
+# Une passerelle ou un masque faux rend le Pi injoignable : prévoir écran + clavier, ou une réservation DHCP sur la box
 sudo nmcli con mod &quot;Wired connection 1&quot; \
   ipv4.addresses 192.168.1.100/24 \
   ipv4.gateway 192.168.1.1 \
@@ -137,14 +141,18 @@ sudo nmcli con up &quot;Wired connection 1&quot;
 # static routers=192.168.1.1
 # static domain_name_servers=8.8.8.8</code></pre>
 <h2>4. Sécurisation (obligatoire avant exposition réseau)</h2>
-<pre><code class="lang-bash"># Changer le mot de passe pi ou créer un nouvel utilisateur
-sudo adduser khalil
-sudo usermod -aG sudo khalil
+<pre><code class="lang-bash"># Créer un nouvel utilisateur si besoin
+sudo adduser alice
+sudo usermod -aG sudo alice
 
-# Désactiver login par mot de passe SSH — /etc/ssh/sshd_config :
-sudo sed -i 's/^#PasswordAuthentication yes/PasswordAuthentication no/' /etc/ssh/sshd_config
-sudo sed -i 's/^#PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config
-sudo systemctl restart ssh
+# AVANT de désactiver les mots de passe : depuis le poste client, déposer la clé et tester la connexion
+#   ssh-copy-id alice@monpi.local &amp;&amp; ssh alice@monpi.local
+
+# Désactiver login par mot de passe SSH (fichier lu avant les autres : il l'emporte)
+printf 'PasswordAuthentication no\nPermitRootLogin no\n' | sudo tee /etc/ssh/sshd_config.d/00-durcissement.conf
+sudo sshd -t &amp;&amp; sudo systemctl restart ssh
+sudo sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '   # valeurs réellement appliquées
+# Garder cette session ouverte et tester une nouvelle connexion avant de la fermer
 
 # Pare-feu minimal
 sudo apt install -y ufw
@@ -154,8 +162,11 @@ sudo ufw allow 80/tcp    # si serveur web
 sudo ufw enable
 
 # Fail2ban
-sudo apt install -y fail2ban
-sudo systemctl enable --now fail2ban
+sudo apt install -y fail2ban python3-systemd
+# Bookworm n'a plus /var/log/auth.log : lire le journal systemd, sinon fail2ban ne démarre pas
+printf '[sshd]\nenabled = true\nbackend = systemd\n' | sudo tee /etc/fail2ban/jail.d/sshd.local
+sudo systemctl enable fail2ban &amp;&amp; sudo systemctl restart fail2ban
+sudo fail2ban-client status sshd
 
 # Mises à jour automatiques de sécurité
 sudo apt install -y unattended-upgrades
@@ -171,22 +182,30 @@ sudo raspi-config nonint do_spi 0
 # Vérifier périphériques I2C connectés
 i2cdetect -y 1</code></pre>
 <pre><code class="lang-python"># LED clignotante — gpiozero (Pi 4/5, BCM numbering)
-from gpiozero import LED
-from time import sleep
+from gpiozero import LED, Button
+from signal import pause
 
 led = LED(17)          # GPIO17 = pin 11
-while True:
-    led.on(); sleep(0.5)
-    led.off(); sleep(0.5)
+led.blink(on_time=0.5, off_time=0.5)  # en arrière-plan
 
 # Bouton avec callback
-from gpiozero import Button
 btn = Button(18, pull_up=True)
-btn.when_pressed = lambda: print(&quot;Appui détecté&quot;)</code></pre>
+btn.when_pressed = lambda: print(&quot;Appui détecté&quot;)
+
+pause()                # garde le programme actif</code></pre>
 <pre><code class="lang-python"># Lecture capteur DHT22 (température/humidité)
-import board, adafruit_dht
+# Dans un venv : pip install adafruit-circuitpython-dht
+import time
+import adafruit_dht
+import board
+
 dht = adafruit_dht.DHT22(board.D4)
-print(f&quot;Temp: {dht.temperature}°C  Hum: {dht.humidity}%&quot;)</code></pre>
+while True:
+    try:
+        print(f&quot;Temp: {dht.temperature}°C  Hum: {dht.humidity}%&quot;)
+    except RuntimeError as e:  # lecture ratée : fréquent sur ce capteur, réessayer
+        print(e)
+    time.sleep(2)</code></pre>
 <h2>6. Services système avec systemd</h2>
 <pre><code class="lang-ini"># /etc/systemd/system/monapp.service
 [Unit]
@@ -196,8 +215,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=khalil
-WorkingDirectory=/home/khalil/monapp
+User=alice
+WorkingDirectory=/home/alice/monapp
 ExecStart=/usr/bin/python3 main.py
 Restart=on-failure
 RestartSec=5
@@ -210,26 +229,28 @@ WantedBy=multi-user.target</code></pre>
 sudo systemctl enable --now monapp
 journalctl -u monapp -f        # logs en temps réel</code></pre>
 <h2>7. Sauvegarde carte SD</h2>
-<pre><code class="lang-bash"># Sauvegarde image compressée (depuis une autre machine)
+<pre><code class="lang-bash"># Sauvegarde image compressée (depuis une autre machine) — copie à chaud : arrêter avant les services qui écrivent
+# (bases de données), sinon l'image peut être incohérente. Plus sûr : carte retirée, lue sur un autre PC
 ssh pi@monpi.local &quot;sudo dd if=/dev/mmcblk0 bs=4M status=progress&quot; \
   | gzip &gt; backup-$(date +%Y%m%d).img.gz
 
 # Outil recommandé : rpi-clone (sauvegarde à chaud vers autre SD/USB)
-git clone https://github.com/billw2/rpi-clone.git
-sudo rpi-clone sda              # clone vers /dev/sda
-
-# Cron sauvegarde hebdomadaire
-0 3 * * 0 root rpi-clone -f sda &gt;&gt; /var/log/rpi-clone.log 2&gt;&amp;1</code></pre>
+# (fork maintenu, compatible NVMe ; l'original billw2/rpi-clone ne l'est plus)
+git clone https://github.com/geerlingguy/rpi-clone.git
+sudo cp rpi-clone/rpi-clone rpi-clone/rpi-clone-setup /usr/local/sbin/
+lsblk                           # vérifier la cible : son contenu est EFFACÉ
+sudo rpi-clone sda              # clone vers /dev/sda</code></pre>
+<pre><code class="lang-text"># /etc/cron.d/rpi-clone — sauvegarde hebdomadaire (-u : sans confirmation)
+0 3 * * 0 root /usr/local/sbin/rpi-clone -u sda &gt;&gt; /var/log/rpi-clone.log 2&gt;&amp;1</code></pre>
 <h2>8. Cas d'usage courants — commandes clés</h2>
 <pre><code class="lang-bash"># Pi-hole (bloqueur DNS réseau local)
 curl -sSL https://install.pi-hole.net | bash
 
-# Home Assistant Supervised (sur Debian Bookworm)
-curl -Lo haos_rpi4.img.xz https://github.com/home-assistant/operating-system/releases/...
-# Mieux : flasher Home Assistant OS directement depuis Imager
+# Home Assistant : flasher Home Assistant OS directement depuis Imager, ou l'image conteneur
+# (l'installation « Supervised » n'est plus prise en charge depuis la version 2025.12)
 
-# Node-RED
-bash &lt;(curl -sL https://raw.githubusercontent.com/node-red/linux-installers/master/deb/update-nodejs-and-nodered)
+# Node-RED (l'éditeur, port 1880, est sans mot de passe par défaut : configurer adminAuth dans settings.js)
+bash &lt;(curl -sL https://github.com/node-red/linux-installers/releases/latest/download/install-update-nodered-deb)
 sudo systemctl enable --now nodered
 
 # Monitoring ressources
@@ -246,7 +267,7 @@ cat /sys/class/thermal/thermal_zone0/temp   # universel, /1000 = °C</code></pre
 <li><strong>Ne pas couper l'alimentation brutalement</strong> : toujours <code>sudo shutdown -h now</code>. Mettre en place un onduleur ou un bouton GPIO avec script systemd pour Pi headless.</li>
 <li><strong>GPIO 3.3V uniquement</strong> : les GPIOs Pi tolèrent max 3.3V. Un signal 5V (Arduino, capteur non adapté) détruit le SoC. Utiliser un level shifter.</li>
 <li><strong>Ne pas utiliser RPi.GPIO sur Pi 5</strong> : RPi.GPIO ne supporte pas le Pi 5 (RP1 chip). Utiliser <code>lgpio</code> ou <code>gpiozero</code> avec backend <code>lgpio</code>.</li>
-<li><strong>Overlocking sans refroidissement</strong> : le Pi 5 peut dépasser 85°C sans dissipateur. Activer <code>arm_freq=2400</code> uniquement avec refroidissement actif.</li>
+<li><strong>Overlocking sans refroidissement</strong> : le Pi 5 atteint vite sa limite sans dissipateur et réduit sa fréquence à partir de 80 °C. 2400 MHz est sa fréquence d'origine : ne dépasser cette valeur (<code>arm_freq</code>) qu'avec un refroidissement actif.</li>
 <li><strong>Ne pas exposer SSH sur IP publique</strong> sans fail2ban + clés. Préférer un VPN WireGuard ou Tailscale.</li>
 <li><strong>Raspberry Pi Imager efface</strong> : vérifier deux fois le device cible — une erreur formate le mauvais disque.</li>
 </ul>

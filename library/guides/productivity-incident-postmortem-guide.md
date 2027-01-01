@@ -28,9 +28,9 @@ logcli query '{app="api-gateway"} |= "ERROR"' \
 
 # Métriques Prometheus : taux d'erreur 5xx sur 1h
 promtool query range \
-  'sum(rate(http_requests_total{status=~"5.."}[1m]))' \
-  --start=2026-06-24T14:00:00Z --end=2026-06-24T15:00:00Z \
-  --step=60s
+  --start=2026-06-24T14:00:00Z --end=2026-06-24T15:00:00Z --step=60s \
+  http://prometheus:9090 \
+  'sum(rate(http_requests_total{status=~"5.."}[1m]))'
 
 # Historique des déploiements (exemple kubectl)
 kubectl rollout history deployment/api-gateway --namespace=prod
@@ -117,7 +117,7 @@ pour 100% des utilisateurs. Un rollback vers v2.3.0 a restauré le service.
 | Durée d'indisponibilité | 00:34             |
 | Transactions échouées | 847                 |
 | Revenu différé        | ~42 000 €           |
-| SLA breached          | Oui (99.9% → 99.1%) |
+| SLA breached          | Oui (objectif 99,95 %, obtenu 99,92 % sur 30 jours) |
 
 ## Timeline détaillée
 
@@ -135,12 +135,12 @@ Requête `SELECT * FROM orders` sans pagination exécutée en prod au déploieme
 [Liste des facteurs]
 
 ## Ce qui a bien fonctionné
-- Alerte Prometheus déclenchée en 14 min 47 s (SLO : < 15 min) ✓
-- Rollback complet en moins de 3 minutes ✓
+- Alerte Prometheus déclenchée en 14 min 35 s (SLO : < 15 min) ✓
+- Service rétabli 3 min 14 s après le lancement du rollback ✓
 - Communication dans #incidents continue et structurée ✓
 
 ## Ce qui peut être amélioré
-- Délai de 2 min entre l'alerte et la notification PagerDuty (bug de config)
+- Délai de 1 min 16 s entre l'alerte et la notification PagerDuty (bug de config)
 - Aucun runbook pour les incidents "pool DB saturé"
 - Staging non représentatif du volume de données prod
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>agent-semantic-kernel-guide — Manuel d'utilisation | Claude Skills Collection</title>
-<meta name="description" content="Développement d'agents IA avec Microsoft Semantic Kernel en .NET/C# et Python. Plugins natifs, plugins prompts, planners, filters, AgentGroupChat et intégration enterprise Azure.">
+<meta name="description" content="Développement d'agents IA avec Microsoft Semantic Kernel en .NET/C# et Python, et passage à son successeur Microsoft Agent Framework. Plugins natifs, plugins prompts, function calling, filters, orchestration d'agents, vector stores et intégration enterprise Azure.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0a0a0f;--bg-card:#12121a;--border:#1e1e30;--text:#e4e4ed;--text-muted:#8888a0;--text-dim:#555570;--accent:#7c5cfc;--accent-light:#9b7fff;--green:#34d399;--cyan:#22d3ee}
@@ -65,7 +65,7 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center;color:v
 <main>
 <span class="badge">🤖 Agents IA</span>
 <h1 class="skill-title">agent-semantic-kernel-guide</h1>
-<p class="lead">Développement d'agents IA avec Microsoft Semantic Kernel en .NET/C# et Python. Plugins natifs, plugins prompts, planners, filters, AgentGroupChat et intégration enterprise Azure.</p>
+<p class="lead">Développement d'agents IA avec Microsoft Semantic Kernel en .NET/C# et Python, et passage à son successeur Microsoft Agent Framework. Plugins natifs, plugins prompts, function calling, filters, orchestration d'agents, vector stores et intégration enterprise Azure.</p>
 
 
 
@@ -84,7 +84,7 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center;color:v
 <p style="margin-top:.8rem;color:var(--text-muted);font-size:.9rem">Ou tapez <code style="font-family:'JetBrains Mono',monospace;font-size:.82em">/agent-semantic-kernel-guide</code> dans une session Claude Code, ou décrivez simplement votre besoin — le skill se déclenche automatiquement via le <a href="https://github.com/vantaflow/claude-skills-collection/tree/main/agent-skills/skill-router">skill-router</a>.</p>
 </div>
 
-<div class="panel"><h2>🔑 Déclencheurs automatiques</h2><p style="color:var(--text-muted);font-size:.9rem;margin-bottom:.8rem">Le skill s'active automatiquement quand votre demande contient :</p><div class="triggers"><span class="trigger">Semantic Kernel</span><span class="trigger">SK</span><span class="trigger">Microsoft Semantic Kernel</span><span class="trigger">kernel plugin</span><span class="trigger">planner</span><span class="trigger">agent .NET</span><span class="trigger">C# agent</span><span class="trigger">enterprise AI</span><span class="trigger">Azure OpenAI agent</span><span class="trigger">kernel function</span><span class="trigger">SK plugins</span><span class="trigger">agent in .NET with Semantic Kernel</span></div></div>
+<div class="panel"><h2>🔑 Déclencheurs automatiques</h2><p style="color:var(--text-muted);font-size:.9rem;margin-bottom:.8rem">Le skill s'active automatiquement quand votre demande contient :</p><div class="triggers"><span class="trigger">Semantic Kernel</span><span class="trigger">SK</span><span class="trigger">Microsoft Semantic Kernel</span><span class="trigger">Microsoft Agent Framework</span><span class="trigger">kernel plugin</span><span class="trigger">agent .NET</span><span class="trigger">C# agent</span><span class="trigger">enterprise AI</span><span class="trigger">Azure OpenAI agent</span><span class="trigger">kernel function</span><span class="trigger">SK plugins</span><span class="trigger">agent in .NET with Semantic Kernel</span></div></div>
 
 <div class="panel">
 <h2>📦 Installation manuelle</h2>
@@ -99,15 +99,33 @@ cp -r claude-skills-collection/skills/agent-semantic-kernel-guide ~/.claude/skil
 <h2>Quand utiliser ce skill</h2>
 <p>Utiliser quand l'utilisateur développe des applications IA en .NET/C# ou Python avec un besoin d'architecture structurée : plugins typés, planification automatique, injection de dépendances, tests unitaires, ou intégration Azure (Azure OpenAI, Azure AI Search, Cosmos DB). SK est le choix naturel pour les équipes .NET adoptant l'IA générative en production.</p>
 <p><strong>Ne pas utiliser SK si</strong> : projet Python pur sans besoin enterprise → LangChain ou LlamaIndex suffisent. Script one-shot sans plugins → appel API direct suffit.</p>
+<h2>Avant tout : Semantic Kernel ou Microsoft Agent Framework ?</h2>
+<p>Microsoft a désigné <strong>Microsoft Agent Framework</strong> (MAF, 1.0 depuis le 3 avril 2026, .NET et Python) comme successeur de Semantic Kernel. SK 1.x reste maintenu pour les bugs critiques et la sécurité ; les nouveautés vont dans MAF.</p>
+<table><thead><tr><th>Situation</th><th>Choix</th></tr></thead><tbody><tr><td>Nouveau projet d'agents</td><td><strong>Agent Framework</strong></td></tr><tr><td>Application SK existante</td><td>Rester sur SK 1.x à jour, migrer par étapes avec le <a href="https://learn.microsoft.com/en-us/agent-framework/migration-guide/from-semantic-kernel" target="_blank" rel="noopener">guide officiel</a></td></tr><tr><td>Code qui utilise les planners, <code>AgentGroupChat</code> ou <code>ISemanticTextMemory</code></td><td>Remplacer ces API sans attendre (sections 5, 6 et 8)</td></tr></tbody></table>
+<pre><code class="lang-csharp">// dotnet add package Microsoft.Agents.AI.OpenAI
+using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
+using OpenAI;
+
+AIAgent agent = new OpenAIClient(apiKey).GetResponsesClient().AsAIAgent(
+    model: &quot;gpt-6-luna&quot;,
+    instructions: &quot;Vous êtes un assistant expert.&quot;,
+    tools: [AIFunctionFactory.Create(GetWeather)]);   // simple méthode C# avec [Description]
+
+AgentSession session = await agent.CreateSessionAsync();
+Console.WriteLine(await agent.RunAsync(&quot;Quelle est la météo à Paris ?&quot;, session));</code></pre>
+<p>En Python : <code>pip install agent-framework</code>. Correspondances : <code>ChatCompletionAgent</code> → <code>AIAgent</code> (.NET) ou <code>Agent</code> (Python), <code>AgentThread</code> → <code>AgentSession</code>, <code>[KernelFunction]</code> → fonction ordinaire, <code>InvokeAsync</code> → <code>RunAsync</code>.</p>
+<p>La suite du guide concerne Semantic Kernel 1.x.</p>
 <h2>Workflow en étapes</h2>
 <h3>1. Installation et structure de projet</h3>
-<pre><code class="lang-bash"># .NET (recommandé : toujours figer la version)
-dotnet add package Microsoft.SemanticKernel --version 1.30.0
-dotnet add package Microsoft.SemanticKernel.Agents.Core
-dotnet add package Microsoft.SemanticKernel.Plugins.Memory  # si RAG
+<pre><code class="lang-bash"># .NET (figer la version ; 1.83.0 au 01/01/2027 — à revérifier sur nuget.org)
+dotnet add package Microsoft.SemanticKernel --version 1.83.0
+dotnet add package Microsoft.SemanticKernel.Agents.Core --version 1.83.0
+dotnet add package CommunityToolkit.VectorData.InMemory   # si RAG (dev) ; .Qdrant, .AzureAISearch… en production
 
-# Python
-pip install &quot;semantic-kernel==1.14.0&quot;</code></pre>
+# Python ≥ 3.11 (1.48.0 au 01/01/2027 — à revérifier sur pypi.org)
+pip install &quot;semantic-kernel==1.48.0&quot;</code></pre>
+<p><strong>Versions minimales de sécurité</strong> : .NET ≥ 1.71.0 (CVE-2026-25592, écriture de fichier arbitraire par <code>SessionsPythonPlugin</code>) et Python ≥ 1.39.4 (CVE-2026-26030, exécution de code par les filtres d'<code>InMemoryVectorStore</code>).</p>
 <p>Structure .NET recommandée :</p>
 <pre><code>MyAIApp/
 ├── Plugins/
@@ -121,29 +139,31 @@ pip install &quot;semantic-kernel==1.14.0&quot;</code></pre>
 ├── Program.cs
 └── appsettings.json</code></pre>
 <h3>2. Configuration du Kernel</h3>
-<pre><code class="lang-csharp">using Microsoft.SemanticKernel;
+<pre><code class="lang-csharp">using Azure.Identity;
+using Microsoft.SemanticKernel;
 
 var builder = Kernel.CreateBuilder();
 
 // Azure OpenAI avec Managed Identity (recommandé production — pas de clé API en dur)
 builder.AddAzureOpenAIChatCompletion(
-    deploymentName: &quot;gpt-4o&quot;,
+    deploymentName: config[&quot;AzureOpenAI:Deployment&quot;]!,   // nom de VOTRE déploiement
     endpoint: config[&quot;AzureOpenAI:Endpoint&quot;]!,
-    credential: new DefaultAzureCredential()  // Managed Identity
+    credentials: new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned)
+    // En dev : new DefaultAzureCredential() — pratique, mais lent et trop permissif en production
 );
 
 // Fallback : clé API (dev/test seulement)
-// builder.AddOpenAIChatCompletion(&quot;gpt-4o&quot;, Environment.GetEnvironmentVariable(&quot;OPENAI_API_KEY&quot;)!);
+// builder.AddOpenAIChatCompletion(&quot;gpt-6-luna&quot;, Environment.GetEnvironmentVariable(&quot;OPENAI_API_KEY&quot;)!);
 
 builder.Services.AddLogging(c =&gt; c.AddConsole().SetMinimumLevel(LogLevel.Warning));
 
 var kernel = builder.Build();</code></pre>
 <p><strong>ASP.NET Core</strong> — ne jamais instancier <code>Kernel</code> manuellement :</p>
 <pre><code class="lang-csharp">// Program.cs
-builder.Services.AddKernel()
-    .AddAzureOpenAIChatCompletion(deploymentName, endpoint, credential);
-builder.Services.AddSingleton&lt;WeatherPlugin&gt;();
-builder.Services.AddFromType&lt;WeatherPlugin&gt;(&quot;Weather&quot;);</code></pre>
+builder.Services.AddHttpClient();
+var kernelBuilder = builder.Services.AddKernel();
+kernelBuilder.AddAzureOpenAIChatCompletion(deploymentName, endpoint, credential);
+kernelBuilder.Plugins.AddFromType&lt;WeatherPlugin&gt;(&quot;Weather&quot;);   // résolu par l'injection de dépendances</code></pre>
 <h3>3. Plugins natifs — règles critiques</h3>
 <p>Les <code>[Description]</code> sont lues par le LLM pour choisir quelle fonction appeler. <strong>Des descriptions vagues = appels incorrects.</strong></p>
 <pre><code class="lang-csharp">using Microsoft.SemanticKernel;
@@ -164,21 +184,22 @@ public class WeatherPlugin
         {
             // Appel API réel
             var client = _httpFactory.CreateClient(&quot;weather&quot;);
-            var response = await client.GetStringAsync($&quot;/weather?city={city}&amp;unit={unit}&quot;);
+            // Les arguments viennent du LLM : les échapper
+            var response = await client.GetStringAsync(
+                $&quot;/weather?city={Uri.EscapeDataString(city)}&amp;unit={Uri.EscapeDataString(unit)}&quot;);
             return response;
         }
         catch (HttpRequestException ex)
         {
             // Toujours retourner une string — ne jamais lever une exception vers le LLM
-            return $&quot;Impossible d'obtenir la météo pour {city} : {ex.Message}&quot;;
+            return $&quot;Impossible d'obtenir la météo pour {city} : {ex.StatusCode}&quot;;
         }
     }
 }
 
-// Enregistrement
-kernel.Plugins.AddFromType&lt;WeatherPlugin&gt;(&quot;Weather&quot;);
-// Ou depuis une instance (avec DI)
-kernel.Plugins.AddFromObject(new WeatherPlugin(httpFactory), &quot;Weather&quot;);</code></pre>
+// Enregistrement depuis une instance
+kernel.Plugins.AddFromObject(new WeatherPlugin(httpFactory), &quot;Weather&quot;);
+// AddFromType&lt;T&gt;() sur kernel.Plugins ne convient qu'à un plugin sans dépendance, sauf à lui passer serviceProvider</code></pre>
 <h3>4. Plugins prompts — template fichier</h3>
 <p><code>Plugins/Prompts/Summarize/skprompt.txt</code> :</p>
 <pre><code>Résumez le texte suivant en {{$max_words}} mots maximum. Conservez les points clés et le ton original.
@@ -212,19 +233,26 @@ history.AddUserMessage(&quot;Quelle est la météo à Paris et Lyon ?&quot;);
 // Mode AUTO : le LLM choisit et exécute les fonctions automatiquement
 var autoSettings = new OpenAIPromptExecutionSettings
 {
-    ToolCallBehavior = ToolCallBehavior.AutoInvokeKernelFunctions,
-    Temperature = 0.1,
+    FunctionChoiceBehavior = FunctionChoiceBehavior.Auto(),
     MaxTokens = 1000,
 };
 var response = await chatService.GetChatMessageContentAsync(history, autoSettings, kernel);
 
+// Restreindre les fonctions visibles par le modèle
+var getWeather = kernel.Plugins.GetFunction(&quot;Weather&quot;, &quot;get_current_weather&quot;);
+var restricted = new OpenAIPromptExecutionSettings
+{
+    FunctionChoiceBehavior = FunctionChoiceBehavior.Auto(functions: [getWeather]),
+};
+
 // Mode MANUEL : récupérer les tool calls et les traiter soi-même
 var manualSettings = new OpenAIPromptExecutionSettings
 {
-    ToolCallBehavior = ToolCallBehavior.EnableKernelFunctions,
+    FunctionChoiceBehavior = FunctionChoiceBehavior.Auto(autoInvoke: false),
 };</code></pre>
-<p><strong>Critère de choix</strong> : utiliser <code>AutoInvoke</code> pour les agents conversationnels. Utiliser <code>EnableKernelFunctions</code> (manuel) si besoin de validation, d'audit, ou de contrôle des coûts par appel.</p>
-<h3>6. Agents et AgentGroupChat</h3>
+<p><code>ToolCallBehavior</code> est l'ancienne API, propre à OpenAI : la remplacer par <code>FunctionChoiceBehavior</code> (<a href="https://learn.microsoft.com/en-us/semantic-kernel/support/migration/function-calling-migration-guide" target="_blank" rel="noopener">guide</a>). Les planners (Stepwise, Handlebars) ont été <strong>retirés</strong> du produit : le function calling les remplace.</p>
+<p><strong>Critère de choix</strong> : utiliser <code>Auto()</code> pour les agents conversationnels. Utiliser <code>autoInvoke: false</code> (manuel) si besoin de validation, d'audit, ou de contrôle des coûts par appel.</p>
+<h3>6. Agents et orchestration</h3>
 <pre><code class="lang-csharp">using Microsoft.SemanticKernel.Agents;
 
 var agent = new ChatCompletionAgent
@@ -234,88 +262,102 @@ var agent = new ChatCompletionAgent
     Kernel = kernel,
     Arguments = new KernelArguments(new OpenAIPromptExecutionSettings
     {
-        ToolCallBehavior = ToolCallBehavior.AutoInvokeKernelFunctions
+        FunctionChoiceBehavior = FunctionChoiceBehavior.Auto()
     }),
 };
 
-// Invocation streaming
-var thread = new ChatHistory();
-thread.AddUserMessage(&quot;Analysez ces résultats : ...&quot;);
-await foreach (var chunk in agent.InvokeStreamingAsync(thread))
+// Invocation streaming — le thread garde l'historique entre les tours
+AgentThread thread = new ChatHistoryAgentThread();
+await foreach (StreamingChatMessageContent chunk in agent.InvokeStreamingAsync(
+    new ChatMessageContent(AuthorRole.User, &quot;Analysez ces résultats : ...&quot;), thread))
     Console.Write(chunk.Content);</code></pre>
-<p><strong>AgentGroupChat</strong> — plusieurs agents collaborant :</p>
-<pre><code class="lang-csharp">var chat = new AgentGroupChat(writerAgent, reviewerAgent)
-{
-    ExecutionSettings = new AgentGroupChatSettings
-    {
-        SelectionStrategy = new SequentialSelectionStrategy(),
-        TerminationStrategy = new RegexTerminationStrategy(&quot;[APPROUVÉ]&quot;) { MaximumIterations = 6 },
-    }
-};
-await chat.AddChatMessageAsync(new ChatMessageContent(AuthorRole.User, &quot;Rédigez un article sur...&quot;));
-await foreach (var msg in chat.InvokeAsync())
-    Console.WriteLine($&quot;[{msg.AuthorName}] {msg.Content}&quot;);</code></pre>
+<p><strong>Plusieurs agents</strong> — <code>GroupChatOrchestration</code> remplace <code>AgentGroupChat</code>, qui n'est plus maintenu. Les paquets sont encore en préversion ; pour un nouveau projet, prendre les workflows d'Agent Framework, qui sont stables :</p>
+<pre><code class="lang-csharp">// dotnet add package Microsoft.SemanticKernel.Agents.Orchestration --prerelease
+// dotnet add package Microsoft.SemanticKernel.Agents.Runtime.InProcess --prerelease
+using Microsoft.SemanticKernel.Agents.Orchestration.GroupChat;
+using Microsoft.SemanticKernel.Agents.Runtime.InProcess;
+
+var orchestration = new GroupChatOrchestration(
+    new RoundRobinGroupChatManager { MaximumInvocationCount = 6 },   // toujours borner
+    writerAgent, reviewerAgent);
+
+var runtime = new InProcessRuntime();
+await runtime.StartAsync();
+var result = await orchestration.InvokeAsync(&quot;Rédigez un article sur...&quot;, runtime);
+Console.WriteLine(await result.GetValueAsync(TimeSpan.FromSeconds(120)));
+await runtime.RunUntilIdleAsync();</code></pre>
+<p>Arrêt sur approbation : dériver <code>RoundRobinGroupChatManager</code> et redéfinir <code>ShouldTerminate</code>.</p>
 <h3>7. Filters — middleware d'interception</h3>
 <pre><code class="lang-csharp">// Logging + sécurité sur chaque appel de fonction
-public class SafetyFilter : IFunctionInvocationFilter
+public sealed class SafetyFilter(ILogger&lt;SafetyFilter&gt; logger) : IFunctionInvocationFilter
 {
     public async Task OnFunctionInvocationAsync(
         FunctionInvocationContext context,
         Func&lt;FunctionInvocationContext, Task&gt; next)
     {
-        var fnName = context.Function.PluginName + &quot;.&quot; + context.Function.Name;
-        Console.WriteLine($&quot;[CALL] {fnName} — args: {JsonSerializer.Serialize(context.Arguments)}&quot;);
+        // Noms des arguments seulement : les valeurs peuvent contenir des données personnelles
+        logger.LogInformation(&quot;[CALL] {Plugin}.{Function} — args: {Args}&quot;,
+            context.Function.PluginName, context.Function.Name, string.Join(&quot;,&quot;, context.Arguments.Names));
 
         await next(context);  // exécution effective
 
-        Console.WriteLine($&quot;[DONE] {fnName} — result: {context.Result?.GetValue&lt;string&gt;()?.Substring(0, 100)}&quot;);
+        logger.LogInformation(&quot;[DONE] {Plugin}.{Function}&quot;, context.Function.PluginName, context.Function.Name);
     }
 }
 
-kernel.FunctionInvocationFilters.Add(new SafetyFilter());
-// Également disponible : IPromptRenderFilter (intercepte avant rendu du prompt)</code></pre>
+builder.Services.AddSingleton&lt;IFunctionInvocationFilter, SafetyFilter&gt;();
+// Également : IPromptRenderFilter (modifie le prompt rendu avant envoi) et
+// IAutoFunctionInvocationFilter (compteurs d'itérations, context.Terminate = true pour arrêter la boucle)</code></pre>
 <h3>8. Memory et RAG</h3>
-<pre><code class="lang-csharp">// dotnet add package Microsoft.SemanticKernel.Plugins.Memory
-var memoryBuilder = new MemoryBuilder();
-memoryBuilder.WithAzureOpenAITextEmbeddingGeneration(
-    &quot;text-embedding-3-small&quot;, endpoint, credential);
+<p>Les Memory Stores (<code>ISemanticTextMemory</code>, <code>MemoryBuilder</code>, <code>VolatileMemoryStore</code>) sont <strong>hérités</strong> : utiliser les Vector Stores (<code>Microsoft.Extensions.VectorData</code>).</p>
+<pre><code class="lang-csharp">// dotnet add package CommunityToolkit.VectorData.InMemory
+// dotnet add package Microsoft.Extensions.AI.OpenAI
+internal class DocChunk
+{
+    [VectorStoreKey] public string Id { get; set; } = &quot;&quot;;
+    [VectorStoreData] public string Text { get; set; } = &quot;&quot;;
+    // Typé string : le store génère le vecteur à l'écriture (1536 = text-embedding-3-small)
+    [VectorStoreVector(1536)] public string Embedding =&gt; Text;
+}
 
-// Dev : in-memory. Production : AzureAISearchMemoryStore, QdrantMemoryStore
-memoryBuilder.WithMemoryStore(new VolatileMemoryStore());
-var memory = memoryBuilder.Build();
+var embeddings = new OpenAIClient(apiKey)
+    .GetEmbeddingClient(&quot;text-embedding-3-small&quot;).AsIEmbeddingGenerator();
 
-await memory.SaveInformationAsync(&quot;docs&quot;, id: &quot;doc1&quot;, text: &quot;Contenu du document...&quot;);
-var results = await memory.SearchAsync(&quot;docs&quot;, &quot;question utilisateur&quot;, limit: 3, minRelevanceScore: 0.7);
-foreach (var r in results)
-    Console.WriteLine($&quot;Score: {r.Relevance:F2} — {r.Metadata.Text}&quot;);</code></pre>
+// Dev : in-memory. Production : Azure AI Search, Qdrant, PgVector…
+var store = new InMemoryVectorStore(new() { EmbeddingGenerator = embeddings });
+var docs = store.GetCollection&lt;string, DocChunk&gt;(&quot;docs&quot;);
+await docs.EnsureCollectionExistsAsync();
+await docs.UpsertAsync(new DocChunk { Id = &quot;doc1&quot;, Text = &quot;Contenu du document...&quot; });
+
+await foreach (var r in docs.SearchAsync(&quot;question utilisateur&quot;, top: 3))
+    Console.WriteLine($&quot;Score: {r.Score:F2} — {r.Record.Text}&quot;);</code></pre>
 <p><strong>Stores production recommandés</strong> : Azure AI Search (intégration native Azure), Qdrant (self-hosted open-source), Redis (faible latence).</p>
 <h3>9. Intégration enterprise</h3>
-<table><thead><tr><th>Besoin</th><th>Solution SK</th></tr></thead><tbody><tr><td>Auth sans clé API</td><td><code>DefaultAzureCredential</code> + Managed Identity</td></tr><tr><td>Persistance historique</td><td>Cosmos DB + <code>ISemanticTextMemory</code></td></tr><tr><td>RAG vectoriel</td><td>Azure AI Search <code>AzureAISearchMemoryStore</code></td></tr><tr><td>Observabilité</td><td><code>IFunctionInvocationFilter</code> + OpenTelemetry</td></tr><tr><td>Tests unitaires</td><td>Mock <code>IChatCompletionService</code> avec Moq</td></tr></tbody></table>
+<table><thead><tr><th>Besoin</th><th>Solution SK</th></tr></thead><tbody><tr><td>Auth sans clé API</td><td><code>ManagedIdentityCredential</code></td></tr><tr><td>Persistance historique</td><td><code>ChatHistory</code> sérialisé en JSON dans Cosmos DB</td></tr><tr><td>RAG vectoriel</td><td>Azure AI Search via <code>AzureAISearchVectorStore</code></td></tr><tr><td>Observabilité</td><td><code>IFunctionInvocationFilter</code> + OpenTelemetry</td></tr><tr><td>Tests unitaires</td><td>Mock <code>IChatCompletionService</code> avec Moq</td></tr></tbody></table>
 <p>Test unitaire sans appel LLM réel :</p>
 <pre><code class="lang-csharp">var mockChat = new Mock&lt;IChatCompletionService&gt;();
 mockChat.Setup(s =&gt; s.GetChatMessageContentsAsync(It.IsAny&lt;ChatHistory&gt;(), It.IsAny&lt;PromptExecutionSettings&gt;(), It.IsAny&lt;Kernel&gt;(), It.IsAny&lt;CancellationToken&gt;()))
     .ReturnsAsync([new ChatMessageContent(AuthorRole.Assistant, &quot;réponse mockée&quot;)]);
 
-var kernel = Kernel.CreateBuilder()
-    .Build();
-kernel.GetAllServices&lt;IChatCompletionService&gt;(); // injecter le mock</code></pre>
+var builder = Kernel.CreateBuilder();
+builder.Services.AddSingleton&lt;IChatCompletionService&gt;(mockChat.Object);   // injecter le mock
+var kernel = builder.Build();</code></pre>
 <h2>Garde-fous et anti-patterns</h2>
 <ul>
 <li><strong>Descriptions <code>[Description]</code> vagues</strong> → le LLM appelle la mauvaise fonction ou hallucine des paramètres. Toujours être précis et inclure un exemple dans la description si le format est non-trivial.</li>
 <li><strong>Exception non catchée dans un <code>KernelFunction</code></strong> → interrompt le loop du LLM. Toujours retourner une <code>string</code> d'erreur descriptive.</li>
 <li><strong><code>Kernel</code> instancié <code>new Kernel()</code> dans ASP.NET Core</strong> → pas de cycle de vie, pas de DI, pas testable. Utiliser <code>services.AddKernel()</code>.</li>
-<li><strong>Planner sans restriction de plugins</strong> → un <code>HandlebarsPlanner</code> ou <code>FunctionCallingPlanner</code> peut appeler n'importe quelle fonction enregistrée, y compris destructives. Filtrer avec <code>ExcludedPlugins</code> ou des kernel séparés par scope.</li>
-<li><strong><code>ToolCallBehavior.AutoInvokeKernelFunctions</code> sans timeout</strong> → boucle infinie possible si le LLM ne sait pas quand s'arrêter. Ajouter <code>MaxAutoInvokeAttempts = 5</code> dans <code>OpenAIPromptExecutionSettings</code>.</li>
+<li><strong>Function calling sans restriction</strong> → <code>FunctionChoiceBehavior.Auto()</code> expose toutes les fonctions enregistrées, y compris destructives. Passer une liste <code>functions:</code> (en Python : <code>filters={&quot;included_plugins&quot;: [...]}</code>) ou séparer les kernels par scope.</li>
+<li><strong><code>Auto()</code> sans borne</strong> → SK n'arrête la boucle qu'après 128 tours. Compter les itérations dans un <code>IAutoFunctionInvocationFilter</code> et poser <code>context.Terminate = true</code>, et passer un <code>CancellationToken</code> avec délai.</li>
 <li><strong>Versionner les prompts comme du texte</strong> → les fichiers <code>skprompt.txt</code> et <code>config.json</code> sont du code. Les inclure dans la CI, les tester avec des cas de régression automatisés.</li>
-<li><strong>Memory store volatile en production</strong> → <code>VolatileMemoryStore</code> ne persiste pas entre les redémarrages. Remplacer par un store durable dès le premier déploiement.</li>
+<li><strong>Store en mémoire en production</strong> → <code>InMemoryVectorStore</code> ne persiste pas entre les redémarrages. Remplacer par un store durable dès le premier déploiement.</li>
 </ul>
-<h2>Bonnes pratiques 2026</h2>
+<h2>Bonnes pratiques</h2>
 <ul>
-<li>Utiliser <strong>SK 1.30+</strong> : l'API <code>Agents</code> est stable, <code>AgentGroupChat</code> est en GA.</li>
-<li>Préférer <strong>GPT-4o</strong> + <code>AutoInvokeKernelFunctions</code> aux anciens planners (StepwisePlanner déprécié).</li>
+<li>Rester sur la <strong>dernière 1.x</strong> de SK (correctifs de sécurité) et planifier le passage à Agent Framework.</li>
 <li>Activer <strong>OpenTelemetry</strong> : SK émet des spans pour chaque invocation de fonction — intégrer avec Azure Monitor ou Jaeger.</li>
-<li><strong>Séparer les kernels par agent</strong> dans un <code>AgentGroupChat</code> : chaque agent peut avoir son propre modèle et ses propres plugins sans interférence.</li>
-<li><strong><code>KernelArguments</code> est thread-safe</strong> : réutiliser les instances entre requêtes, mais créer un <code>ChatHistory</code> par session utilisateur.</li>
+<li><strong>Séparer les kernels par agent</strong> dans une orchestration : chaque agent peut avoir son propre modèle et ses propres plugins sans interférence.</li>
+<li><strong><code>KernelArguments</code> est un dictionnaire modifiable, pas thread-safe</strong> : en créer un par requête, et un <code>ChatHistory</code> par session utilisateur.</li>
 <li>Définir <code>MaxTokens</code> dans chaque <code>execution_settings</code> des prompts templates — sans limite, un résumé peut consommer tout le contexte.</li>
 </ul>
 </article>

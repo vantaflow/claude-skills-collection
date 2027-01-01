@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>agent-autogen-guide — Manuel d'utilisation | Claude Skills Collection</title>
-<meta name="description" content="Développement d'agents conversationnels avec Microsoft AutoGen. Création de group chats, agents spécialisés et workflows multi-agents avec exécution de code.">
+<meta name="description" content="Agents conversationnels AutoGen (archivé par Microsoft) — maintenir du code existant avec AG2 Classic (group chats, agents spécialisés, exécution de code) ou migrer vers Microsoft Agent Framework.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0a0a0f;--bg-card:#12121a;--border:#1e1e30;--text:#e4e4ed;--text-muted:#8888a0;--text-dim:#555570;--accent:#7c5cfc;--accent-light:#9b7fff;--green:#34d399;--cyan:#22d3ee}
@@ -65,7 +65,7 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center;color:v
 <main>
 <span class="badge">🤖 Agents IA</span>
 <h1 class="skill-title">agent-autogen-guide</h1>
-<p class="lead">Développement d'agents conversationnels avec Microsoft AutoGen. Création de group chats, agents spécialisés et workflows multi-agents avec exécution de code.</p>
+<p class="lead">Agents conversationnels AutoGen (archivé par Microsoft) — maintenir du code existant avec AG2 Classic (group chats, agents spécialisés, exécution de code) ou migrer vers Microsoft Agent Framework.</p>
 
 
 
@@ -84,7 +84,7 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center;color:v
 <p style="margin-top:.8rem;color:var(--text-muted);font-size:.9rem">Ou tapez <code style="font-family:'JetBrains Mono',monospace;font-size:.82em">/agent-autogen-guide</code> dans une session Claude Code, ou décrivez simplement votre besoin — le skill se déclenche automatiquement via le <a href="https://github.com/vantaflow/claude-skills-collection/tree/main/agent-skills/skill-router">skill-router</a>.</p>
 </div>
 
-<div class="panel"><h2>🔑 Déclencheurs automatiques</h2><p style="color:var(--text-muted);font-size:.9rem;margin-bottom:.8rem">Le skill s'active automatiquement quand votre demande contient :</p><div class="triggers"><span class="trigger">AutoGen</span><span class="trigger">Microsoft AutoGen</span><span class="trigger">autogen agent</span><span class="trigger">group chat agent</span><span class="trigger">ConversableAgent</span><span class="trigger">AssistantAgent</span><span class="trigger">UserProxyAgent</span><span class="trigger">coding agent</span><span class="trigger">agents qui conversent</span><span class="trigger">AutoGen agents</span><span class="trigger">group chat agents</span><span class="trigger">conversable agent</span></div></div>
+<div class="panel"><h2>🔑 Déclencheurs automatiques</h2><p style="color:var(--text-muted);font-size:.9rem;margin-bottom:.8rem">Le skill s'active automatiquement quand votre demande contient :</p><div class="triggers"><span class="trigger">AutoGen</span><span class="trigger">Microsoft AutoGen</span><span class="trigger">autogen agent</span><span class="trigger">group chat agent</span><span class="trigger">ConversableAgent</span><span class="trigger">AssistantAgent</span><span class="trigger">UserProxyAgent</span><span class="trigger">coding agent</span><span class="trigger">agents qui conversent</span><span class="trigger">migrate from AutoGen</span><span class="trigger">AutoGen agents</span><span class="trigger">group chat agents</span></div></div>
 
 <div class="panel">
 <h2>📦 Installation manuelle</h2>
@@ -96,29 +96,28 @@ cp -r claude-skills-collection/skills/agent-autogen-guide ~/.claude/skills/</div
 <article class="manual">
 <h1 style="margin-top:2.5rem">📖 Manuel</h1>
 <h1>AutoGen Guide — Agents Conversationnels Microsoft</h1>
+<blockquote><strong>État du projet (au 01/01/2027 — à revérifier sur <a href="https://github.com/microsoft/autogen" target="_blank" rel="noopener">github.com/microsoft/autogen</a>)</strong> : Microsoft a <strong>archivé AutoGen</strong> — plus aucun correctif, même de sécurité. Trois suites possibles :<br>- <strong>Nouveau projet</strong> → <strong>Microsoft Agent Framework</strong> (<code>agent-framework</code>), successeur officiel : étape 8.<br>- <strong>Code existant <code>import autogen</code></strong> (<code>ConversableAgent</code>, <code>GroupChat</code>…) → <strong>AG2 Classic</strong> (<code>pip install autogen</code>), correctifs de sécurité et critiques seulement. Les étapes 2 à 7 décrivent cette API.<br>- <strong>Code <code>autogen_agentchat</code></strong> (v0.4+) → à migrer : <a href="https://learn.microsoft.com/en-us/agent-framework/migration-guide/from-autogen/" target="_blank" rel="noopener">guide officiel</a>.<br><br>AG2 1.x (<code>pip install ag2</code>, <code>import ag2</code>) est encore un autre framework, incompatible avec les deux API.</blockquote>
 <h2>Quand utiliser AutoGen</h2>
 <table><thead><tr><th>Cas d'usage</th><th>AutoGen adapté ?</th></tr></thead><tbody><tr><td>Résolution itérative de code (écrire → tester → corriger)</td><td>Oui — c'est le point fort</td></tr><tr><td>Workflow multi-agents avec rôles spécialisés (PM, Dev, Reviewer)</td><td>Oui</td></tr><tr><td>Pipeline linéaire simple sans feedback loop</td><td>Non — préférer LangChain Chains ou CrewAI</td></tr><tr><td>RAG statique sans agent qui décide</td><td>Non — préférer LlamaIndex</td></tr><tr><td>Orchestration déterministe sans LLM entre les étapes</td><td>Non — préférer Temporal ou Prefect</td></tr></tbody></table>
 <p><strong>Critère de décision clé :</strong> AutoGen brille quand les agents doivent <em>débattre, itérer et se corriger mutuellement</em>. Si le flow est linéaire et prévisible, c'est sur-dimensionné.</p>
 <hr>
 <h2>Workflow en étapes</h2>
 <h3>1. Installation</h3>
-<pre><code class="lang-bash"># AutoGen v0.2 stable (API historique, la plus documentée)
-pip install pyautogen==0.2.38
+<pre><code class="lang-bash"># Nouveau projet : Microsoft Agent Framework
+pip install agent-framework
 
-# AutoGen v0.4+ (nouvelle API agentchat — recommandée pour nouveaux projets 2026)
-pip install autogen-agentchat autogen-ext[openai,docker]
-
-# Interface no-code AutoGen Studio
-pip install autogenstudio</code></pre>
-<p>Vérifier : <code>python -c &quot;import autogen; print(autogen.__version__)&quot;</code></p>
+# Code existant `import autogen` : AG2 Classic
+pip install &quot;autogen[openai,docker]&quot;</code></pre>
+<p>Vérifier AG2 Classic : <code>python -c &quot;import autogen; print(autogen.__version__)&quot;</code></p>
+<p>Ne pas repartir de <code>pyautogen==0.2.x</code>, <code>autogen-agentchat</code> ou <code>autogenstudio</code> : ces paquets ne reçoivent plus de correctifs.</p>
 <hr>
 <h3>2. Configuration du LLM</h3>
 <pre><code class="lang-python">import os
 
 # Option 1 : dict inline
 config_list = [
-    {&quot;model&quot;: &quot;gpt-4o&quot;,      &quot;api_key&quot;: os.environ[&quot;OPENAI_API_KEY&quot;]},
-    {&quot;model&quot;: &quot;gpt-4o-mini&quot;, &quot;api_key&quot;: os.environ[&quot;OPENAI_API_KEY&quot;]},  # fallback
+    {&quot;model&quot;: &quot;gpt-6.2-sol&quot;, &quot;api_key&quot;: os.environ[&quot;OPENAI_API_KEY&quot;]},
+    {&quot;model&quot;: &quot;gpt-6-luna&quot;,  &quot;api_key&quot;: os.environ[&quot;OPENAI_API_KEY&quot;]},  # fallback
 ]
 
 # Option 2 : depuis fichier JSON (recommandé pour multi-env)
@@ -126,17 +125,15 @@ config_list = [
 
 llm_config = {
     &quot;config_list&quot;: config_list,
-    &quot;temperature&quot;: 0,
     &quot;cache_seed&quot;: None,  # None en prod, un entier (42) en dev pour reproductibilité
     &quot;timeout&quot;: 120,
 }</code></pre>
-<p><strong>Azure OpenAI :</strong></p>
+<p><code>gpt-4o</code> et <code>gpt-4o-mini</code> sont arrêtés par OpenAI le 14/01/2027 (<a href="https://developers.openai.com/api/docs/deprecations" target="_blank" rel="noopener">calendrier</a>). Les modèles de raisonnement peuvent refuser <code>temperature</code> : ne pas l'envoyer.</p>
+<p><strong>Azure OpenAI (API v1, sans <code>api_version</code>) :</strong></p>
 <pre><code class="lang-python">config_list = [{
-    &quot;model&quot;: &quot;gpt-4o&quot;,
-    &quot;api_type&quot;: &quot;azure&quot;,
+    &quot;model&quot;: &quot;&lt;nom-du-déploiement&gt;&quot;,
     &quot;api_key&quot;: os.environ[&quot;AZURE_OPENAI_KEY&quot;],
-    &quot;base_url&quot;: &quot;https://&lt;resource&gt;.openai.azure.com/&quot;,
-    &quot;api_version&quot;: &quot;2024-08-01-preview&quot;,
+    &quot;base_url&quot;: &quot;https://&lt;resource&gt;.openai.azure.com/openai/v1/&quot;,
 }]</code></pre>
 <hr>
 <h3>3. Agents de base — choisir le bon type</h3>
@@ -156,7 +153,7 @@ user_proxy = autogen.UserProxyAgent(
     name=&quot;user_proxy&quot;,
     human_input_mode=&quot;NEVER&quot;,             # &quot;ALWAYS&quot; | &quot;NEVER&quot; | &quot;TERMINATE&quot;
     max_consecutive_auto_reply=10,        # filet de sécurité anti-boucle
-    is_termination_msg=lambda x: x.get(&quot;content&quot;, &quot;&quot;).rstrip().endswith(&quot;TERMINATE&quot;),
+    is_termination_msg=lambda x: (x.get(&quot;content&quot;) or &quot;&quot;).rstrip().endswith(&quot;TERMINATE&quot;),
     code_execution_config=False,          # désactivé ici, voir étape 4 pour l'activer
 )</code></pre>
 <hr>
@@ -228,6 +225,7 @@ register_function(
     name=&quot;search_docs&quot;,
     description=&quot;Recherche des documents internes par requête sémantique.&quot;,
 )</code></pre>
+<p>Avec les modèles GPT-6, les appels d'outils passent par la Responses API : ajouter <code>&quot;api_type&quot;: &quot;responses&quot;</code> à l'entrée du <code>config_list</code>.</p>
 <hr>
 <h3>7. Nested chats — sous-conversations encapsulées</h3>
 <pre><code class="lang-python"># Un agent peut déléguer une sous-tâche à une autre paire d'agents
@@ -247,34 +245,43 @@ assistant.register_nested_chats(
     trigger=user_proxy,  # déclenché quand user_proxy envoie un message à assistant
 )</code></pre>
 <hr>
-<h3>8. AutoGen v0.4+ — nouvelle API agentchat</h3>
-<pre><code class="lang-python">from autogen_agentchat.agents import AssistantAgent, UserProxyAgent
-from autogen_agentchat.teams import RoundRobinGroupChat, SelectorGroupChat
-from autogen_ext.models.openai import OpenAIChatCompletionClient
-import asyncio
+<h3>8. Microsoft Agent Framework — pour tout nouveau projet</h3>
+<pre><code class="lang-python">import asyncio
+from agent_framework import Agent
+from agent_framework.openai import OpenAIChatClient  # lit OPENAI_API_KEY
+from agent_framework.orchestrations import GroupChatBuilder, GroupChatState
 
-model_client = OpenAIChatCompletionClient(model=&quot;gpt-4o&quot;)
+client = OpenAIChatClient(model=&quot;gpt-6.2-sol&quot;)
 
-writer = AssistantAgent(&quot;writer&quot;, model_client=model_client,
-    system_message=&quot;Tu rédiges du contenu clair et concis.&quot;)
-reviewer = AssistantAgent(&quot;reviewer&quot;, model_client=model_client,
-    system_message=&quot;Tu révises et corriges le texte. Dis APPROVE si c'est bon.&quot;)
+writer = Agent(client=client, name=&quot;writer&quot;,
+    instructions=&quot;Tu rédiges du contenu clair et concis.&quot;)
+reviewer = Agent(client=client, name=&quot;reviewer&quot;,
+    instructions=&quot;Tu révises et corriges le texte.&quot;)
 
-team = RoundRobinGroupChat([writer, reviewer], max_turns=6)
+def round_robin(state: GroupChatState) -&gt; str:
+    names = list(state.participants.keys())
+    return names[state.current_round % len(names)]
+
+workflow = GroupChatBuilder(
+    participants=[writer, reviewer],
+    selection_func=round_robin,
+    termination_condition=lambda conversation: len(conversation) &gt;= 6,  # anti-boucle
+).build()
 
 async def main():
-    result = await team.run(task=&quot;Rédige un README pour une librairie Python de cache Redis.&quot;)
-    print(result.messages[-1].content)
+    result = await workflow.run(&quot;Rédige un README pour une librairie Python de cache Redis.&quot;)
+    print(result.get_outputs()[-1])
 
 asyncio.run(main())</code></pre>
+<p>Correspondances depuis AutoGen v0.4+ : <code>AssistantAgent</code> → <code>Agent</code>, <code>FunctionTool</code> → <code>@tool</code>, <code>RoundRobinGroupChat</code> → <code>SequentialBuilder</code> ou <code>GroupChatBuilder</code>, <code>MagenticOneGroupChat</code> → <code>MagenticBuilder</code>.</p>
 <hr>
 <h2>Exemple complet — Coding Agent</h2>
 <pre><code class="lang-python">import os
 import autogen
 from autogen.coding import DockerCommandLineCodeExecutor
 
-config_list = [{&quot;model&quot;: &quot;gpt-4o&quot;, &quot;api_key&quot;: os.environ[&quot;OPENAI_API_KEY&quot;]}]
-llm_config = {&quot;config_list&quot;: config_list, &quot;temperature&quot;: 0, &quot;cache_seed&quot;: None}
+config_list = [{&quot;model&quot;: &quot;gpt-6.2-sol&quot;, &quot;api_key&quot;: os.environ[&quot;OPENAI_API_KEY&quot;]}]
+llm_config = {&quot;config_list&quot;: config_list, &quot;cache_seed&quot;: None}
 
 assistant = autogen.AssistantAgent(
     name=&quot;assistant&quot;,
@@ -290,7 +297,7 @@ user_proxy = autogen.UserProxyAgent(
     name=&quot;user_proxy&quot;,
     human_input_mode=&quot;NEVER&quot;,
     max_consecutive_auto_reply=12,
-    is_termination_msg=lambda x: x.get(&quot;content&quot;, &quot;&quot;).rstrip().endswith(&quot;TERMINATE&quot;),
+    is_termination_msg=lambda x: (x.get(&quot;content&quot;) or &quot;&quot;).rstrip().endswith(&quot;TERMINATE&quot;),
     code_execution_config={
         &quot;executor&quot;: DockerCommandLineCodeExecutor(
             image=&quot;python:3.12-slim&quot;,
@@ -317,13 +324,13 @@ if __name__ == &quot;__main__&quot;:
 <ul>
 <li><strong>Ne pas mettre un agent LLM pour chaque micro-tâche</strong> : si une tâche est déterministe (appel API, requête SQL), utiliser un tool ou une fonction Python, pas un agent entier.</li>
 <li><strong>Ne pas ignorer <code>chat_result.cost</code></strong> : surveiller le coût total via <code>result.cost</code> après chaque <code>initiate_chat</code>.</li>
-<li><strong>Ne pas mixer v0.2 et v0.4 dans le même projet</strong> : les deux API sont incompatibles, choisir l'une ou l'autre.</li>
+<li><strong>Ne pas mixer <code>autogen</code> (v0.2 / AG2 Classic), <code>autogen_agentchat</code> (v0.4+) et <code>ag2</code> 1.x dans le même projet</strong> : ces API sont incompatibles, en choisir une.</li>
 <li><strong>Ne pas exposer <code>LocalCommandLineCodeExecutor</code> via une API web publique</strong> : injection de commandes garantie.</li>
 </ul>
 <h3>Bonnes pratiques 2026</h3>
 <ul>
-<li>Utiliser <strong>AutoGen v0.4+</strong> pour les nouveaux projets (API async, meilleure testabilité, support Swarm).</li>
-<li>Activer <strong>OpenTelemetry</strong> pour tracer les conversations en production : <code>autogen.runtime_logging.start(logger_type=&quot;file&quot;, config={&quot;filename&quot;: &quot;run.log&quot;})</code>.</li>
+<li>Utiliser <strong>Microsoft Agent Framework</strong> pour les nouveaux projets ; planifier la migration de l'existant.</li>
+<li>Activer la <strong>journalisation</strong> des conversations en production (AG2 Classic) : <code>autogen.runtime_logging.start(logger_type=&quot;file&quot;, config={&quot;filename&quot;: &quot;run.log&quot;})</code>.</li>
 <li>Tester les agents en isolation avant le GroupChat : <code>agent.generate_reply(messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;...&quot;}])</code>.</li>
 <li>Définir des <strong>timeouts réseau</strong> dans <code>llm_config</code> (<code>&quot;timeout&quot;: 60</code>) pour éviter les blocages silencieux.</li>
 <li>Utiliser <strong><code>summary_method=&quot;reflection_with_llm&quot;</code></strong> sur <code>initiate_chat</code> pour obtenir un résumé exploitable de la conversation.</li>

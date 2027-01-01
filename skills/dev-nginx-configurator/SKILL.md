@@ -73,6 +73,12 @@ http {
 
 ```nginx
 # /etc/nginx/sites-enabled/monapp.conf
+# WebSocket : « upgrade » seulement si le client le demande, sinon le keepalive vers le backend est perdu
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      '';
+}
+
 upstream backend {
     least_conn;
     server 127.0.0.1:3000 weight=3;
@@ -81,7 +87,8 @@ upstream backend {
 }
 
 server {
-    listen 443 ssl http2;
+    listen 443 ssl;
+    http2 on;                  # nginx ≥ 1.25.1 ; avant : listen 443 ssl http2;
     server_name app.exemple.com;
 
     access_log /var/log/nginx/app.access.log main;
@@ -95,7 +102,7 @@ server {
         proxy_pass         http://backend;
         proxy_http_version 1.1;
         proxy_set_header   Upgrade $http_upgrade;
-        proxy_set_header   Connection "upgrade";  # WebSocket support
+        proxy_set_header   Connection $connection_upgrade;  # WebSocket support
         proxy_set_header   Host              $host;
         proxy_set_header   X-Real-IP         $remote_addr;
         proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
@@ -111,6 +118,8 @@ server {
     location /static/ {
         alias /var/www/app/static/;
         expires 1y;
+        # Un add_header ici annule tous ceux des niveaux supérieurs (HSTS, CSP…) :
+        # les répéter, ou add_header_inherit merge; (nginx ≥ 1.29.3)
         add_header Cache-Control "public, immutable";
     }
 }
@@ -128,17 +137,17 @@ server {
 ### 4. SSL/TLS — configuration durcie
 
 ```nginx
-# conf.d/ssl.conf — inclure dans chaque vhost HTTPS
+# conf.d/ssl.conf — chargé par nginx.conf, s'applique à tous les vhosts HTTPS
 ssl_protocols              TLSv1.2 TLSv1.3;
 ssl_prefer_server_ciphers  on;
-ssl_ciphers                ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384;
+ssl_ciphers                ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384;  # TLS 1.2 ; ceux de TLS 1.3 sont gérés par OpenSSL
 ssl_session_cache          shared:SSL:10m;
 ssl_session_timeout        1d;
 ssl_session_tickets        off;
-ssl_stapling               on;
-ssl_stapling_verify        on;
-resolver                   8.8.8.8 1.1.1.1 valid=300s;
-add_header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload" always;
+# Pas de ssl_stapling avec Let's Encrypt : service OCSP arrêté le 06/08/2025
+# HSTS : commencer par max-age=300, puis augmenter ; includeSubDomains et preload seulement
+# si tous les sous-domaines sont en HTTPS (retrait très lent)
+add_header Strict-Transport-Security "max-age=63072000" always;
 ```
 
 Obtenir un certificat Let's Encrypt :
@@ -168,7 +177,7 @@ upstream backend {
     server 10.0.0.2:8080 max_fails=3 fail_timeout=30s;
 }
 ```
-Health check actif → nécessite **nginx-plus** ou module `ngx_http_upstream_hc_module` compilé.
+Health check actif (`health_check`, module `ngx_http_upstream_hc_module`) → réservé à **NGINX Plus** (abonnement commercial).
 
 ---
 
@@ -183,14 +192,17 @@ proxy_cache_path /var/cache/nginx/app
                  inactive=60m
                  use_temp_path=off;
 
-# Dans le location block :
+# Dans le bloc server du vhost (un location est refusé dans conf.d/, chargé au niveau http) :
 location /api/ {
     proxy_pass        http://backend;
     proxy_cache       app_cache;
     proxy_cache_key   "$scheme$host$request_uri";
     proxy_cache_valid 200 302 10m;
     proxy_cache_valid 404      1m;
-    proxy_cache_bypass $http_pragma $http_authorization;
+    # bypass = ne pas LIRE le cache ; no_cache = ne pas y ÉCRIRE. Il faut les deux, sinon la
+    # réponse privée est enregistrée puis servie aux autres. Ajouter le cookie de session de l'app.
+    proxy_cache_bypass $http_pragma $http_authorization $cookie_session;
+    proxy_no_cache     $http_pragma $http_authorization $cookie_session;
     add_header X-Cache-Status $upstream_cache_status;  # debug : HIT/MISS
 }
 ```
@@ -213,7 +225,7 @@ add_header Content-Security-Policy   "default-src 'self'; script-src 'self'; obj
 limit_req_zone $binary_remote_addr zone=api:10m rate=20r/s;
 limit_conn_zone $binary_remote_addr zone=conn:10m;
 
-# Appliquer dans le location :
+# Dans le bloc server du vhost (pas dans conf.d/) :
 location /api/ {
     limit_req  zone=api burst=40 nodelay;
     limit_conn conn 20;
@@ -221,8 +233,8 @@ location /api/ {
     proxy_pass http://backend;
 }
 
-# Bloquer méthodes non désirées
-if ($request_method !~ ^(GET|POST|PUT|PATCH|DELETE|OPTIONS)$) {
+# Bloquer méthodes non désirées (dans le bloc server ; HEAD sert à curl -I et aux sondes)
+if ($request_method !~ ^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$) {
     return 405;
 }
 ```
@@ -259,21 +271,21 @@ curl -I https://app.exemple.com/api/items | grep X-Cache-Status
 | Anti-pattern | Risque | Correction |
 |---|---|---|
 | `proxy_pass http://backend/` avec `/` final | Rewrite du path — `/api/foo` devient `/foo` | Omettre le `/` final si on veut préserver le path |
-| `add_header` dans un bloc `if` | Hérite mal, écrase les headers parents | Utiliser `always` dans le bloc `server` ou `location` |
+| `add_header` dans un `location` ou un `if` | Annule tous les `add_header` des niveaux supérieurs | Répéter les headers de sécurité (fichier `include`), ou `add_header_inherit merge;` (≥ 1.29.3) ; `always` ne change rien à l'héritage |
 | `worker_processes 1` en production | Sous-utilisation CPU | `worker_processes auto;` |
 | `client_max_body_size` à 0 | Upload illimité, risque DoS | Fixer à la taille max métier (ex: `50m`) |
 | HSTS sans `preload` testé | Difficile à révoquer | Tester d'abord sans `preload`, ajouter après validation |
-| Cache sans `proxy_cache_bypass $http_authorization` | Servir du contenu privé à d'autres | Toujours bypass si header `Authorization` présent |
+| Cache sans `proxy_no_cache $http_authorization` | Servir du contenu privé à d'autres | Toujours `proxy_no_cache` ET `proxy_cache_bypass` si header `Authorization` ou cookie de session présent |
 | `ssl_protocols TLSv1 TLSv1.1` | Protocoles dépréciés (CVE) | TLSv1.2 + TLSv1.3 uniquement |
 | Logs désactivés en prod | Impossible de diagnostiquer | Conserver access + error log, rotation via logrotate |
 
 ## Bonnes pratiques 2026
 
-- **HTTP/3 (QUIC)** : `listen 443 quic reuseport;` + `add_header Alt-Svc 'h3=":443"; ma=86400';` si nginx ≥ 1.25 compilé avec BoringSSL.
-- **Brotli** : préférer à gzip seul — module `ngx_brotli` (compilation) ou image Docker `nginxinc/nginx-unprivileged` avec Brotli inclus.
+- **HTTP/3 (QUIC)** : `listen 443 quic reuseport;` + `add_header Alt-Svc 'h3=":443"; ma=86400';` si nginx ≥ 1.25 — inclus dans les paquets Linux officiels de nginx.org ; ouvrir aussi 443/UDP sur le pare-feu.
+- **Brotli** : préférer à gzip seul — module tiers `ngx_brotli`, absent des images officielles : à compiler ([méthode des images Docker](https://github.com/nginx/docker-nginx/tree/master/modules)).
 - **Docker/K8s** : utiliser `nginx:alpine` (image officielle), monter la config via ConfigMap, exposer `/healthz` avec `stub_status` pour les liveness probes.
-- **Observabilité** : exporter les métriques avec `nginx-prometheus-exporter` + scraper Prometheus ; dasboard Grafana ID 12708.
-- **Mise à jour** : patcher régulièrement — suivre [nginx.org/en/CHANGES](https://nginx.org/en/CHANGES) ; en distro, `apt-get upgrade nginx` sans supprimer les configs.
+- **Observabilité** : exporter les métriques avec `nginx-prometheus-exporter` + scraper Prometheus ; dashboard Grafana ID 12708.
+- **Mise à jour** : patcher régulièrement — suivre [nginx.org/en/CHANGES](https://nginx.org/en/CHANGES) ; en distro, `apt-get install --only-upgrade nginx` sans supprimer les configs.
 
 
 ## Communication Rules — MANDATORY

@@ -43,6 +43,9 @@ def human_approval_node(state: AgentState):
     if decision["approved"]:
         return {"approved_action": state["proposed_action"]}
     return {"approved_action": decision.get("correction", "__abort__")}
+
+# Reprise (graphe compilé avec un checkpointer, même thread_id) :
+# graph.invoke(Command(resume={"approved": True}), config=config)
 ```
 
 ### `confidence threshold` — escalade automatique selon le score
@@ -57,12 +60,14 @@ def should_escalate(task: Task, confidence: float) -> bool:
 
 ### `correction loop` — l'agent propose, l'humain corrige, l'agent continue
 ```python
+from datetime import datetime, timezone
+
 def apply_human_correction(agent_output: str, correction: str, task_id: str) -> str:
     feedback_store.save({
         "task_id": task_id,
         "agent_output": agent_output,
         "human_correction": correction,
-        "ts": datetime.utcnow().isoformat(),
+        "ts": datetime.now(timezone.utc).isoformat(),
     })
     return correction  # l'agent continue avec la version validée
 ```
@@ -78,13 +83,13 @@ except UncertaintyException as e:
 
 ### `shadow mode` — recommandation sans exécution, pour établir la confiance
 ```python
-if phase == "shadow":
-    log_recommendation(agent_output)
-    return human_decides(task)   # humain garde la main
-elif phase == "supervised":
-    return approval_gate(agent_output)
-else:
-    return agent_output          # autonomie établie
+def decide(phase: str, task: Task, agent_output: str) -> str:
+    if phase == "shadow":
+        log_recommendation(agent_output)
+        return human_decides(task)   # humain garde la main
+    if phase == "supervised":
+        return approval_gate(agent_output)
+    return agent_output              # autonomie établie
 ```
 
 ## Étape 3 — Concevoir l'UX de validation
@@ -127,6 +132,8 @@ blocks = [
 client.chat_postMessage(channel=APPROVER_CHANNEL, blocks=blocks, text=action_summary)
 ```
 
+Au clic, vérifier la signature de la requête Slack et que l'utilisateur fait partie des approbateurs autorisés : tout membre du canal voit le bouton.
+
 ### Email (lien magique one-time)
 ```python
 token = secrets.token_urlsafe(32)
@@ -135,6 +142,8 @@ approve_url = f"https://app.example.com/hitl/approve?token={token}"
 reject_url  = f"https://app.example.com/hitl/reject?token={token}"
 send_email(approver_email, subject="[Action requise]", body=render_template(approve_url, reject_url))
 ```
+
+Ces liens ouvrent une **page de confirmation** ; la décision part en `POST`, après authentification de l'approbateur. Ne jamais approuver sur un simple `GET` : les filtres de messagerie (Safe Links…) analysent et peuvent ouvrir les liens avant l'humain. Consommer le jeton avec `redis.getdel()` pour qu'il ne serve qu'une fois.
 
 ### Webhook callback (approche API-first)
 ```python

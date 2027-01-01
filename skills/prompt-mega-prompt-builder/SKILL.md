@@ -13,7 +13,7 @@ Avant d'écrire quoi que ce soit, extraire :
 
 | Paramètre | Question clé |
 |-----------|-------------|
-| **LLM cible** | GPT-4o, Claude 5.x, Gemini, local ? |
+| **LLM cible** | GPT-6, Claude 5.x, Gemini, local ? |
 | **Objectif principal** | Une seule phrase : "Le LLM doit…" |
 | **Audience finale** | Qui lit la sortie (dev, client, outil automatisé) ? |
 | **Format de sortie** | JSON, Markdown, texte libre, bullet list… |
@@ -55,7 +55,7 @@ Sélectionner les blocs selon le besoin :
 
 Rédiger le prompt complet, prêt à copier-coller. Exemple de structure :
 
-```markdown
+````markdown
 # [RÔLE]
 Tu es un expert en analyse de code Python spécialisé en performance et sécurité.
 
@@ -96,7 +96,7 @@ Justification : ...
 
 # [VARIABLES]
 CODE = {{code_python}}
-```
+````
 
 ---
 
@@ -112,8 +112,9 @@ response = client.messages.create(model="claude-opus-5-6", max_tokens=16000, mes
 ```
 
 ```bash
-# Substitution simple en shell
-sed 's/{{code_python}}/'"$(cat myfile.py)"'/g' prompt.md | pbcopy
+# Substitution en shell — python3 plutôt que sed, qui casse dès que le fichier contient / ou & ou un saut de ligne
+python3 -c 'import sys; t, c = (open(p).read() for p in sys.argv[1:]); print(t.replace("{{code_python}}", c))' \
+  prompt.md myfile.py > prompt_final.md
 ```
 
 ---
@@ -145,10 +146,10 @@ Livrer systématiquement avec le prompt :
 
 ### Pièges spécifiques 2025-2026
 
-- **Context window** : GPT-4o supporte 128k tokens, Claude 5.x jusqu'à 1M, mais la précision décline au-delà de 50k tokens d'input ; éviter de coller des fichiers entiers si non nécessaire.
+- **Context window** : environ 1M de tokens pour GPT-6, Claude 5.x et les Gemini récents (au 01/01/2027), mais la précision décline et le coût monte avec la longueur ; éviter de coller des fichiers entiers si non nécessaire.
 - **System vs User prompt** : les instructions de comportement stables vont dans le `system prompt`, le contenu variable dans le `user prompt`.
 - **Few-shot ordering** : placer les exemples les plus représentatifs en dernier (effet de récence).
-- **JSON mode** : si la sortie doit être du JSON strict, activer le mode `response_format: {type: "json_object"}` côté API plutôt que de l'imposer via le prompt seul.
+- **JSON strict** : l'imposer côté API avec un schéma (`output_config.format` chez Claude, `text.format` / `response_format` de type `json_schema` chez OpenAI) plutôt que via le prompt seul.
 - **Prompt injection** : si des données externes (fichiers, web) sont injectées, isoler avec des balises claires : `<user_data>...</user_data>`.
 
 ---
@@ -159,7 +160,7 @@ Livrer systématiquement avec le prompt :
 - **Eval avant déploiement** : tester sur ≥ 10 exemples représentatifs avant usage en production.
 - **Prompt court + RAG > prompt long** : injecter uniquement le contexte pertinent via retrieval plutôt que tout coller.
 - **Séparation des responsabilités** : un prompt = une tâche. Chaîner pour les pipelines complexes.
-- **Commentaires dans le prompt** : les LLM modernes ignorent les commentaires HTML `<!-- -->` ; utiliser pour documenter sans affecter la sortie.
+- **Commentaires dans le prompt** : le modèle **lit** les commentaires HTML `<!-- -->` comme le reste (ils coûtent des tokens, influencent la sortie et peuvent être révélés). Documenter dans un fichier à part, ou retirer les commentaires dans le code avant l'envoi.
 
 
 ## Communication Rules — MANDATORY

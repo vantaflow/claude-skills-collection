@@ -97,7 +97,7 @@ cp -r claude-skills-collection/skills/dev-pixel-art-advisor ~/.claude/skills/</d
 <h1 style="margin-top:2.5rem">📖 Manuel</h1>
 <h1>Pixel Art Advisor</h1>
 <h2>Critères de décision — Résolution et style</h2>
-<table><thead><tr><th>Contexte cible</th><th>Canvas sprite</th><th>Palette max</th><th>Outil recommandé</th></tr></thead><tbody><tr><td>NES / 8-bit strict</td><td>8×8 à 16×16</td><td>4 couleurs/sprite</td><td>Aseprite, LibreSprite</td></tr><tr><td>Game Boy (mono)</td><td>8×8 à 16×16</td><td>4 niveaux de gris</td><td>Aseprite</td></tr><tr><td>SNES / 16-bit</td><td>16×16 à 32×32</td><td>16–32 couleurs</td><td>Aseprite, Pyxel Edit</td></tr><tr><td>Moderne pixel art</td><td>32×32 à 64×64</td><td>Illimité (palette cohérente)</td><td>Aseprite</td></tr><tr><td>Interface UI rétro</td><td>8×8 à 24×24</td><td>8–16 couleurs</td><td>Aseprite, Shoebox</td></tr></tbody></table>
+<table><thead><tr><th>Contexte cible</th><th>Canvas sprite</th><th>Palette max</th><th>Outil recommandé</th></tr></thead><tbody><tr><td>NES / 8-bit strict</td><td>8×8 à 16×16</td><td>3 couleurs + transparence par sprite</td><td>Aseprite, LibreSprite</td></tr><tr><td>Game Boy (mono)</td><td>8×8 à 16×16</td><td>4 niveaux de gris</td><td>Aseprite</td></tr><tr><td>SNES / 16-bit</td><td>16×16 à 32×32</td><td>16–32 couleurs</td><td>Aseprite, Pyxel Edit</td></tr><tr><td>Moderne pixel art</td><td>32×32 à 64×64</td><td>Illimité (palette cohérente)</td><td>Aseprite</td></tr><tr><td>Interface UI rétro</td><td>8×8 à 24×24</td><td>8–16 couleurs</td><td>Aseprite, Shoebox</td></tr></tbody></table>
 <p><strong>Règle de départ</strong> : choisir la plus petite résolution qui rend la silhouette lisible. Agrandir plus tard est coûteux.</p>
 <hr>
 <h2>Workflow en étapes</h2>
@@ -152,13 +152,13 @@ Timeline &gt; Frame duration : 60–80 ms (12–16 fps) pour effets rapides</cod
 </ul>
 <h3>5. Tilesets et autotile</h3>
 <p>Structure bitmask 4-bit (16 tiles, transitions simples) :</p>
-<pre><code>Tile ID  Voisins (N S E O)   Usage
+<pre><code>Tile ID  Voisins (N E S O)   Usage
   0       0000               Isolé
   15      1111               Plein entouré
   5       0101               Corridor horizontal
   10      1010               Corridor vertical</code></pre>
 <ul>
-<li>Pour autotile 47 tuiles (RPG Maker / Godot <code>TileMap</code> autotile) : regrouper les tiles dans l'ordre bitmask attendu par le moteur.</li>
+<li>Pour 47 tuiles (RPG Maker ; Godot 4 : terrains d'un <code>TileSet</code> posé sur un <code>TileMapLayer</code>, qui remplace <code>TileMap</code>) : regrouper les tiles dans l'ordre bitmask attendu par le moteur.</li>
 <li><strong>Seamless</strong> : les 4 bords d'une tile doivent être identiques à leurs voisins → vérifier avec <code>View &gt; Tiled Mode</code> dans Aseprite.</li>
 </ul>
 <h3>6. Export et intégration moteur</h3>
@@ -177,14 +177,16 @@ Filter Mode       : Point (no filter)   ← CRITIQUE pour pixel art net
 Compression       : None
 Max Size          : 2048  (power-of-two)</code></pre>
 <p><strong>Godot 4 — import settings</strong> :</p>
-<pre><code>[importer = &quot;texture&quot;]
-params/filter = false          # Point filtering
-params/compress/mode = 0       # Lossless
-params/mipmaps/generate = false</code></pre>
+<pre><code>Project Settings &gt; Rendering &gt; Textures &gt; Canvas Textures
+  Default Texture Filter : Nearest      ← CRITIQUE (ou texture_filter du nœud)
+Onglet Import de l'image
+  Compress &gt; Mode        : Lossless
+  Mipmaps &gt; Generate     : Off</code></pre>
+<p>Depuis Godot 4, le filtrage ne se règle plus dans l'import mais dans le projet ou sur le nœud.</p>
 <p><strong>GameMaker</strong> : <code>Sprite Editor &gt; Import Strip</code> → définir <code>Frame Width</code>, <code>Frame Height</code>, <code>Number of Frames</code>.</p>
 <hr>
 <h2>Anti-patterns et pièges fréquents</h2>
-<table><thead><tr><th>Piège</th><th>Symptôme</th><th>Correction</th></tr></thead><tbody><tr><td>Palette trop grande</td><td>Incohérence visuelle entre assets</td><td>Créer une palette maître <code>.pal</code>, l'imposer à tous les sprites</td></tr><tr><td>Outline noir uniforme</td><td>Personnages collés au fond</td><td>Passer en outline coloré ou supprimer l'outline sur les décors</td></tr><tr><td>Filter Mode Bilinear</td><td>Sprites flous en jeu</td><td>Forcer <code>Point (no filter)</code> dans l'import moteur</td></tr><tr><td>Canvas non power-of-two</td><td>Artefacts GPU, atlas fragmenté</td><td>Toujours exporter en 256×256, 512×512, 1024×512, etc.</td></tr><tr><td>Lone pixels</td><td>Bruit, manque de lisibilité</td><td>Regel : chaque pixel doit avoir ≥ 1 voisin de même famille</td></tr><tr><td>Animation trop fluide</td><td>Perd le charme rétro</td><td>Réduire à 6–8 fps et ajouter un hold explicite sur les frames clés</td></tr><tr><td>Ignorer la silhouette</td><td>Design illisible à petite taille</td><td>Toujours valider en noir et blanc à 100 % avant de coloriser</td></tr></tbody></table>
+<table><thead><tr><th>Piège</th><th>Symptôme</th><th>Correction</th></tr></thead><tbody><tr><td>Palette trop grande</td><td>Incohérence visuelle entre assets</td><td>Créer une palette maître <code>.pal</code>, l'imposer à tous les sprites</td></tr><tr><td>Outline noir uniforme</td><td>Personnages collés au fond</td><td>Passer en outline coloré ou supprimer l'outline sur les décors</td></tr><tr><td>Filter Mode Bilinear</td><td>Sprites flous en jeu</td><td>Forcer <code>Point (no filter)</code> dans l'import moteur</td></tr><tr><td>Canvas non power-of-two</td><td>Artefacts GPU, atlas fragmenté</td><td>Toujours exporter en 256×256, 512×512, 1024×512, etc.</td></tr><tr><td>Lone pixels</td><td>Bruit, manque de lisibilité</td><td>Règle : chaque pixel doit avoir ≥ 1 voisin de même famille</td></tr><tr><td>Animation trop fluide</td><td>Perd le charme rétro</td><td>Réduire à 6–8 fps et ajouter un hold explicite sur les frames clés</td></tr><tr><td>Ignorer la silhouette</td><td>Design illisible à petite taille</td><td>Toujours valider en noir et blanc à 100 % avant de coloriser</td></tr></tbody></table>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>

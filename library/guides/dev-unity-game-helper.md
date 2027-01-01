@@ -11,13 +11,13 @@ description: Développement de jeux avec Unity et C#. Se déclenche avec "Unity"
 
 | Cible | Version recommandée | Pipeline |
 |-------|---------------------|----------|
-| Mobile 2D/3D | LTS actuelle (6.x) | URP |
+| Mobile 2D/3D | LTS actuelle (6.3 ou 6.7 au 01/01/2027 ; le support de la 6.0 LTS a pris fin en octobre 2026) | URP |
 | PC/Console AAA | LTS actuelle | HDRP |
-| WebGL / prototypage | LTS actuelle | URP ou Built-in |
+| WebGL / prototypage | LTS actuelle | URP (Built-in déprécié depuis Unity 6.5) |
 
 ```
-# Créer un projet URP via CLI (Unity Hub)
-Unity -createProject MyGame -version 6000.0.47f1 -templateId com.unity.template.urp-blank
+# Créer un projet URP en ligne de commande (éditeur installé par Unity Hub)
+Unity -batchmode -quit -createProject MyGame -cloneFromTemplate <dossier-templates>/com.unity.template.urp-blank-<version>.tgz
 ```
 
 ---
@@ -171,7 +171,7 @@ public class BulletSpawner : MonoBehaviour
 // MAL — recherche en Update, allocation string
 void Update()
 {
-    var rb = GetComponent<Rigidbody>(); // alloc à chaque frame
+    var rb = GetComponent<Rigidbody>(); // recherche répétée à chaque frame
     Debug.Log("pos: " + transform.position); // string concat
 }
 
@@ -208,7 +208,7 @@ private void Update()
 }
 ```
 
-Pour les tweens UI ou effets procéduraux, préférer **DOTween** (gratuit, zéro GC en mode Blendable) :
+Pour les tweens UI ou effets procéduraux, préférer **DOTween** (gratuit ; `DOTween.Init(recycleAllByDefault: true)` limite les allocations, mais ne plus réutiliser la référence d'un tween terminé) :
 ```csharp
 transform.DOMove(target, 0.5f).SetEase(Ease.OutBack);
 ```
@@ -249,12 +249,19 @@ Unity -runTests -testPlatform EditMode -testResults results.xml -batchmode -proj
 ### 10. Build et Addressables
 
 ```csharp
-// Chargement asynchrone d'un prefab
-var handle = Addressables.LoadAssetAsync<GameObject>("Enemies/Boss");
-await handle.Task;
-Instantiate(handle.Result);
-// Ne pas oublier de libérer
-Addressables.Release(handle);
+// Chargement asynchrone d'un prefab (sur WebGL, `handle.Task` n'est pas disponible : `yield return handle`)
+private AsyncOperationHandle<GameObject> _handle;
+
+private async void Start()
+{
+    _handle = Addressables.LoadAssetAsync<GameObject>("Enemies/Boss");
+    await _handle.Task;
+    Instantiate(_handle.Result, transform);
+}
+
+// Libérer quand l'instance disparaît, pas juste après Instantiate :
+// sinon le bundle peut être déchargé et l'objet perdre textures et matériaux
+private void OnDestroy() => Addressables.Release(_handle);
 ```
 
 Paramètres de build recommandés (Player Settings) :
@@ -274,7 +281,7 @@ Paramètres de build recommandés (Player Settings) :
 | Singleton sur tout | Couplage fort, tests impossibles | Service Locator ou Injection |
 | `SendMessage` | Réflexion lente, pas de typage | Events typés ou UnityEvent |
 | Coroutines sans référence | Fuite mémoire, double-start | Stocker `Coroutine _c` et vérifier null |
-| `Resources.Load` au runtime | Tous les assets chargés en RAM | Addressables |
+| `Resources.Load` au runtime | Tout le dossier `Resources` est inclus dans le build, démarrage ralenti | Addressables |
 | `string` dans `Animator.SetFloat` | Allocation + lenteur | `Animator.StringToHash` (§8) |
 
 ---
@@ -283,7 +290,7 @@ Paramètres de build recommandés (Player Settings) :
 
 - **Profiler CPU** : Window → Analysis → Profiler (Deep Profile uniquement pour diagnostiquer)
 - **Frame Debugger** : Window → Analysis → Frame Debugger (visualiser les draw calls)
-- **Unity Docs** : <https://docs.unity3d.com/6000.0/Documentation/Manual/>
+- **Unity Docs** : <https://docs.unity3d.com/6000.3/Documentation/Manual/>
 - **DOTween** : <http://dotween.demigiant.com/>
 - **Addressables** : `com.unity.addressables` via Package Manager
 

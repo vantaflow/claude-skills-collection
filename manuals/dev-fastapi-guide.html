@@ -156,6 +156,7 @@ class UserResponse(BaseModel):
 <pre><code class="lang-python"># app/main.py
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from app.config import settings
 from app.routers import users, items
 
 @asynccontextmanager
@@ -177,10 +178,11 @@ def create_app() -&gt; FastAPI:
 app = create_app()</code></pre>
 <h3>5. Dépendances réutilisables</h3>
 <pre><code class="lang-python"># app/dependencies.py
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_session
+from app.repositories import user_repo
 from app.services.auth import decode_token
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl=&quot;/auth/token&quot;)
@@ -195,7 +197,7 @@ async def get_current_user(
     return await user_repo.get_by_id(db, payload[&quot;sub&quot;])
 
 # Pagination simple
-def pagination(skip: int = 0, limit: int = Query(20, le=100)):
+def pagination(skip: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100)):
     return {&quot;skip&quot;: skip, &quot;limit&quot;: limit}</code></pre>
 <h3>6. Router et endpoints</h3>
 <pre><code class="lang-python"># app/routers/users.py
@@ -222,10 +224,11 @@ async def get_me(current_user=Depends(get_current_user)):
     return current_user</code></pre>
 <h3>7. Async — quand l'utiliser</h3>
 <table><thead><tr><th>Cas</th><th>Décorateur</th></tr></thead><tbody><tr><td>Requête BDD async (asyncpg, asyncmy)</td><td><code>async def</code></td></tr><tr><td>Appel HTTP externe (httpx)</td><td><code>async def</code></td></tr><tr><td>Calcul CPU pur, bibliothèque sync</td><td><code>def</code> (thread pool auto)</td></tr><tr><td>Lecture fichier blocking</td><td><code>def</code> ou <code>run_in_executor</code></td></tr></tbody></table>
-<p><strong>Règle critique</strong> : ne jamais appeler une librairie synchrone (ex: <code>requests</code>, <code>psycopg2</code> standard) dans un <code>async def</code> — ça bloque le event loop pour tous les workers.</p>
+<p><strong>Règle critique</strong> : ne jamais appeler une librairie synchrone (ex: <code>requests</code>, <code>psycopg2</code> standard) dans un <code>async def</code> — ça bloque l'event loop, donc toutes les requêtes en cours du worker.</p>
 <h3>8. SQLAlchemy async</h3>
 <pre><code class="lang-python"># app/db.py
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
+from app.config import settings
 
 engine = create_async_engine(settings.database_url, pool_size=10, max_overflow=20)
 AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
@@ -268,8 +271,9 @@ async def test_create_user(client):
 <pre><code class="lang-bash"># Développement
 fastapi dev app/main.py
 
-# Production (Gunicorn + Uvicorn workers)
-gunicorn app.main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000</code></pre>
+# Production (4 processus Uvicorn)
+fastapi run app/main.py --workers 4 --port 8000</code></pre>
+<p>Avec Gunicorn, prendre le paquet <code>uvicorn-worker</code> (<code>-k uvicorn_worker.UvicornWorker</code>) : le module <code>uvicorn.workers</code> est déprécié. Sur Kubernetes, un seul processus par conteneur.</p>
 <pre><code class="lang-dockerfile"># Dockerfile multi-stage
 FROM python:3.12-slim AS builder
 WORKDIR /app
@@ -279,8 +283,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 FROM python:3.12-slim
 WORKDIR /app
 COPY --from=builder /usr/local/lib/python3.12 /usr/local/lib/python3.12
+# Les commandes installées par pip (fastapi, uvicorn) sont dans /usr/local/bin
+COPY --from=builder /usr/local/bin /usr/local/bin
 COPY . .
-CMD [&quot;gunicorn&quot;, &quot;app.main:app&quot;, &quot;-w&quot;, &quot;4&quot;, &quot;-k&quot;, &quot;uvicorn.workers.UvicornWorker&quot;, &quot;--bind&quot;, &quot;0.0.0.0:8000&quot;]</code></pre>
+CMD [&quot;fastapi&quot;, &quot;run&quot;, &quot;app/main.py&quot;, &quot;--workers&quot;, &quot;4&quot;, &quot;--port&quot;, &quot;8000&quot;]</code></pre>
 <h2>Garde-fous / Anti-patterns</h2>
 <ul>
 <li><strong><code>async def</code> avec bibliothèques sync</strong> — <code>requests</code>, <code>psycopg2</code>, <code>time.sleep()</code> dans un <code>async def</code> bloquent l'event loop. Remplacer par <code>httpx</code>, <code>asyncpg</code>, <code>asyncio.sleep</code>.</li>
@@ -298,7 +304,7 @@ CMD [&quot;gunicorn&quot;, &quot;app.main:app&quot;, &quot;-w&quot;, &quot;4&quo
 <li><strong><code>fastapi[standard]</code></strong> remplace <code>fastapi + uvicorn[standard]</code> depuis FastAPI 0.111+.</li>
 <li><strong>Rate limiting</strong> : <code>slowapi</code> (basé sur <code>limits</code>) ou middleware custom — intégrer dès le début.</li>
 <li><strong>OpenTelemetry</strong> : instrumenter avec <code>opentelemetry-instrumentation-fastapi</code> pour le tracing distribué.</li>
-<li><strong>Versioning d'API</strong> : prefixer les routers (<code>/v1/users</code>) ou utiliser <code>APIVersion</code> middleware plutôt que dupliquer les fichiers.</li>
+<li><strong>Versioning d'API</strong> : préfixer les routers (<code>/v1/users</code>) plutôt que dupliquer les fichiers.</li>
 <li><strong>Background jobs lourds</strong> : <code>BackgroundTasks</code> pour les tâches légères (&lt;1s) ; déléguer à Celery/ARQ pour les tâches longues.</li>
 <li><strong>Health checks</strong> : exposer <code>/health</code> et <code>/ready</code> pour Kubernetes liveness/readiness probes.</li>
 </ul>

@@ -153,16 +153,15 @@ export const routerRefs = (body) => [
 ];
 
 /**
- * Modèles Claude dépassés (génération 4 et antérieures) cités dans un texte, en
- * identifiant d'API ou en toutes lettres. Un exemple copié avec un vieux modèle
- * échoue ou coûte plus cher : ce contrôle bloque le build.
+ * Modèles dépassés cités dans un texte : Claude (génération 4 et antérieures), en
+ * identifiant d'API ou en toutes lettres ; OpenAI (GPT-3.5, GPT-4, GPT-4o, arrêtés),
+ * seulement entre guillemets, donc dans du code et pas dans une mise en garde.
+ * Un exemple copié avec un vieux modèle échoue : ce contrôle bloque le build.
  */
+const STALE_CLAUDE = /\bclaude-(?:[1-4]\b|(?:opus|sonnet|haiku)-[1-4]\b)[\w.-]*|\bClaude (?:[1-4](?:\.\w+)?\b|(?:Opus|Sonnet|Haiku) [1-4](?:\.\d+)?\b)/g;
+const STALE_OPENAI = /(["'])gpt-(?:3\.5|4o?\b)[\w.-]*\1/g;
 export const staleModels = (text) => [
-  ...new Set(
-    text.match(
-      /\bclaude-(?:[1-4]\b|(?:opus|sonnet|haiku)-[1-4]\b)[\w.-]*|\bClaude (?:[1-4](?:\.\w+)?\b|(?:Opus|Sonnet|Haiku) [1-4](?:\.\d+)?\b)/g,
-    ) ?? [],
-  ),
+  ...new Set([...(text.match(STALE_CLAUDE) ?? []), ...(text.match(STALE_OPENAI) ?? [])]),
 ];
 
 /**

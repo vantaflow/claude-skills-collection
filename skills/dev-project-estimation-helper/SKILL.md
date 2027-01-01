@@ -98,10 +98,9 @@ Critère de décision : exposition > 3 jours → intégrer directement dans l'es
 
 ### 6. Construire la timeline et le chemin critique
 
-```bash
-# Identifier le chemin critique avec un diagramme réseau
-# (ou outil : MS Project, Linear, Jira Advanced Roadmaps)
+Identifier le chemin critique avec un diagramme réseau (ou un outil : MS Project, Linear, Jira Plans) :
 
+```text
 Tâche A (5j) → Tâche C (3j) → Tâche E (2j)  ← chemin critique = 10j
 Tâche B (4j) → Tâche D (2j)                   ← slack = 4j
 ```

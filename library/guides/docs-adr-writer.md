@@ -42,15 +42,14 @@ Règle d'or : une décision = un ADR. Numéroter séquentiellement (0001, 0002�
 ### 5. Versionner et notifier
 
 ```bash
-# Créer le fichier dans le bon dossier
-docs/adr/NNNN-titre-kebab-case.md
+# Créer le fichier dans le bon dossier, à partir du template
+cp docs/adr/template.md docs/adr/NNNN-titre-kebab-case.md
 
 # Committer avec un message explicite
 git add docs/adr/NNNN-*.md
 git commit -m "docs(adr): ADR-NNNN choix [sujet]"
 
-# Mettre à jour l'index
-docs/adr/README.md
+# Mettre à jour l'index : docs/adr/README.md
 ```
 
 ---
@@ -160,6 +159,9 @@ fournit les patterns saga/outbox sans développement custom.**
 ### Risques et mitigations
 - **Risque** : volume dépasse 1M msg/jour → **Mitigation** : ADR de migration
   à déclencher à 400K/jour (seuil d'alerte à configurer)
+- **Risque** : MassTransit v9 est sous licence commerciale, la v8 (libre) n'est
+  maintenue que jusqu'à fin 2026 → **Mitigation** : chiffrer la licence ou
+  prévoir un remplaçant avant de généraliser
 
 ## Références
 - https://masstransit.io/documentation/patterns

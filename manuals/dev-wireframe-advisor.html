@@ -102,7 +102,7 @@ cp -r claude-skills-collection/skills/dev-wireframe-advisor ~/.claude/skills/</d
 <li><strong>Type de produit</strong> : SaaS dashboard, e-commerce, landing page, app mobile native, PWA, back-office admin</li>
 <li><strong>Audience</strong> : grand public / utilisateurs métier / développeurs — change radicalement la densité et la complexité acceptable</li>
 <li><strong>Plateforme principale</strong> : mobile-first (&lt; 768 px) ou desktop-first (≥ 1280 px) — décision irréversible en lo-fi</li>
-<li><strong>Contraintes</strong> : design system existant ? (MUI, Ant Design, Tailwind UI, shadcn/ui), composants réutilisables imposés ?</li>
+<li><strong>Contraintes</strong> : design system existant ? (MUI, Ant Design, Tailwind Plus, shadcn/ui), composants réutilisables imposés ?</li>
 <li><strong>Objectif business du wireframe</strong> : valider un flow avec le PO ? test utilisateur ? handoff dev ?</li>
 </ul>
 <h2>Étape 2 — Information Architecture</h2>
@@ -122,7 +122,7 @@ cp -r claude-skills-collection/skills/dev-wireframe-advisor ~/.claude/skills/</d
 └── /account
     ├── /account/orders
     └── /account/settings</code></pre>
-<p>Valider avec le PO ou par card sorting (outil gratuit : OptimalSort, Maze).</p>
+<p>Valider avec le PO ou par card sorting (outils : Optimal Workshop, Maze).</p>
 <h2>Étape 3 — Choisir le layout pattern</h2>
 <table><thead><tr><th>Contexte</th><th>Pattern recommandé</th><th>Éviter</th></tr></thead><tbody><tr><td>Dashboard analytique</td><td>CSS Grid 12 colonnes + KPI cards + graphiques</td><td>sidebar masquant le contenu</td></tr><tr><td>SaaS B2B</td><td>Sidebar fixe + main scrollable</td><td>navigation top masquant l'espace vertical</td></tr><tr><td>Landing page</td><td>Z-pattern ou F-pattern, hero full-width</td><td>trop de colonnes sur mobile</td></tr><tr><td>E-commerce listing</td><td>Catalogue 2–4 colonnes + filtres sidebar ou drawer</td><td>filtres en modale (UX lourde)</td></tr><tr><td>App mobile</td><td>Bottom tab bar (≤ 5 items) + stacks de navigation</td><td>hamburger menu sur mobile natif</td></tr><tr><td>Admin/back-office</td><td>Table-first, actions en ligne, bulk actions</td><td>cartes inutiles sur données tabulaires</td></tr></tbody></table>
 <h2>Étape 4 — Lo-fi : structure en blocs texte (Figma ou ASCII)</h2>
@@ -175,7 +175,7 @@ xl  : ≥ 1536 px   (large desktop)</code></pre>
 <li>Cas limites : nom de 100 caractères, liste vide, erreur réseau</li>
 </ul>
 <p>Exporter les specs :</p>
-<pre><code>Figma &gt; Dev Mode &gt; Inspect (Ctrl+Alt+I)
+<pre><code>Figma &gt; Dev Mode (Maj+D ; siège Dev ou Full, payant) &gt; Inspect
 → CSS / iOS / Android selon la cible
 → Assets &gt; Export SVG (icons) ou PNG @2x (images)</code></pre>
 <h2>Anti-patterns / Garde-fous</h2>
@@ -189,7 +189,7 @@ xl  : ≥ 1536 px   (large desktop)</code></pre>
 <li><strong>Copier le layout d'un concurrent sans analyser son audience</strong> : un dashboard dense acceptable pour des analystes financiers est inutilisable pour le grand public.</li>
 </ul>
 <h2>Références et outils (2026)</h2>
-<table><thead><tr><th>Outil</th><th>Usage</th></tr></thead><tbody><tr><td>Figma (gratuit team limité)</td><td>Lo-fi, hi-fi, prototype, handoff</td></tr><tr><td>Excalidraw</td><td>Sketching rapide collaboratif, lo-fi uniquement</td></tr><tr><td>Mobbin.com</td><td>Références patterns iOS/Android/Web réels</td></tr><tr><td>Landbook.com</td><td>Références landing pages</td></tr><tr><td>shadcn/ui</td><td>Composants copiables React, tailwind, accessible</td></tr><tr><td>Storybook</td><td>Documentation et test des composants isolés</td></tr><tr><td>Maze / Hotjar</td><td>Test utilisateur à distance sur prototype Figma</td></tr></tbody></table>
+<table><thead><tr><th>Outil</th><th>Usage</th></tr></thead><tbody><tr><td>Figma (gratuit team limité)</td><td>Lo-fi, hi-fi, prototype, handoff</td></tr><tr><td>Excalidraw</td><td>Sketching rapide collaboratif, lo-fi uniquement</td></tr><tr><td>Mobbin.com</td><td>Références patterns iOS/Android/Web réels</td></tr><tr><td>Land-book.com</td><td>Références landing pages</td></tr><tr><td>shadcn/ui</td><td>Composants copiables React, tailwind, accessible</td></tr><tr><td>Storybook</td><td>Documentation et test des composants isolés</td></tr><tr><td>Maze / Hotjar</td><td>Test utilisateur à distance sur prototype Figma</td></tr></tbody></table>
 </article>
 </main>
 <footer>Fait par <a href="https://github.com/vantaflow" target="_blank">@vantaflow</a> — MIT License</footer>

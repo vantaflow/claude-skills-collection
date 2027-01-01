@@ -31,15 +31,20 @@ systemctl cat monapp.service        # lire le fichier actuel
 Emplacement : `/etc/systemd/system/monapp.service`
 
 ```ini
+# Un commentaire se met sur sa propre ligne : en fin de ligne, il fait partie de la valeur
 [Unit]
 Description=Mon application Go
 Documentation=https://example.com/docs
 After=network-online.target postgresql.service
 Wants=network-online.target
 Requires=postgresql.service
+# Au plus 3 démarrages en 60 s (section [Unit], pas [Service])
+StartLimitIntervalSec=60s
+StartLimitBurst=3
 
 [Service]
-Type=simple                   # simple | forking | oneshot | notify | idle
+# simple | exec | forking | oneshot | notify | idle
+Type=simple
 User=monapp
 Group=monapp
 WorkingDirectory=/opt/monapp
@@ -47,8 +52,6 @@ ExecStart=/opt/monapp/bin/monapp --config /etc/monapp/config.yaml
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5s
-StartLimitIntervalSec=60s
-StartLimitBurst=3
 
 # Sécurité minimale recommandée
 NoNewPrivileges=yes
@@ -57,8 +60,8 @@ ProtectHome=yes
 PrivateTmp=yes
 ReadWritePaths=/var/lib/monapp /var/log/monapp
 
-# Variables d'environnement
-EnvironmentFile=-/etc/monapp/env       # le "-" rend le fichier optionnel
+# Variables d'environnement (le "-" rend le fichier optionnel)
+EnvironmentFile=-/etc/monapp/env
 Environment="LOG_LEVEL=info"
 
 [Install]
@@ -84,9 +87,12 @@ Deux fichiers du même nom (`backup.timer` + `backup.service`) :
 Description=Sauvegarde quotidienne à 2h
 
 [Timer]
-OnCalendar=*-*-* 02:00:00      # syntaxe calendaire
-RandomizedDelaySec=300          # étalement aléatoire jusqu'à 5 min
-Persistent=true                 # rattraper si machine éteinte à l'heure prévue
+# Syntaxe calendaire (tester avec : systemd-analyze calendar "*-*-* 02:00:00")
+OnCalendar=*-*-* 02:00:00
+# Étalement aléatoire jusqu'à 5 min
+RandomizedDelaySec=300
+# Rattraper si la machine était éteinte à l'heure prévue
+Persistent=true
 
 [Install]
 WantedBy=timers.target
@@ -112,9 +118,9 @@ Syntaxes `OnCalendar=` utiles :
 ```
 daily                    # 00:00:00 chaque jour
 weekly                   # lundi 00:00
-Mon-Fri 09:00            # jours ouvrés à 9h
+Mon..Fri 09:00           # jours ouvrés à 9h
 *:0/15                   # toutes les 15 minutes
-2026-*-1 00:00           # 1er de chaque mois
+*-*-01 00:00:00          # 1er de chaque mois
 ```
 
 ---
@@ -123,9 +129,9 @@ Mon-Fri 09:00            # jours ouvrés à 9h
 
 ```bash
 # Contrôle
-systemctl start|stop|restart|reload monapp
-systemctl enable|disable monapp        # activation au boot
-systemctl mask|unmask monapp           # empêche tout démarrage
+systemctl restart monapp               # ou start, stop, reload
+systemctl enable monapp                # ou disable : activation au boot
+systemctl mask monapp                  # ou unmask : empêche tout démarrage
 systemctl status monapp                # état + dernières lignes de log
 
 # Introspection
@@ -134,7 +140,7 @@ systemctl list-dependencies monapp     # arbre de dépendances
 systemctl list-units --state=failed    # services en erreur
 
 # Modifier sans casser
-systemctl edit monapp                  # drop-in dans /etc/systemd/system/monapp.d/override.conf
+systemctl edit monapp                  # drop-in dans /etc/systemd/system/monapp.service.d/override.conf
 systemctl edit --full monapp           # copie complète éditable
 systemctl revert monapp                # supprimer les drop-ins
 ```
@@ -199,18 +205,30 @@ systemd-analyze security monapp.service
 Options de sandboxing par ordre d'impact :
 ```ini
 [Service]
-NoNewPrivileges=yes            # interdit l'escalade de privilèges
-ProtectSystem=strict           # / en lecture seule (sauf /dev, /proc, /sys)
-ProtectHome=yes                # /home, /root, /run/user inaccessibles
-PrivateTmp=yes                 # /tmp isolé pour ce service
-PrivateDevices=yes             # pas d'accès aux devices raw
-ProtectKernelTunables=yes      # /proc/sys en lecture seule
-ProtectControlGroups=yes       # cgroups en lecture seule
-RestrictSUIDSGID=yes           # interdit création de fichiers SUID/SGID
-SystemCallFilter=@system-service  # whitelist d'appels système
-CapabilityBoundingSet=         # vide = aucune capability
-AmbientCapabilities=           # vide = aucune capability ambiante
+# Interdit l'escalade de privilèges
+NoNewPrivileges=yes
+# / en lecture seule (sauf /dev, /proc, /sys)
+ProtectSystem=strict
+# /home, /root, /run/user inaccessibles
+ProtectHome=yes
+# /tmp isolé pour ce service
+PrivateTmp=yes
+# Pas d'accès aux devices raw
+PrivateDevices=yes
+# /proc/sys en lecture seule
+ProtectKernelTunables=yes
+# cgroups en lecture seule
+ProtectControlGroups=yes
+# Interdit la création de fichiers SUID/SGID
+RestrictSUIDSGID=yes
+# Liste blanche d'appels système
+SystemCallFilter=@system-service
+# Vide = aucune capability
+CapabilityBoundingSet=
+AmbientCapabilities=
 ```
+
+Ne jamais écrire ces commentaires en fin de ligne : systemd les prend pour la valeur, ignore l'option et le service démarre **sans** la protection. Contrôler avec `systemd-analyze verify`.
 
 ---
 
@@ -220,14 +238,17 @@ AmbientCapabilities=           # vide = aucune capability ambiante
 
 **Oublier `daemon-reload`** après modification d'un fichier unit : systemd continue d'utiliser la version en mémoire. Le service peut sembler "fonctionner" avec la vieille config.
 
-**`Type=forking` mal configuré** sans `PIDFile=` : systemd ne peut pas suivre le PID du processus fils et le considère mort immédiatement.
+**`Type=forking` mal configuré** sans `PIDFile=` : systemd doit deviner le processus principal et peut se tromper si le démon en a plusieurs. Préciser `PIDFile=`, ou mieux lancer le démon au premier plan en `Type=simple`/`notify`.
 
 **Boucle de redémarrage infinie** avec `Restart=always` sans `StartLimitBurst` : un service qui plante immédiatement monopolise les ressources. Toujours coupler :
 ```ini
-Restart=on-failure
-RestartSec=10s
+[Unit]
 StartLimitIntervalSec=120s
 StartLimitBurst=5
+
+[Service]
+Restart=on-failure
+RestartSec=10s
 ```
 
 **`After=network.target` insuffisant** pour les services qui ont besoin d'une IP assignée : utiliser `After=network-online.target` + `Wants=network-online.target`.

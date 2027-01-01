@@ -117,7 +117,7 @@ tcpdump -i eth0 -w /tmp/capture.pcap \
 
 # Capturer avec rotation (100 MB max, 5 fichiers)
 tcpdump -i eth0 -C 100 -W 5 -w /tmp/cap.pcap \
-  'tcp and host 192.168.1.0/24'
+  'tcp and net 192.168.1.0/24'
 
 # Exclure SSH pour ne pas capturer sa propre session
 tcpdump -i eth0 -w /tmp/cap.pcap 'not port 22'
@@ -125,7 +125,7 @@ tcpdump -i eth0 -w /tmp/cap.pcap 'not port 22'
 # Capturer DNS + réponses ICMP seulement
 tcpdump -i any -w /tmp/dns.pcap 'port 53 or icmp'</code></pre>
 <p><strong>Filtres BPF courants :</strong></p>
-<table><thead><tr><th>Besoin</th><th>Filtre BPF</th></tr></thead><tbody><tr><td>Un hôte uniquement</td><td><code>host 10.0.0.5</code></td></tr><tr><td>Subnet</td><td><code>net 192.168.1.0/24</code></td></tr><tr><td>Port source ou dest</td><td><code>port 8080</code></td></tr><tr><td>TCP SYN uniquement</td><td><code>tcp[tcpflags] &amp; tcp-syn != 0</code></td></tr><tr><td>UDP + DNS</td><td><code>udp port 53</code></td></tr><tr><td>ICMP</td><td><code>icmp</code></td></tr></tbody></table>
+<table><thead><tr><th>Besoin</th><th>Filtre BPF</th></tr></thead><tbody><tr><td>Un hôte uniquement</td><td><code>host 10.0.0.5</code></td></tr><tr><td>Subnet</td><td><code>net 192.168.1.0/24</code></td></tr><tr><td>Port source ou dest</td><td><code>port 8080</code></td></tr><tr><td>SYN et SYN-ACK TCP</td><td><code>tcp[tcpflags] &amp; tcp-syn != 0</code></td></tr><tr><td>UDP + DNS</td><td><code>udp port 53</code></td></tr><tr><td>ICMP</td><td><code>icmp</code></td></tr></tbody></table>
 <h3>3. Lancer la capture (Wireshark ou tcpdump)</h3>
 <pre><code class="lang-bash"># Capture headless longue durée, horodatage dans le nom de fichier
 tcpdump -i eth0 -s 0 -w &quot;/tmp/cap_$(date +%Y%m%dT%H%M%S).pcap&quot; \
@@ -175,8 +175,8 @@ dns.flags.rcode == 3</code></pre>
 <li><code>Telephony &gt; RTP Streams</code> → qualité VoIP (jitter, perte de paquets).</li>
 </ul>
 <p><strong>tshark — statistiques en ligne de commande :</strong></p>
-<pre><code class="lang-bash"># Top 10 conversations TCP par octets
-tshark -r cap.pcap -q -z conv,tcp | sort -k6 -rn | head -10
+<pre><code class="lang-bash"># Top 10 conversations TCP (tshark les trie déjà par nombre total de trames)
+tshark -r cap.pcap -q -z conv,tcp | head -n 15
 
 # Statistiques HTTP
 tshark -r cap.pcap -q -z http,tree
@@ -189,7 +189,7 @@ tshark -r cap.pcap -T fields \
 <p><strong>Checklist rapide :</strong></p>
 <table><thead><tr><th>Anomalie</th><th>Filtre d'affichage</th><th>Signification</th></tr></thead><tbody><tr><td>Retransmissions TCP</td><td><code>tcp.analysis.retransmission</code></td><td>Perte de paquets, congestion</td></tr><tr><td>Fenêtre TCP à zéro</td><td><code>tcp.analysis.zero_window</code></td><td>Récepteur saturé</td></tr><tr><td>Duplicate ACK</td><td><code>tcp.analysis.duplicate_ack</code></td><td>Perte en transit</td></tr><tr><td>Reset inattendu</td><td><code>tcp.flags.reset==1</code></td><td>Connexion refusée ou timeout</td></tr><tr><td>Latence DNS élevée</td><td><code>dns &amp;&amp; frame.time_delta &gt; 0.5</code></td><td>Résolution lente</td></tr><tr><td>Retransmission SYN</td><td><code>tcp.flags==0x002 &amp;&amp; tcp.analysis.retransmission</code></td><td>Serveur injoignable</td></tr><tr><td>TLS Alert</td><td><code>tls.alert_message</code></td><td>Erreur de certificat ou chiffrement</td></tr></tbody></table>
 <p><strong>Analyse de latence :</strong></p>
-<pre><code class="lang-bash"># Extraire RTT TCP (SYN → SYN-ACK) pour chaque connexion
+<pre><code class="lang-bash"># Accusés de réception TCP arrivés en plus de 100 ms (RTT du handshake seul : tcp.analysis.initial_rtt)
 tshark -r cap.pcap -T fields \
   -e ip.src -e ip.dst -e tcp.analysis.ack_rtt \
   -Y &quot;tcp.analysis.ack_rtt &gt; 0.1&quot;</code></pre>
@@ -210,10 +210,14 @@ tshark -r cap.pcap -T fields \
 <li>Inclure : interface, durée, filtres BPF utilisés, volume capturé.</li>
 <li>Joindre les filtres d'affichage qui reproduisent chaque anomalie.</li>
 <li>Exporter uniquement les paquets pertinents (<code>File &gt; Export Specified Packets</code>).</li>
-<li>Anonymiser les IPs si le pcap est partagé (<code>File &gt; Export Packet Dissections</code> ou <code>editcap</code> avec <code>--anonymize</code>).</li>
+<li>Anonymiser les IPs si le pcap est partagé (<code>tcprewrite</code>, du paquet <code>tcpreplay</code>) : ni Wireshark ni <code>editcap</code> ne savent le faire.</li>
 </ul>
-<pre><code class="lang-bash"># Anonymiser un pcap avant partage
-editcap --anonymize -r cap.pcap cap_anonymized.pcap</code></pre>
+<pre><code class="lang-bash"># Remplacer les IPs par des valeurs pseudo-aléatoires (le même seed donne la même correspondance : ne pas le publier)
+tcprewrite --seed=&quot;$RANDOM&quot; --infile=cap.pcap --outfile=cap_ips.pcap
+
+# Ne garder que les en-têtes : les noms DNS, URLs, cookies et emails du contenu ne sont PAS anonymisés par tcprewrite
+editcap -s 54 cap_ips.pcap cap_partage.pcap</code></pre>
+<p>Relire le fichier obtenu avant de l'envoyer : les adresses MAC restent visibles.</p>
 <hr>
 <h2>Garde-fous et pièges</h2>
 <p><strong>Pièges courants :</strong></p>
@@ -239,7 +243,7 @@ editcap --anonymize -r cap.pcap cap_anonymized.pcap</code></pre>
 <li>Préférer <strong>tshark</strong> en CI/CD pour l'automatisation et les rapports scriptés.</li>
 <li>Utiliser <strong>Zeek</strong> (ex-Bro) pour l'analyse comportementale long terme et la génération de logs structurés.</li>
 <li>Intégrer les pcap dans <strong>Arkime</strong> (Moloch) pour la rétention et la recherche à grande échelle.</li>
-<li>Activer le <strong>SSLKEYLOGFILE</strong> dans les navigateurs/JVMs de test pour décrypter TLS en local sans casser le chiffrement en prod.</li>
+<li>Activer le <strong>SSLKEYLOGFILE</strong> dans les navigateurs de test (la JVM ne le gère pas seule : il faut un agent comme <code>extract-tls-secrets</code>) pour décrypter TLS en local sans casser le chiffrement en prod.</li>
 <li>Pour Kubernetes : utiliser <code>kubectl sniff</code> ou <strong>Hubble</strong> (Cilium) plutôt que tcpdump dans les pods.</li>
 </ul>
 </article>

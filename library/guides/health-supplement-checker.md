@@ -44,6 +44,7 @@ Exemple de formulation neutre :
 Vérifie ces catégories systématiquement :
 
 ### Interactions médicamenteuses fréquentes à signaler
+- **Millepertuis : à vérifier en premier.** Il accélère l'élimination de nombreux médicaments et leur fait perdre leur effet : pilule et autres contraceptifs hormonaux, anticoagulants, antirejet (ciclosporine, tacrolimus), antirétroviraux, digoxine. Avec un traitement en cours : ni le commencer, ni l'arrêter d'un coup sans avis du médecin ou du pharmacien.
 - **Anticoagulants** (warfarine, rivaroxaban) : oméga-3, gingembre, vitamine E, ail → potentiel effet additif.
 - **Antidépresseurs (ISRS)** : millepertuis → syndrome sérotoninergique.
 - **Immunosuppresseurs** : échinacée, curcuma haute dose → modulation immunitaire.
@@ -65,7 +66,7 @@ Si l'utilisateur décrit des effets indésirables, dresse la liste des liens **p
 Formulation recommandée :
 > « Certains utilisateurs rapportent des troubles digestifs lors d'une prise de magnésium oxyde à jeun. Passer au bisglycinate ou au malate, pris au repas, peut limiter ce désagrément — à vérifier avec votre pharmacien. »
 
-Ne jamais formuler : « C'est causé par… » ou « Arrêtez ce supplément. »
+Ne jamais formuler : « C'est causé par… » ou « Arrêtez ce supplément » — sauf drapeau rouge (étape 6), où l'arrêt et l'avis médical sont immédiats.
 
 ---
 
@@ -87,8 +88,8 @@ Conseil pratique : tenir ce journal **au moins 4 semaines** avant d'évaluer l'e
 ## Étape 6 — Drapeaux rouges et jaunes
 
 ### Drapeaux rouges — arrêt et consultation urgente
-- Réaction allergique (urticaire, gonflement, dyspnée).
-- Douleurs thoraciques, palpitations inhabituelles.
+- Gonflement du visage ou de la gorge, gêne respiratoire, malaise, douleur thoracique → **15 ou 112 tout de suite**.
+- Autre réaction allergique (urticaire), palpitations inhabituelles.
 - Jaunisse, urines foncées (signe hépatique).
 - Symptômes neurologiques nouveaux (vertiges intenses, tremblements).
 
@@ -123,7 +124,7 @@ Génère 5 questions personnalisées. Structure type :
 
 **Pièges courants :**
 - Les "études" citées sur les emballages sont souvent des financements fabricants — préciser cette limite.
-- La forme galénique change radicalement la biodisponibilité (ex. magnésium oxyde ~4% vs bisglycinate ~40%).
+- La forme galénique change radicalement la biodisponibilité (ex. le magnésium oxyde s'absorbe moins bien que le citrate, le lactate ou le chlorure — source : NIH ODS).
 - Les dosages "naturels" ne signifient pas sans risque à haute dose (ex. vitamine A, fer, vitamine D).
 - Un supplément "sans ordonnance" peut interagir avec des médicaments sur ordonnance.
 

@@ -109,9 +109,9 @@ cp -r claude-skills-collection/skills/data-data-governance-guide ~/.claude/skill
 <hr>
 <h2>Étape 2 — Déployer le Data Catalog</h2>
 <p><strong>Choix de l'outil selon le contexte :</strong></p>
-<table><thead><tr><th>Contexte</th><th>Outil recommandé</th></tr></thead><tbody><tr><td>Open-source / budget limité</td><td><strong>DataHub</strong> (LinkedIn), Apache Atlas</td></tr><tr><td>Cloud AWS</td><td><strong>AWS Glue Data Catalog</strong> + DataHub</td></tr><tr><td>Cloud Azure</td><td><strong>Microsoft Purview</strong></td></tr><tr><td>Cloud GCP</td><td><strong>Dataplex</strong></td></tr><tr><td>Enterprise avec budget</td><td>Collibra, Alation</td></tr><tr><td>Stack dbt</td><td><strong>dbt Docs</strong> + Elementary</td></tr></tbody></table>
+<table><thead><tr><th>Contexte</th><th>Outil recommandé</th></tr></thead><tbody><tr><td>Open-source / budget limité</td><td><strong>DataHub</strong> (LinkedIn), Apache Atlas</td></tr><tr><td>Cloud AWS</td><td><strong>AWS Glue Data Catalog</strong> + DataHub</td></tr><tr><td>Cloud Azure</td><td><strong>Microsoft Purview</strong></td></tr><tr><td>Cloud GCP</td><td><strong>Knowledge Catalog</strong> (ex-Dataplex Universal Catalog)</td></tr><tr><td>Enterprise avec budget</td><td>Collibra, Alation</td></tr><tr><td>Stack dbt</td><td><strong>dbt Docs</strong> + Elementary</td></tr></tbody></table>
 <p><strong>Ingestion automatique avec DataHub :</strong></p>
-<pre><code class="lang-bash">pip install acryl-datahub
+<pre><code class="lang-bash">pip install 'acryl-datahub[postgres]'
 
 # Crawler PostgreSQL
 datahub ingest -c postgres_recipe.yaml</code></pre>
@@ -124,8 +124,10 @@ source:
     username: &quot;datahub&quot;
     password: &quot;${POSTGRES_PASSWORD}&quot;
     include_tables: true
-    profile_patterns:
-      allow: [&quot;public.*&quot;]
+    schema_pattern:
+      allow: [&quot;public&quot;]
+    profiling:
+      enabled: true
 
 sink:
   type: datahub-rest
@@ -162,26 +164,28 @@ upstream_lineage = UpstreamLineageClass(
 )
 # émettre vers DataHub</code></pre>
 <p><strong>Règle critique :</strong> avant toute modification de schéma, exécuter l'analyse d'impact :</p>
-<pre><code class="lang-bash"># dbt — lister les modèles dépendants d'une colonne supprimée
-dbt ls --select &quot;orders+&quot;  # tout ce qui dépend de 'orders'</code></pre>
+<pre><code class="lang-bash"># dbt — lister tout ce qui dépend du modèle 'orders' (au niveau modèle, pas colonne)
+dbt ls --select &quot;orders+&quot;</code></pre>
 <hr>
 <h2>Étape 4 — Qualité des données (Data Quality)</h2>
 <p><strong>Framework Great Expectations — setup rapide :</strong></p>
-<pre><code class="lang-bash">pip install great-expectations
-great_expectations init
-great_expectations suite new</code></pre>
+<pre><code class="lang-bash">pip install great_expectations   # 1.x : plus de commande `great_expectations`, tout passe par Python</code></pre>
 <p><strong>Expectations copiables :</strong></p>
 <pre><code class="lang-python">import great_expectations as gx
 
-context = gx.get_context()
-ds = context.sources.add_pandas(&quot;my_ds&quot;)
+context = gx.get_context(mode=&quot;file&quot;)   # configuration gardée sur disque, à versionner
+ds = context.data_sources.add_pandas(&quot;my_ds&quot;)
 da = ds.add_dataframe_asset(&quot;orders&quot;)
-batch = da.add_batch_definition_whole_dataframe(&quot;batch&quot;).get_batch()
+batch = da.add_batch_definition_whole_dataframe(&quot;batch&quot;).get_batch(
+    batch_parameters={&quot;dataframe&quot;: df}
+)
 
 suite = context.suites.add(gx.ExpectationSuite(name=&quot;orders_suite&quot;))
 suite.add_expectation(gx.expectations.ExpectColumnValuesToNotBeNull(column=&quot;order_id&quot;))
 suite.add_expectation(gx.expectations.ExpectColumnValuesToBeBetween(column=&quot;amount&quot;, min_value=0))
-suite.add_expectation(gx.expectations.ExpectColumnValuesToBeUnique(column=&quot;order_id&quot;))</code></pre>
+suite.add_expectation(gx.expectations.ExpectColumnValuesToBeUnique(column=&quot;order_id&quot;))
+
+print(batch.validate(suite).success)</code></pre>
 <p><strong>Tests dbt (intégrer dans le pipeline CI/CD) :</strong></p>
 <pre><code class="lang-yaml"># models/orders.yml
 models:
@@ -210,21 +214,27 @@ models:
 INTERNAL    → usage interne uniquement (ex : rapports de vente)
 CONFIDENTIAL → accès restreint par rôle (ex : données RH)
 RESTRICTED  → chiffrement + audit log + accès nominatif (ex : données PII, PCI)</code></pre>
-<p><strong>Masquage PII avec Python (anonymisation one-way) :</strong></p>
+<p><strong>Masquage PII avec Python (pseudonymisation, pas anonymisation) :</strong> le résultat reste une donnée personnelle au sens du RGPD. Un hachage simple se retrouve en essayant des adresses connues : il faut une clé secrète, gardée à part.</p>
 <pre><code class="lang-python">import hashlib
+import hmac
+import os
+
+PSEUDO_KEY = os.environ[&quot;PSEUDO_KEY&quot;].encode()   # depuis un coffre, jamais avec les données
 
 def mask_email(email: str) -&gt; str:
-    &quot;&quot;&quot;Pseudonymisation RGPD-compatible par hachage.&quot;&quot;&quot;
-    return hashlib.sha256(email.lower().encode()).hexdigest()[:16] + &quot;@masked.local&quot;
+    &quot;&quot;&quot;Pseudonymisation par HMAC : stable, non recalculable sans la clé.&quot;&quot;&quot;
+    digest = hmac.new(PSEUDO_KEY, email.strip().lower().encode(), hashlib.sha256).hexdigest()
+    return digest[:32] + &quot;@masked.invalid&quot;
 
 def mask_phone(phone: str) -&gt; str:
     return phone[:3] + &quot;****&quot; + phone[-2:]</code></pre>
-<p><strong>Politique de rétention (modèle) :</strong></p>
-<pre><code>Données transactionnelles    : 7 ans (obligations légales)
-Logs applicatifs             : 90 jours
-Données de session           : 30 jours
-Données marketing / cookies  : 13 mois (RGPD)
-Données RH                   : durée du contrat + 5 ans</code></pre>
+<p><strong>Politique de rétention (modèle France, au 01/01/2027 — à valider avec le DPO, durées sur cnil.fr et entreprendre.service-public.gouv.fr) :</strong></p>
+<pre><code>Pièces comptables et fiscales : 10 ans (le délai fiscal passe de 6 à 10 ans au 01/01/2027)
+Journaux d'accès (sécurité)   : 6 mois à 1 an (recommandation CNIL)
+Données de session            : 30 jours
+Prospects                     : 3 ans après leur dernier contact (référentiel CNIL)
+Traceurs de mesure d'audience : 13 mois pour le traceur, 25 mois pour les données collectées (CNIL)
+Données RH                    : durée du contrat + 5 ans (varie selon le document)</code></pre>
 <hr>
 <h2>Étape 6 — Data Contracts</h2>
 <p>Un data contract formalise le SLA entre un producteur et ses consommateurs.</p>
@@ -240,7 +250,7 @@ schema:
     required: true
     unique: true
   - name: amount
-    type: float
+    type: decimal             # jamais float pour un montant
     required: true
     minimum: 0
 
@@ -252,7 +262,7 @@ sla:
 contact:
   owner: commerce@company.com
   slack: &quot;#team-commerce-data&quot;</code></pre>
-<p>Outils : <strong>Soda Data Contracts</strong>, <strong>OpenDataContracts</strong> (spec open-source), <strong>dbt contracts</strong> (dbt Core 1.5+).</p>
+<p>Outils : <strong>Soda Data Contracts</strong>, <strong>Open Data Contract Standard</strong> (ODCS, spec open-source de Bitol), <strong>dbt contracts</strong> (dbt Core 1.5+).</p>
 <pre><code class="lang-yaml"># dbt model contract
 models:
   - name: orders
@@ -294,7 +304,7 @@ ORDER BY avg_quality_score ASC;</code></pre>
 <p><strong>Qualité sans ownership</strong> — Une alerte de qualité sans responsable assigné n'est jamais corrigée. Chaque règle de qualité doit avoir un Data Steward notifié automatiquement.</p>
 <p><strong>Data lineage manuel</strong> — Le lineage documenté à la main est toujours faux à J+30. Utiliser uniquement des outils qui capturent le lineage automatiquement (dbt, Airflow, Spark listeners, OpenLineage).</p>
 <p><strong>Politique de rétention sans suppression effective</strong> — Écrire la politique sans automatiser la suppression est un risque RGPD. Implémenter les jobs de purge dès le départ, pas après.</p>
-<p><strong>Classification à la main à grande échelle</strong> — Au-delà de 100 datasets, utiliser des outils de découverte automatique (AWS Macie, Microsoft Purview scanner, Google DLP) pour détecter PII/PHI/PCI.</p>
+<p><strong>Classification à la main à grande échelle</strong> — Au-delà de 100 datasets, utiliser des outils de découverte automatique (AWS Macie, Microsoft Purview scanner, Google Sensitive Data Protection) pour détecter PII/PHI/PCI.</p>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
@@ -302,7 +312,7 @@ ORDER BY avg_quality_score ASC;</code></pre>
 <li><strong>dbt Mesh</strong> pour la gouvernance inter-domaines : chaque domaine expose des <code>public models</code> avec contrats enforced, les autres domaines ne consomment qu'au travers de ces interfaces stables.</li>
 <li><strong>Data Mesh organisationnel</strong> : gouvernance fédérée avec standards centraux (catalog, qualité, classification) mais ownership décentralisé par domaine métier.</li>
 <li><strong>Shift-left quality</strong> : les contrôles de qualité s'exécutent dans la CI/CD avant merge, pas seulement en production.</li>
-<li><strong>Policies-as-code</strong> : versionner les politiques d'accès (ex : Apache Ranger policies en YAML dans Git) pour auditabilité et rollback.</li>
+<li><strong>Policies-as-code</strong> : versionner les politiques d'accès (ex : politiques Apache Ranger exportées en JSON dans Git) pour auditabilité et rollback.</li>
 </ul>
 </article>
 </main>

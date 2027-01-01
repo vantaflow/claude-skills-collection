@@ -35,7 +35,7 @@ Si `schema` non fourni, l'inférer automatiquement :
 -- PostgreSQL / MySQL
 SELECT table_name, column_name, data_type, is_nullable
 FROM information_schema.columns
-WHERE table_schema = 'public'
+WHERE table_schema = 'public'   -- MySQL : table_schema = DATABASE()
 ORDER BY table_name, ordinal_position;
 
 -- SQLite
@@ -79,29 +79,37 @@ Critères de sélection des tables pertinentes : similarité sémantique entre l
 
 ```python
 import sqlglot
+from sqlglot import exp
+
+# Noms de dialectes sqlglot, différents de db_type
+DIALECTS = {"postgresql": "postgres", "sqlserver": "tsql",
+            "mysql": "mysql", "sqlite": "sqlite", "bigquery": "bigquery"}
 
 def validate_query(sql: str, db_type: str, schema: dict, read_only: bool) -> list[str]:
     errors = []
-    # 1. Parse syntaxique
+    # 1. Parse syntaxique — une seule instruction, sinon "SELECT 1; DROP TABLE t" passerait
     try:
-        parsed = sqlglot.parse_one(sql, dialect=db_type)
+        statements = sqlglot.parse(sql, dialect=DIALECTS[db_type])
     except sqlglot.errors.ParseError as e:
         errors.append(f"syntax_error: {e}")
         return errors
+    if len(statements) != 1 or statements[0] is None:
+        return ["multiple_statements: une seule requête autorisée"]
+    parsed = statements[0]
 
-    # 2. Vérifier colonnes et tables vs schéma
-    for table in parsed.find_all(sqlglot.exp.Table):
-        if table.name not in schema["tables"]:
+    # 2. Vérifier les tables vs schéma (les noms de CTE ne sont pas des tables)
+    ctes = {cte.alias for cte in parsed.find_all(exp.CTE)}
+    for table in parsed.find_all(exp.Table):
+        if table.name not in schema["tables"] and table.name not in ctes:
             errors.append(f"unknown_table: {table.name}")
 
-    # 3. Bloquer mutations si read_only
+    # 3. Si read_only : n'accepter qu'une requête de lecture (liste blanche),
+    #    sans écriture cachée dans une CTE ni SELECT ... INTO
     if read_only:
-        forbidden = (sqlglot.exp.Drop, sqlglot.exp.Delete,
-                     sqlglot.exp.Update, sqlglot.exp.Insert,
-                     sqlglot.exp.Create, sqlglot.exp.AlterTable)
-        for node in parsed.walk():
-            if isinstance(node, forbidden):
-                errors.append(f"mutation_blocked: {type(node).__name__}")
+        if not isinstance(parsed, exp.Query):
+            errors.append(f"mutation_blocked: {type(parsed).__name__}")
+        for node in parsed.find_all(exp.Insert, exp.Update, exp.Delete, exp.Merge, exp.Into):
+            errors.append(f"mutation_blocked: {type(node).__name__}")
     return errors
 ```
 
@@ -115,27 +123,32 @@ En cas d'erreur de validation : retourner sans exécuter, inclure la requête in
 from sqlalchemy import create_engine, text
 from sqlalchemy.pool import NullPool
 
-engine = create_engine(conn_url, poolclass=NullPool,
-                       connect_args={"connect_timeout": 5})
+def run_readonly(conn_url: str, sql: str, db_type: str, max_rows: int, timeout_s: int):
+    engine = create_engine(conn_url, poolclass=NullPool,
+                           connect_args={"connect_timeout": 5})  # psycopg2 / pymysql
 
-with engine.connect() as conn:
-    # Lecture seule au niveau transaction
-    conn.execute(text("SET TRANSACTION READ ONLY"))          # PostgreSQL / MySQL
-    # SQL Server : utiliser un login sans droits DML
+    with engine.connect() as conn:
+        # Lecture seule au niveau transaction
+        if db_type in ("postgresql", "mysql"):
+            conn.execute(text("SET TRANSACTION READ ONLY"))
+        # SQL Server : utiliser un login sans droits DML
 
-    # Timeout
-    conn.execute(text(f"SET statement_timeout = {timeout_s * 1000}"))  # PostgreSQL ms
+        # Timeout en ms
+        if db_type == "postgresql":
+            conn.execute(text(f"SET LOCAL statement_timeout = {int(timeout_s * 1000)}"))
+        elif db_type == "mysql":
+            conn.execute(text(f"SET SESSION max_execution_time = {int(timeout_s * 1000)}"))
 
-    # LIMIT automatique si absent
-    if "LIMIT" not in sql.upper() and db_type != "sqlserver":
-        sql += f" LIMIT {max_rows}"
-    elif db_type == "sqlserver" and "TOP" not in sql.upper():
-        sql = sql.replace("SELECT", f"SELECT TOP {max_rows}", 1)
+        # LIMIT automatique si absent ; max_rows + 1 pour détecter la troncature.
+        # SQL Server : ne pas insérer TOP par remplacement de texte (il tronquerait
+        # une CTE) ; fetchmany borne déjà le résultat.
+        if "LIMIT" not in sql.upper() and db_type != "sqlserver":
+            sql = f"{sql.rstrip().rstrip(';')} LIMIT {max_rows + 1}"
 
-    result = conn.execute(text(sql))
-    rows = [dict(r) for r in result.fetchmany(max_rows + 1)]
-    truncated = len(rows) > max_rows
-    return rows[:max_rows], truncated
+        result = conn.execute(text(sql))
+        rows = [dict(r) for r in result.mappings().fetchmany(max_rows + 1)]
+        truncated = len(rows) > max_rows
+        return rows[:max_rows], truncated
 ```
 
 ---
@@ -183,7 +196,7 @@ EXPLAIN FORMAT=JSON <votre requête>;                       -- MySQL
 Signaux d'alerte à détecter dans le plan :
 - `Seq Scan` sur table > 100 000 lignes sans `WHERE` sélectif
 - `Nested Loop` avec `cost > 10 000`
-- `Hash Join` avec spill sur disque (`"Disk Spills" > 0`)
+- `Hash Join` avec spill sur disque (`"Hash Batches" > 1`), tri sur disque (`"Sort Space Type": "Disk"`)
 - Cardinalité estimée / réelle ratio > 10× (statistiques obsolètes)
 
 Inclure dans `optimization_hints` uniquement si gain estimé > 50 %.
@@ -199,7 +212,7 @@ Inclure dans `optimization_hints` uniquement si gain estimé > 50 %.
 | Regex | `~` / `~*` | `REGEXP` | `LIKE` seulement | `LIKE` / `PATINDEX` | `REGEXP_CONTAINS` |
 | JSON | `->` `->>`  | `JSON_EXTRACT` | `json_extract()` | `JSON_VALUE` | `JSON_EXTRACT_SCALAR` |
 | ILIKE | oui | non (insensible par défaut) | non | `COLLATE` | `LOWER()` |
-| CTE récursive | oui | ≥ 8.0 | ≥ 3.35 | oui | oui |
+| CTE récursive | oui | ≥ 8.0 | ≥ 3.8.3 | oui | oui |
 
 Pour MongoDB : traduire en pipeline d'agrégation (`$match` → `$group` → `$project`), pas de SQL.
 
@@ -302,7 +315,7 @@ pydantic>=2.0
 **Pièges courants :**
 - `EXPLAIN ANALYZE` exécute réellement la requête sur PostgreSQL — ne l'utiliser qu'en lecture
 - SQLite ne supporte pas `SET TRANSACTION READ ONLY` — utiliser un fichier en mode `uri=true&mode=ro`
-- BigQuery facture à la lecture de données scannées — toujours ajouter `LIMIT` et vérifier les partitions
+- BigQuery facture les données scannées — `LIMIT` ne réduit pas ce coût sur une table non clusterisée : sélectionner peu de colonnes, filtrer sur la partition et fixer `maximum_bytes_billed`
 - Les types `DECIMAL`/`NUMERIC` Python ne sont pas sérialisables JSON nativement — convertir en `float`
 - Sur SQL Server, `TOP n` doit précéder les colonnes, pas en fin de requête
 

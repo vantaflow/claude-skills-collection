@@ -144,22 +144,26 @@ faible   │  Ignorer      │  Tester si temps dispo</code></pre>
 <p><strong>Objectifs de couverture recommandés :</strong></p>
 <table><thead><tr><th>Domaine</th><th>Couverture ligne</th><th>Couverture branche</th></tr></thead><tbody><tr><td>Logique métier critique</td><td>≥ 90 %</td><td>≥ 80 %</td></tr><tr><td>Services applicatifs</td><td>≥ 75 %</td><td>≥ 70 %</td></tr><tr><td>Infrastructure / adapters</td><td>≥ 50 %</td><td>—</td></tr><tr><td>Code généré automatiquement</td><td>Exclure</td><td>—</td></tr></tbody></table>
 <p><strong>Configurer Istanbul/NYC (JS/TS) :</strong></p>
-<pre><code class="lang-json">// package.json
-&quot;jest&quot;: {
-  &quot;coverageThreshold&quot;: {
-    &quot;global&quot;: { &quot;lines&quot;: 80, &quot;branches&quot;: 70, &quot;functions&quot;: 80 }
-  },
-  &quot;coveragePathIgnorePatterns&quot;: [&quot;generated/&quot;, &quot;migrations/&quot;]
+<p>Dans <code>package.json</code> (Jest embarque Istanbul) :</p>
+<pre><code class="lang-json">{
+  &quot;jest&quot;: {
+    &quot;coverageThreshold&quot;: {
+      &quot;global&quot;: { &quot;lines&quot;: 80, &quot;branches&quot;: 70, &quot;functions&quot;: 80 }
+    },
+    &quot;coveragePathIgnorePatterns&quot;: [&quot;generated/&quot;, &quot;migrations/&quot;]
+  }
 }</code></pre>
 <p><strong>JaCoCo (Java/Kotlin) — build.gradle :</strong></p>
 <pre><code class="lang-groovy">jacocoTestCoverageVerification {
   violationRules {
     rule { limit { minimum = 0.80 } }
   }
-}</code></pre>
+}
+check.dependsOn jacocoTestCoverageVerification  // sinon `gradle check` ne contrôle rien</code></pre>
 <p><strong>Coverlet (.NET) :</strong></p>
-<pre><code class="lang-bash">dotnet test --collect:&quot;XPlat Code Coverage&quot; \
-  /p:Threshold=80 /p:ThresholdType=line</code></pre>
+<pre><code class="lang-bash"># Paquet coverlet.msbuild dans le projet de test. Le collecteur --collect:&quot;XPlat Code Coverage&quot;
+# ne sait pas appliquer de seuil : il ignore /p:Threshold sans rien dire
+dotnet test /p:CollectCoverage=true /p:Threshold=80 /p:ThresholdType=line</code></pre>
 <p>Bloquer le pipeline CI si les seuils ne sont pas atteints.</p>
 <hr>
 <h3>6. Définir les environnements et données de test</h3>
@@ -213,10 +217,10 @@ faible   │  Ignorer      │  Tester si temps dispo</code></pre>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>Shift-left</strong> : intégrer les tests dès la phase de design (Test-Driven Development, BDD avec Gherkin).</li>
-<li><strong>AI-assisted testing</strong> : utiliser les outils de génération de tests (Diffblue, CodiumAI, GitHub Copilot) pour accélérer la couverture des cas limites — toujours relire et valider les tests générés.</li>
+<li><strong>AI-assisted testing</strong> : utiliser les outils de génération de tests (Diffblue, Qodo — ex-CodiumAI —, GitHub Copilot) pour accélérer la couverture des cas limites — toujours relire et valider les tests générés.</li>
 <li><strong>Observabilité comme filet de sécurité</strong> : traces distribuées (OpenTelemetry) + alertes en production complètent la stratégie de test.</li>
 <li><strong>Chaos engineering léger</strong> : dès la staging, injecter des pannes simulées (Toxiproxy pour les dépendances réseau) pour valider la résilience.</li>
-<li><strong>Test contracts first</strong> : pour les APIs exposées à des partenaires, définir le contrat OpenAPI avant l'implémentation et le valider en CI (Schemathesis, Dredd).</li>
+<li><strong>Test contracts first</strong> : pour les APIs exposées à des partenaires, définir le contrat OpenAPI avant l'implémentation et le valider en CI (Schemathesis ; Dredd est archivé depuis novembre 2024).</li>
 </ul>
 </article>
 </main>

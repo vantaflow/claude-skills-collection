@@ -101,7 +101,7 @@ cp -r claude-skills-collection/skills/dev-log-analyzer ~/.claude/skills/</div><b
 <p>Avant tout filtrage, qualifier le format :</p>
 <table><thead><tr><th>Format</th><th>Outil natif</th><th>Champ clé à valider</th></tr></thead><tbody><tr><td>JSON structuré</td><td><code>jq</code>, Kibana, Loki</td><td><code>timestamp</code>, <code>level</code>, <code>traceId</code></td></tr><tr><td>Plain text (Apache/Nginx/IIS)</td><td><code>grep</code>, <code>awk</code>, <code>goaccess</code></td><td>pattern de date, status code</td></tr><tr><td>Syslog RFC 5424</td><td><code>journalctl</code>, ELK Filebeat</td><td><code>PRI</code>, <code>HOSTNAME</code>, <code>MSGID</code></td></tr><tr><td>Windows Event Log</td><td><code>Get-WinEvent</code>, Winlogbeat</td><td><code>EventID</code>, <code>Provider</code></td></tr><tr><td>Application Insights / Datadog</td><td>KQL, SDK query</td><td><code>operation_Id</code>, <code>customDimensions</code></td></tr></tbody></table>
 <pre><code class="lang-bash"># Détecter rapidement le format
-head -5 app.log | python3 -m json.tool 2&gt;/dev/null || echo &quot;plain text&quot;</code></pre>
+head -n 1 app.log | jq -e . &gt;/dev/null 2&gt;&amp;1 &amp;&amp; echo &quot;JSON&quot; || echo &quot;texte brut&quot;</code></pre>
 <h3>2. Filtrer par fenêtre temporelle et correlation ID</h3>
 <p><strong>Règle d'or : isoler avant d'analyser.</strong></p>
 <pre><code class="lang-bash"># Plage horaire + niveau ERROR dans un fichier plain text
@@ -126,7 +126,7 @@ sum(rate({app=&quot;api&quot;} |= &quot;ERROR&quot; [5m])) by (service)</code></
 <h3>3. Identifier les patterns d'erreurs</h3>
 <p>Objectifs : top exceptions, spikes, cascading failures.</p>
 <pre><code class="lang-bash"># Top 10 messages d'erreur (plain text)
-grep &quot;ERROR&quot; app.log | sed 's/.*ERROR //' | sort | uniq -c | sort -rn | head 10
+grep &quot;ERROR&quot; app.log | sed 's/.*ERROR //' | sort | uniq -c | sort -rn | head -n 10
 
 # Fréquence d'erreurs par minute (détecter les spikes)
 grep &quot;ERROR&quot; app.log | awk '{print $1}' | cut -c1-16 | uniq -c
@@ -142,10 +142,11 @@ grep -A 5 &quot;Unhandled exception&quot; app.log | grep &quot;at &quot; | sort 
 </ul>
 <h3>4. Corréler entre services (distributed tracing)</h3>
 <pre><code class="lang-bash"># Suivre un traceId à travers plusieurs fichiers de services
-grep &quot;traceId=abc123&quot; service-a.log service-b.log service-c.log | sort -k1
+# (-h retire le nom du fichier : sinon le tri se fait par fichier et non par date)
+grep -h &quot;traceId=abc123&quot; service-a.log service-b.log service-c.log | sort -k1
 
 # Reconstituer la timeline d'une transaction
-grep &quot;abc123&quot; *.log | awk '{print $1, $2, $NF}' | sort</code></pre>
+grep -h &quot;abc123&quot; *.log | awk '{print $1, $2, $NF}' | sort</code></pre>
 <pre><code class="lang-kql">// Application Insights — trace complète d'une opération
 union requests, dependencies, exceptions, traces
 | where operation_Id == &quot;abc123def456&quot;
@@ -157,8 +158,8 @@ union requests, dependencies, exceptions, traces
 grep &quot;duration=&quot; app.log | grep -oP 'duration=\K[0-9]+' | sort -n | \
   awk 'BEGIN{c=0} {a[c++]=$1} END{print &quot;P50=&quot; a[int(c*0.5)] &quot; P95=&quot; a[int(c*0.95)] &quot; P99=&quot; a[int(c*0.99)]}'
 
-# Identifier les slow SQL queries (EF Core / SqlClient)
-grep &quot;Executed DbCommand&quot; app.log | grep -oP '\(\K[0-9]+(?=ms\))' | awk '$1&gt;1000' | wc -l</code></pre>
+# Compter les requêtes SQL de plus d'1 s (EF Core écrit « 1,234ms », avec une virgule de milliers)
+grep &quot;Executed DbCommand&quot; app.log | grep -oP '\(\K[0-9,]+(?=ms\))' | tr -d ',' | awk '$1&gt;1000' | wc -l</code></pre>
 <pre><code class="lang-kql">// Application Insights — P95 latence par endpoint
 requests
 | where timestamp &gt; ago(1h)
@@ -185,13 +186,13 @@ Log.Warning(&quot;Paiement échoué {TransactionId} pour {UserId}&quot;, txId, u
 });
 logger.error('Payment failed', { transactionId: txId, userId, amount });</code></pre>
 <h3>7. Centralisation — choix d'infrastructure</h3>
-<table><thead><tr><th>Stack</th><th>Quand choisir</th><th>Complexité</th></tr></thead><tbody><tr><td><strong>ELK</strong> (Elasticsearch + Filebeat + Kibana)</td><td>Volume &gt; 10 GB/jour, full-text search</td><td>Haute</td></tr><tr><td><strong>Grafana Loki + Promtail</strong></td><td>Déjà sur Grafana/Prometheus, volume modéré</td><td>Moyenne</td></tr><tr><td><strong>Application Insights</strong> (Azure)</td><td>App Azure, SDK .NET/Node/Python</td><td>Faible</td></tr><tr><td><strong>CloudWatch Logs Insights</strong></td><td>Infra AWS Lambda/ECS/EC2</td><td>Faible</td></tr><tr><td><strong>Seq</strong></td><td>Dev/staging .NET, budget limité</td><td>Très faible</td></tr></tbody></table>
+<table><thead><tr><th>Stack</th><th>Quand choisir</th><th>Complexité</th></tr></thead><tbody><tr><td><strong>ELK</strong> (Elasticsearch + Filebeat + Kibana)</td><td>Volume &gt; 10 GB/jour, full-text search</td><td>Haute</td></tr><tr><td><strong>Grafana Loki + Alloy</strong> (Promtail n'est plus maintenu depuis mars 2026)</td><td>Déjà sur Grafana/Prometheus, volume modéré</td><td>Moyenne</td></tr><tr><td><strong>Application Insights</strong> (Azure)</td><td>App Azure, SDK .NET/Node/Python</td><td>Faible</td></tr><tr><td><strong>CloudWatch Logs Insights</strong></td><td>Infra AWS Lambda/ECS/EC2</td><td>Faible</td></tr><tr><td><strong>Seq</strong></td><td>Dev/staging .NET, budget limité</td><td>Très faible</td></tr></tbody></table>
 <h3>8. Alertes sur les logs</h3>
 <pre><code class="lang-kql">// Application Insights — alerter si error rate &gt; 1% sur 5 min
 requests
 | where timestamp &gt; ago(5m)
 | summarize failed=countif(success==false), total=count()
-| where (failed * 100 / total) &gt; 1</code></pre>
+| where total &gt; 0 and (failed * 100.0 / total) &gt; 1   // 100.0 : sinon division entière, 1,9 % devient 1</code></pre>
 <pre><code class="lang-yaml"># Grafana Loki alert rule
 - alert: HighErrorRate
   expr: sum(rate({app=&quot;api&quot;} |= &quot;ERROR&quot; [5m])) &gt; 10
@@ -211,7 +212,7 @@ requests
 <p><strong>Pièges courants :</strong></p>
 <ul>
 <li><strong>Log rotation silencieuse</strong> : le fichier actif est <code>/app.log</code>, mais l'erreur cherchée est dans <code>/app.log.1</code> de la veille.</li>
-<li><strong>Buffering async</strong> : Serilog/NLog avec sink asynchrone peut perdre les derniers logs avant un crash — toujours configurer <code>flushToDiskInterval</code> ou <code>bufferedBatching: false</code> en prod critique.</li>
+<li><strong>Buffering async</strong> : Serilog/NLog avec sink asynchrone peut perdre les derniers logs avant un crash — appeler <code>Log.CloseAndFlush()</code> à l'arrêt et dans le gestionnaire d'exception global, et ne pas activer <code>buffered: true</code> sur le fichier en prod critique.</li>
 <li><strong>Correlation ID absent</strong> : sans traceId, la corrélation multi-service est impossible a posteriori. L'ajouter en middleware dès le début.</li>
 <li><strong>Timestamps locaux</strong> : toujours écrire en UTC (<code>DateTimeOffset.UtcNow</code>), afficher en local uniquement dans l'UI.</li>
 <li><strong>Over-logging en INFO</strong> : noie les vrais signaux ; réserver INFO aux events métier significatifs, pas aux HTTP 200 routiniers.</li>

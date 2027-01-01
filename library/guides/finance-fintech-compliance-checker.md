@@ -21,10 +21,12 @@ description: Vérification de conformité pour applications fintech — PCI-DSS,
 |---------|---------------------------|
 | Paiement par carte | PCI-DSS v4, PSD2, RGPD |
 | Wallet / compte de paiement | KYC/AML (DLTF/5AMLD), PSD2, RGPD |
-| Transfert d'argent (remittance) | Règlement UE 2015/847, KYC/AML, RGPD |
-| Prêt / crédit consommation | Directive 2023/2225, RGPD |
+| Transfert d'argent (remittance) | Règlement UE 2023/1113 (remplace 2015/847 depuis le 30/12/2024), KYC/AML, RGPD |
+| Prêt / crédit consommation | Directive 2023/2225 (applicable depuis le 20/11/2026), RGPD |
 | Crypto-actifs | MiCA (applicable depuis déc. 2024), KYC/AML, RGPD |
 | Open Banking / AISP-PISP | PSD2, Berlin Group API, RGPD |
+
+> Textes à venir (état au 01/01/2027 — à revérifier sur eur-lex.europa.eu) : le règlement AML 2024/1624 s'applique à partir du 10/07/2027 ; PSD3 et le règlement PSR, adoptés par le Parlement européen en décembre 2026, remplaceront PSD2 après une période de transition.
 
 ---
 
@@ -50,9 +52,10 @@ INTERDIT :
 Client (browser/app)
   └─► Stripe.js / Hosted Fields
         └─► PSP (hors scope PCI)
-              └─► token  tok_live_xxxxx  → votre backend
+              └─► PaymentMethod  pm_xxxxx  → votre backend
                           ↓
-              api.stripe.com/v1/charges { source: tok_live_xxxxx }
+              api.stripe.com/v1/payment_intents { payment_method: pm_xxxxx }
+              (l'ancienne API /v1/charges ne gère pas la SCA)
 ```
 
 Votre backend ne voit jamais le PAN. Scope réduit à SAQ A ou SAQ A-EP.
@@ -103,9 +106,11 @@ def screen_customer(name: str, dob: str) -> dict:
         headers={"Authorization": f"Token {API_KEY}"},
         json={
             "search_term": name,
-            "filters": {"birth_year": dob[:4]},
-            "share_url": False,
-            "types": ["sanction", "pep", "warning", "adverse-media"],
+            "filters": {
+                "birth_year": dob[:4],
+                "types": ["sanction", "pep", "warning", "adverse-media"],
+            },
+            "share_url": 0,
         },
         timeout=10,
     )
@@ -121,7 +126,7 @@ Alternatives : Refinitiv World-Check, Dow Jones Risk & Compliance, listes publiq
 - [ ] Screening initial à l'onboarding + re-screening périodique (min. annuel)
 - [ ] Détection PEP (Personne Politiquement Exposée) et membres de famille
 - [ ] Monitoring transactionnel : règles de seuil + modèle comportemental
-- [ ] Déclaration de soupçon automatisée vers Tracfin (FR) / CRF (TN) / FinCEN (US)
+- [ ] Déclaration de soupçon automatisée vers Tracfin (FR) / CTAF (TN) / FinCEN (US)
 - [ ] Conservation des données KYC : 5 ans après fin de relation (obligation légale)
 - [ ] Gel des avoirs : blocage immédiat si match sanctions confirmé
 
@@ -166,7 +171,7 @@ const { error, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
   payment_method: { card: cardElement },
 });
 if (error?.code === "authentication_required") {
-  // Redemander la SCA via stripe.handleNextAction(clientSecret)
+  // Redemander la SCA via stripe.handleNextAction({ clientSecret })
 }
 ```
 
@@ -208,7 +213,7 @@ def pseudonymize(value: str, salt: bytes = None) -> str:
 |---|---|---|
 | Logger `request.body` sur un endpoint de paiement | PCI-DSS violation, amende + perte certification | Filtrer les champs sensibles avant log (`pan`, `cvv`, `card_number`) |
 | KYC "one-shot" sans re-screening | Passer à côté d'une sanction ajoutée après onboarding | Cron de re-screening hebdomadaire sur la base clients active |
-| SCA contournée côté backend pour "améliorer l'UX" | Fraude, responsabilité acquéreur, amende ABE | Utiliser les exemptions officielles PSD2, documenter le choix |
+| SCA contournée côté backend pour "améliorer l'UX" | Fraude, responsabilité acquéreur, sanction de l'autorité nationale (ACPR en France) | Utiliser les exemptions officielles PSD2, documenter le choix |
 | Conservation infinie des données "au cas où" | RGPD — amende CNIL jusqu'à 4 % du CA mondial | Mettre en place une politique de purge automatique par type de donnée |
 | Secrets d'API PSP dans le code source | Compromission PSP, fraude directe | Vault (HashiCorp / AWS Secrets Manager) + rotation automatique |
 | Validation KYC uniquement côté client | Contournement trivial | Toujours re-valider côté serveur, renvoyer le statut KYC depuis le backend |
@@ -228,8 +233,9 @@ curl -I https://api.monservice.com/v1/payments | grep -E "Strict-Transport|Conte
 nmap --script ssl-enum-ciphers -p 443 api.monservice.com
 
 # Vérifier l'inventaire des scripts de paiement (PCI v4 req. 6.4.3)
-# Générer les SRI hashes pour les scripts tiers
-curl -s https://cdn.js.stripe.com/v3/ | openssl dgst -sha384 -binary | openssl base64 -A
+# Générer les SRI hashes pour les scripts à version figée
+# (pas pour Stripe.js : il change sans préavis, le charger depuis https://js.stripe.com et l'autoriser par CSP)
+curl -s https://cdn.monservice.com/checkout-1.4.2.js | openssl dgst -sha384 -binary | openssl base64 -A
 ```
 
 ---

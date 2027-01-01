@@ -136,12 +136,13 @@ Phase 2 — Core MVP     : J+20 → J+40  (features critiques)
 Phase 3 — Stabilisation: J+40 → J+50  (tests, perf, sécurité)
 Phase 4 — Go-live      : J+50          (déploiement prod, monitoring)</code></pre>
 <p>Pour les projets tech : créer les milestones directement dans le repo si demandé :</p>
-<pre><code class="lang-bash">gh milestone create &quot;Phase 1 — Foundation&quot; --due-date 2026-07-15
-gh milestone create &quot;MVP Go-live&quot; --due-date 2026-08-30</code></pre>
+<pre><code class="lang-bash"># gh n'a pas de commande « milestone » : passer par l'API
+gh api repos/{owner}/{repo}/milestones -f title=&quot;Phase 1 — Foundation&quot; -f due_on=&quot;2027-07-15T00:00:00Z&quot;
+gh api repos/{owner}/{repo}/milestones -f title=&quot;MVP Go-live&quot; -f due_on=&quot;2027-08-30T00:00:00Z&quot;</code></pre>
 <hr>
 <h3>6. Ressources et Stack</h3>
 <p>Matrice minimale :</p>
-<table><thead><tr><th>Ressource</th><th>Qui / Quoi</th><th>Disponibilité</th></tr></thead><tbody><tr><td>Tech Lead</td><td>Khalil</td><td>100 %</td></tr><tr><td>Dev backend</td><td>À recruter</td><td>80 % dès J+5</td></tr><tr><td>Infrastructure</td><td>Cloudflare Workers + D1</td><td>immédiat</td></tr><tr><td>Budget CI/CD</td><td>50 $/mois</td><td>validé</td></tr></tbody></table>
+<table><thead><tr><th>Ressource</th><th>Qui / Quoi</th><th>Disponibilité</th></tr></thead><tbody><tr><td>Tech Lead</td><td>Alice</td><td>100 %</td></tr><tr><td>Dev backend</td><td>À recruter</td><td>80 % dès J+5</td></tr><tr><td>Infrastructure</td><td>Cloudflare Workers + D1</td><td>immédiat</td></tr><tr><td>Budget CI/CD</td><td>50 $/mois</td><td>validé</td></tr></tbody></table>
 <p>Pour les projets solo : indiquer les outils et le temps hebdo disponible.</p>
 <hr>
 <h3>7. Risques et Mitigations</h3>
@@ -153,7 +154,7 @@ gh milestone create &quot;MVP Go-live&quot; --due-date 2026-08-30</code></pre>
 <pre><code>- Temps de réponse API P95 &lt; 200 ms en prod
 - Couverture de tests &gt;= 80 %
 - 0 vulnérabilité critique (OWASP Top 10) au go-live
-- NPS client &gt;= 7/10 à 30 jours post-lancement
+- NPS client &gt;= 30 à 30 jours post-lancement (échelle de -100 à +100)
 - Coût infra mensuel &lt;= budget validé ± 15 %</code></pre>
 <hr>
 <h2>Output : Project Brief (template)</h2>

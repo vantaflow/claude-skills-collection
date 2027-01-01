@@ -11,12 +11,14 @@ description: Débogage et automatisation de navigateur via Chrome DevTools MCP. 
 Naviguer → Attendre chargement → Inspecter (snapshot) → Agir → Vérifier
 ```
 
-1. **Naviguer** vers la page cible (`navigate` avec URL complète incluant le protocole).
-2. **Attendre** que la page soit stable (réseau idle, `DOMContentLoaded`).
-3. **Lister les pages** disponibles si plusieurs onglets, sélectionner le bon `targetId`.
-4. **Snapshot** de la structure (arbre d'accessibilité) — donne les identifiants uniques pour les interactions.
-5. **Agir** selon le besoin : clic, saisie, scroll, exécution JS.
-6. **Vérifier** le résultat : snapshot diff, console, capture si visuel requis.
+1. **Naviguer** vers la page cible (`navigate_page` avec URL complète incluant le protocole ; `new_page` pour un nouvel onglet).
+2. **Attendre** que la page soit stable (`wait_for` sur un texte attendu).
+3. **Lister les pages** disponibles si plusieurs onglets (`list_pages`), sélectionner le bon `pageId` (`select_page`).
+4. **Snapshot** de la structure (`take_snapshot`, arbre d'accessibilité) — donne les identifiants uniques (`uid`) pour les interactions.
+5. **Agir** selon le besoin : `click`, `fill`, `press_key`, `evaluate_script`.
+6. **Vérifier** le résultat : nouveau snapshot, console, capture si visuel requis.
+
+Noms d'outils du serveur `chrome-devtools-mcp` (référence : https://github.com/ChromeDevTools/chrome-devtools-mcp/blob/main/docs/tool-reference.md).
 
 ---
 
@@ -25,18 +27,19 @@ Naviguer → Attendre chargement → Inspecter (snapshot) → Agir → Vérifier
 ### 1. Erreurs JavaScript
 
 ```
-naviguer → snapshot → getConsoleMessages → evalScript
+navigate_page → take_snapshot → list_console_messages → evaluate_script
 ```
 
-- Récupérer les messages console filtrés sur `level: error`.
+- Récupérer les messages console filtrés sur `types: ["error"]`.
 - Identifier le fichier et la ligne dans la stack trace.
 - Exécuter du JS pour inspecter l'état en direct :
 
 ```js
-// Exemples copiables dans evalScript
-document.querySelectorAll('[data-error]').length
-window.__reactFiber !== undefined  // détecter React
-performance.getEntriesByType('resource').filter(r => r.duration > 1000)
+// Exemples copiables dans evaluate_script (l'outil attend une fonction)
+() => document.querySelectorAll('[data-error]').length
+// Détecter React : il pose des clés __react… sur ses nœuds DOM
+() => [...document.querySelectorAll('*')].some(e => Object.keys(e).some(k => k.startsWith('__react')))
+() => performance.getEntriesByType('resource').filter(r => r.duration > 1000)
 ```
 
 - Si l'erreur est `Cannot read properties of undefined` : vérifier le timing (race condition) avec `document.readyState`.
@@ -44,24 +47,24 @@ performance.getEntriesByType('resource').filter(r => r.duration > 1000)
 ### 2. Problèmes réseau
 
 ```
-naviguer → getNetworkRequests → filtrer → analyser
+navigate_page → list_network_requests → get_network_request → analyser
 ```
 
-Filtres prioritaires :
+Signes à repérer dans la liste (l'outil ne filtre que par `resourceTypes`) :
 
-| Symptôme | Filtre à appliquer |
+| Symptôme | À chercher |
 |---|---|
 | Page blanche / données manquantes | `status >= 400` |
 | Lenteur | `duration > 2000ms` |
-| Erreur CORS | `blocked: true`, header `Access-Control-Allow-Origin` absent |
+| Erreur CORS | requête bloquée, header `Access-Control-Allow-Origin` absent |
 | CSP violation | messages console de type `Content Security Policy` |
 | Waterfall lent | requêtes séquentielles au lieu de parallèles |
 
-Snippet de diagnostic réseau via `evalScript` :
+Snippet de diagnostic réseau via `evaluate_script` :
 
 ```js
 // Ressources lentes (> 1s)
-performance.getEntriesByType('resource')
+() => performance.getEntriesByType('resource')
   .filter(r => r.duration > 1000)
   .map(r => ({ name: r.name, duration: Math.round(r.duration) }))
 ```
@@ -69,7 +72,7 @@ performance.getEntriesByType('resource')
 ### 3. Analyse de performance
 
 ```
-naviguer → startTrace → déclencher l'action → stopTrace → analyser
+navigate_page → performance_start_trace → déclencher l'action → performance_stop_trace → performance_analyze_insight
 ```
 
 Points à identifier dans la trace :
@@ -77,7 +80,7 @@ Points à identifier dans la trace :
 - **Long Tasks** (> 50 ms) : bloquent le thread principal.
 - **Layout thrashing** : alternance forcée lecture/écriture DOM en boucle.
 - **Repaints excessifs** : vérifier `will-change`, layers composites.
-- **Time to Interactive (TTI)** : si > 3,8 s, chercher les scripts bloquants.
+- **Total Blocking Time (TBT)** : si > 200 ms, chercher les scripts bloquants (il remplace le TTI, retiré de Lighthouse 10).
 
 Snippet pour identifier le layout thrashing :
 
@@ -91,14 +94,14 @@ const reflow_props = ['offsetHeight','offsetWidth','clientHeight',
 ### 4. Automatisation d'interactions
 
 ```
-snapshot → récupérer nodeId → click/type/scroll → snapshot de vérification
+take_snapshot → récupérer l'uid → click/fill/press_key → snapshot de vérification
 ```
 
 Règles d'or pour les interactions fiables :
 
-- Toujours utiliser le `nodeId` issu du snapshot, jamais un sélecteur CSS deviné.
+- Toujours utiliser l'`uid` issu du dernier snapshot, jamais un sélecteur CSS deviné.
 - Attendre un indicateur de stabilité après chaque action (snapshot qui ne change plus, network idle).
-- Pour les formulaires : `type` sur le champ → `click` sur le bouton submit → vérifier navigation ou message de confirmation.
+- Pour les formulaires : `fill` sur le champ (ou `fill_form` pour plusieurs) → `click` sur le bouton submit → vérifier navigation ou message de confirmation.
 
 ---
 
@@ -106,12 +109,12 @@ Règles d'or pour les interactions fiables :
 
 | Besoin | Outil | Raison |
 |---|---|---|
-| Trouver un élément pour interagir | `snapshot` | Retourne les `nodeId` uniques, léger |
-| Vérification visuelle (rendu, layout) | `screenshot` | Seul moyen de voir le rendu réel |
-| Données hors arbre d'accessibilité | `evalScript` | Accès direct au DOM/window |
-| Analyser erreurs runtime | `getConsoleMessages` | Messages filtrables par niveau |
-| Diagnostiquer la lenteur réseau | `getNetworkRequests` | Timing, status, headers |
-| Mesurer perf (LCP, TTI, FPS) | `startTrace` / `stopTrace` | Profil complet du thread principal |
+| Trouver un élément pour interagir | `take_snapshot` | Retourne les `uid` uniques, léger |
+| Vérification visuelle (rendu, layout) | `take_screenshot` | Seul moyen de voir le rendu réel |
+| Données hors arbre d'accessibilité | `evaluate_script` | Accès direct au DOM/window |
+| Analyser erreurs runtime | `list_console_messages` | Messages filtrables par type |
+| Diagnostiquer la lenteur réseau | `list_network_requests` / `get_network_request` | Status, headers, détail d'une requête |
+| Mesurer perf (LCP, INP, CLS) | `performance_start_trace` / `performance_stop_trace` | Profil complet du thread principal |
 
 ---
 
@@ -120,27 +123,27 @@ Règles d'or pour les interactions fiables :
 ### Ne jamais faire
 
 - **Screenshot systématique** — coûteux en tokens, inutile pour le débogage structurel. Réserver au besoin visuel explicite.
-- **Interagir sans snapshot préalable** — les sélecteurs CSS peuvent pointer sur plusieurs éléments ; les `nodeId` sont uniques.
+- **Interagir sans snapshot préalable** — les sélecteurs CSS peuvent pointer sur plusieurs éléments ; les `uid` sont uniques.
 - **Ignorer l'ordre naviguer→attendre→inspecter** — un snapshot trop tôt capture une page incomplète.
 - **Lancer une trace sur une page déjà chargée** — démarrer la trace avant l'action à mesurer.
-- **evalScript avec `document.write`** — détruit le DOM existant.
+- **`evaluate_script` avec `document.write`** — détruit le DOM existant.
 
 ### Pièges fréquents
 
 | Piège | Symptôme | Solution |
 |---|---|---|
-| SPA (React/Vue/Angular) | snapshot vide ou partiel | Attendre l'hydratation ; chercher `[data-reactroot]` ou `#app` |
-| iframes | éléments introuvables | Changer de `targetId` sur l'iframe |
-| Shadow DOM | nodeId absent | `evalScript` avec `shadowRoot.querySelectorAll` |
-| Auth / cookies | redirections inattendues | Vérifier cookies via `evalScript(document.cookie)` avant navigation |
-| HTTPS self-signed | page blanche | Passer `--ignore-certificate-errors` au démarrage de Chrome |
+| SPA (React/Vue/Angular) | snapshot vide ou partiel | Attendre l'hydratation : `wait_for` sur un texte de la page |
+| iframes | éléments introuvables | Le snapshot inclut les iframes : reprendre un snapshot une fois l'iframe chargée |
+| Shadow DOM | `uid` absent | `evaluate_script` avec `shadowRoot.querySelectorAll` |
+| Auth / cookies | redirections inattendues | Lire `Cookie` / `Set-Cookie` avec `get_network_request` (`document.cookie` ne montre pas les cookies HttpOnly) |
+| HTTPS self-signed | page blanche | Lancer le serveur MCP avec `--acceptInsecureCerts` (environnement de test seulement) |
 
 ---
 
 ## Bonnes pratiques 2026
 
-- **Headless Chrome** : préférer `--headless=new` (Chromium 112+) plutôt que l'ancien flag `--headless`.
-- **Core Web Vitals** : cibler LCP < 2,5 s, INP < 200 ms, CLS < 0,1 — mesurables via `evalScript` avec la Performance API ou `PerformanceObserver`.
+- **Headless Chrome** : depuis Chrome 132, `--headless` est le nouveau mode ; l'ancien n'existe plus que dans le binaire séparé `chrome-headless-shell`.
+- **Core Web Vitals** : cibler LCP < 2,5 s, INP < 200 ms, CLS < 0,1 — mesurables via `evaluate_script` avec la Performance API ou `PerformanceObserver`.
 - **Données volumineuses** : paginer ou filtrer côté DevTools avant d'exposer les résultats ; sauvegarder les traces dans un fichier JSON plutôt que de les inliner dans la conversation.
 - **Reproductibilité** : documenter la séquence exacte d'actions (URL, snapshots, scripts) pour rejouer le débogage.
 - **Si DevTools MCP ne suffit pas** : orienter vers Playwright MCP (`dev-playwright-browser-automation`) pour les scénarios E2E complexes, ou vers l'interface Chrome DevTools native pour le profiling GPU/memory avancé.

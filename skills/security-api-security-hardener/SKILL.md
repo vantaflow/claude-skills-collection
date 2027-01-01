@@ -37,11 +37,13 @@ app.Use(async (context, next) =>
     headers.Append("Content-Security-Policy", "default-src 'self'");
     headers.Append("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
     headers.Append("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
-    headers.Remove("Server");
-    headers.Remove("X-Powered-By");
-    headers.Remove("X-AspNet-Version");
     await next();
 });
+
+// « Server » est ajouté par Kestrel au moment d'envoyer la réponse : headers.Remove() ici n'a aucun effet.
+// À placer avant builder.Build() :
+builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
+// « X-Powered-By » vient d'IIS : le retirer dans web.config (<customHeaders><remove name="X-Powered-By" />)
 ```
 
 > Vérifier après déploiement avec [securityheaders.com](https://securityheaders.com) ou `curl -sI`.
@@ -90,6 +92,9 @@ builder.Services.AddRateLimiter(options =>
     };
 });
 
+// Ordre : UseForwardedHeaders (derrière un proxy, sinon tous les clients ont la même IP et
+// partagent le même quota ; déclarer KnownProxies) → UseRouting → UseAuthentication
+// (sinon ctx.User est vide) → UseRateLimiter
 app.UseRateLimiter();
 
 // Sur l'endpoint
@@ -201,7 +206,7 @@ Envoyer ces logs vers un SIEM ou au moins un fichier séparé consultable en cas
 - **Ignorer les paramètres de tri/filtrage** : `?orderBy=DROP TABLE` → injection si non validé.
 - **Rate limit après la logique métier** : une requête lourde peut être exécutée avant d'être rejetée.
 - **Pagination sans limite serveur** : `?pageSize=999999` → DoS.
-- **CORS `*` sur une API avec `Authorization`** : les cookies/tokens ne sont pas envoyés dans ce cas, mais la config reste dangereuse si évolution future.
+- **CORS `*` sur une API avec `Authorization`** : les cookies ne sont pas transmis, mais un jeton ajouté par le JavaScript de la page l'est, et la réponse est lisible par n'importe quelle origine dès que l'en-tête `Authorization` est autorisé. Lister les origines.
 
 ---
 
@@ -216,7 +221,7 @@ curl -sI -X OPTIONS https://api.example.com/api/payments \
   -H "Origin: https://evil.com" \
   -H "Access-Control-Request-Method: POST" | grep -i "access-control"
 
-# Tester le rate limit (10 appels rapides)
+# Tester le rate limit (12 appels rapides, sur sa propre API)
 for i in {1..12}; do curl -sw "%{http_code}\n" -o /dev/null https://api.example.com/api/auth/login; done
 ```
 

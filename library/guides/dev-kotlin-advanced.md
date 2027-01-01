@@ -16,10 +16,14 @@ description: Kotlin avancé pour Android fintech. Coroutines, Flows, Sealed clas
 ```kotlin
 // Pattern sûr : error handling + timeout
 viewModelScope.launch {
-    val result = withContext(Dispatchers.IO) {
-        withTimeout(5_000L) { api.fetchTransaction(id) }
+    _state.value = try {
+        UiState.Success(withTimeout(5_000L) { api.fetchTransaction(id) })
+    } catch (e: TimeoutCancellationException) {
+        // sous-classe de CancellationException : non attrapée, elle arrête la coroutine en silence
+        UiState.Error(408, "Délai dépassé")
+    } catch (e: IOException) {
+        UiState.Error(0, e.message ?: "Erreur réseau")
     }
-    _state.value = result.fold(::UiState.Success, ::UiState.Error)
 }
 
 // Parallel avec SupervisorJob
@@ -44,8 +48,8 @@ Critères de choix :
 
 ```kotlin
 // StateFlow exposition dans ViewModel
-private val _uiState = MutableStateFlow<UiState>(UiState.Loading)
-val uiState: StateFlow<UiState> = _uiState.asStateFlow()
+private val _uiState = MutableStateFlow<UiState<Transaction>>(UiState.Loading)
+val uiState: StateFlow<UiState<Transaction>> = _uiState.asStateFlow()
 
 // Collect avec lifecycle-awareness dans Fragment
 viewLifecycleOwner.lifecycleScope.launch {
@@ -55,9 +59,8 @@ viewLifecycleOwner.lifecycleScope.launch {
 }
 
 // Operators utiles
-repo.transactions()
-    .filter { it.amount > 0 }
-    .map { it.toUiModel() }
+repo.transactions()                 // Flow<List<Transaction>>
+    .map { list -> list.filter { it.amount > 0 }.map { it.toUiModel() } }
     .catch { emit(emptyList()) }
     .flowOn(Dispatchers.IO)
     .collectLatest { adapter.submit(it) }
@@ -207,15 +210,15 @@ inline fun <reified T : ViewModel> viewModelFactory(crossinline create: () -> T)
 | `.collect {}` sans `repeatOnLifecycle` | Collect en background, crash config change | `repeatOnLifecycle(STARTED)` |
 | `!!` sur nullable | NullPointerException en prod | `?: return`, `let {}`, `requireNotNull()` |
 | `var` + `mutableListOf` dans ViewModel | Race condition, état incohérent | `val` + `StateFlow` immuable |
-| `LiveData` en nouvelle feature | API obsolète, moins composable | `StateFlow` + `asLiveData()` si legacy |
+| `LiveData` en nouvelle feature | Liée à Android, moins composable, pas de KMP | `StateFlow` + `asLiveData()` si legacy |
 | `runBlocking` dans coroutine | Deadlock si Dispatchers.Main | `withContext` à la place |
 | `flow {}` avec emit depuis thread non-coroutine | Exception `IllegalStateException` | `callbackFlow {}` pour callbacks async |
 | `copy()` data class non utilisé | Mutation directe d'état partagé | Toujours créer un nouvel objet |
 
 ## Bonnes pratiques 2026
 
-- **Kotlin 2.x** : active le compilateur K2 (`kotlin.experimental.tryK2=true` dans `gradle.properties`). Meilleure inférence de types, smart casts élargis.
-- **Context receivers** (stable K2) : prefer `context(CoroutineScope)` pour passer le scope implicitement aux fonctions de repository.
+- **Kotlin 2.x** : le compilateur K2 est actif par défaut, rien à régler (l'ancien `kotlin.experimental.tryK2` ne sert plus). Meilleure inférence de types, smart casts élargis.
+- **Context parameters** (stables depuis Kotlin 2.4) : `context(logger: Logger) fun charger()` pour passer une dépendance implicitement. Ils remplacent les *context receivers*, expérimentaux et abandonnés.
 - **`data object`** : utilise `data object` (Kotlin 1.9+) pour les singletons dans sealed classes (`equals`, `toString` corrects).
 - **Structured concurrency stricte** : `CoroutineScope` doit toujours être lié à un cycle de vie. Teste avec `UnconfinedTestDispatcher` + `runTest`.
 - **Compose Stability** : annote les classes non-Kotlin (`@Stable`, `@Immutable`) pour éviter les recompositions. Utilise le Compose Compiler Report pour auditer.

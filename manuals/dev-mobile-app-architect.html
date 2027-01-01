@@ -102,13 +102,13 @@ cp -r claude-skills-collection/skills/dev-mobile-app-architect ~/.claude/skills/
 <table><thead><tr><th>Critère</th><th>Impact</th></tr></thead><tbody><tr><td>Plateformes cibles</td><td>iOS seul → Swift/SwiftUI ; Android seul → Kotlin/Compose ; les deux → cross-platform</td></tr><tr><td>Animations custom &amp; jeux</td><td>Natif ou Flutter (Impeller) ; React Native acceptable avec Skia</td></tr><tr><td>Accès hardware spécifique (BLE, NFC, ARKit)</td><td>Natif de préférence ; sinon plugin Flutter/RN à vérifier avant de committer</td></tr><tr><td>Taille équipe / compétences</td><td>Équipe JS → React Native ; équipe C# → MAUI ; équipe polyvalente → Flutter</td></tr><tr><td>Time-to-market</td><td>Cross-platform réduit ~30-40 % du temps pour les apps &quot;standard&quot;</td></tr><tr><td>Performance critique (&lt;16 ms frames)</td><td>Flutter (Dart AOT) ou natif ; React Native avec JSI+Fabric acceptable</td></tr></tbody></table>
 <hr>
 <h3>2. Choisir la stack technologique</h3>
-<p><strong>Matrice de décision rapide (2026) :</strong></p>
-<pre><code>Native iOS   → Swift 6 + SwiftUI 5 + Combine/Swift Concurrency
-Native Android → Kotlin 2 + Jetpack Compose 1.7 + Coroutines + Flow
-Flutter      → Dart 3 + Flutter 3.22+ + Riverpod 2 + Impeller (default)
-React Native → RN 0.75+ + Expo SDK 52 + New Architecture (Fabric+JSI) activée
+<p><strong>Matrice de décision rapide</strong> (versions stables au 01/01/2027, à revérifier) :</p>
+<pre><code>Native iOS   → Swift 6 + SwiftUI + Swift Concurrency (Xcode 26+)
+Native Android → Kotlin 2.4+ + Jetpack Compose 1.13 + Coroutines + Flow
+Flutter      → Dart 3 + Flutter 3.50 + Riverpod 3 + Impeller (default)
+React Native → RN 0.88 + Expo SDK 58 + New Architecture (Fabric+JSI)
 KMP          → Kotlin Multiplatform + Compose Multiplatform (UI partagée si besoin)
-MAUI         → .NET 9 + MAUI pour équipes C# existantes</code></pre>
+MAUI         → MAUI 11 pour équipes C# existantes (chaque version n'est prise en charge que 18 mois environ ; MAUI 9 est terminé, MAUI 10 s'arrête le 11/05/2027)</code></pre>
 <p><strong>Règle empirique :</strong></p>
 <ul>
 <li>App vitrine / catalogue / dashboard → Flutter ou RN, gain de temps net</li>
@@ -132,7 +132,7 @@ data/
     local/         ← Room, sqflite, Core Data, SQLDelight
   models/          ← DTOs + mappers vers entities</code></pre>
 <p><strong>Pattern par framework :</strong></p>
-<table><thead><tr><th>Framework</th><th>Pattern recommandé</th><th>Alternative</th></tr></thead><tbody><tr><td>Flutter</td><td>BLoC 8+ ou Riverpod 2</td><td>Provider (legacy)</td></tr><tr><td>React Native</td><td>Zustand + React Query</td><td>Redux Toolkit</td></tr><tr><td>SwiftUI</td><td>MVVM + @Observable (iOS 17)</td><td>TCA (The Composable Architecture)</td></tr><tr><td>Jetpack Compose</td><td>MVVM + ViewModel + StateFlow</td><td>MVI avec Orbit/MoleculeFlow</td></tr></tbody></table>
+<table><thead><tr><th>Framework</th><th>Pattern recommandé</th><th>Alternative</th></tr></thead><tbody><tr><td>Flutter</td><td>BLoC 9+ ou Riverpod 3</td><td>Provider (legacy)</td></tr><tr><td>React Native</td><td>Zustand + React Query</td><td>Redux Toolkit</td></tr><tr><td>SwiftUI</td><td>MVVM + @Observable (iOS 17)</td><td>TCA (The Composable Architecture)</td></tr><tr><td>Jetpack Compose</td><td>MVVM + ViewModel + StateFlow</td><td>MVI avec Orbit/MoleculeFlow</td></tr></tbody></table>
 <p><strong>Exemple Flutter (Riverpod + UseCase) :</strong></p>
 <pre><code class="lang-dart">// domain/usecases/get_transactions.dart
 class GetTransactions {
@@ -148,15 +148,18 @@ Future&lt;List&lt;Transaction&gt;&gt; transactions(Ref ref, String accountId) {
 }</code></pre>
 <hr>
 <h3>4. Navigation et deep linking</h3>
-<pre><code class="lang-dart">// Flutter — GoRouter 14+ (type-safe routes)
+<pre><code class="lang-dart">// Flutter — GoRouter + go_router_builder 3+ (type-safe routes, mixin généré obligatoire)
 @TypedGoRoute&lt;HomeRoute&gt;(path: '/')
-class HomeRoute extends GoRouteData {
+class HomeRoute extends GoRouteData with $HomeRoute {
   const HomeRoute();
+  @override
   Widget build(BuildContext context, GoRouterState state) =&gt; const HomeScreen();
 }
 
 // Deep link universel : https://app.example.com/payment/42
-// → GoRouter intercepte via flutter_branch_io ou firebase_dynamic_links</code></pre>
+// → GoRouter le reçoit directement, une fois déclarés les App Links (assetlinks.json) et Universal Links
+//   (apple-app-site-association). Ne plus utiliser Firebase Dynamic Links : arrêt le 11/01/2027.
+//   Liens différés (app pas encore installée) : service tiers comme Branch (flutter_branch_sdk)</code></pre>
 <pre><code class="lang-swift">// SwiftUI — NavigationStack (iOS 16+)
 NavigationStack(path: $path) {
     ContentView()
@@ -190,18 +193,17 @@ NavigationStack(path: $path) {
 <li>[ ] <strong>Biométrie</strong> : <code>local_auth</code> (Flutter) — toujours fallback PIN, jamais bloquer l'accès</li>
 <li>[ ] <strong>Obfuscation</strong> : <code>flutter build apk --obfuscate --split-debug-info=./debug</code> ; ProGuard/R8 activé en release Android</li>
 <li>[ ] <strong>Jailbreak/root detection</strong> : <code>flutter_jailbreak_detection</code> — adapter la réponse (désactiver features sensibles, ne pas crasher)</li>
-<li>[ ] <strong>Pas de secrets dans le code</strong> : <code>.env</code> via <code>flutter_dotenv</code>, jamais committé ; secrets injectés en CI via Secrets Manager</li>
+<li>[ ] <strong>Aucun secret dans l'app</strong> : tout ce qui est livré dans l'APK/IPA se lit (un <code>.env</code> chargé par <code>flutter_dotenv</code> y est embarqué en clair, <code>--dart-define</code> aussi). Garder les clés sensibles côté serveur ; n'embarquer que des clés publiques, restreintes par application</li>
 </ul>
 <hr>
 <h3>7. Performance — points de contrôle critiques</h3>
 <pre><code class="lang-bash"># Flutter — profiling
 flutter run --profile
-flutter pub run flutter_launcher_icons  # vérifier tailles
+flutter build apk --analyze-size --target-platform android-arm64   # détail de la taille
 # DevTools → Timeline, Memory, CPU Profiler
 
-# React Native — Hermes + Flipper
-npx react-native start --experimental-debugger
-# Activer Hermes dans android/app/build.gradle : hermesEnabled = true</code></pre>
+# React Native — React Native DevTools (Flipper n'est plus intégré ; Hermes est le moteur par défaut)
+npx react-native start   # puis touche « j » pour ouvrir DevTools</code></pre>
 <p>Cibles 2026 :</p>
 <ul>
 <li>Startup à froid &lt; 2 s (budget : splash → premier frame interactif)</li>
@@ -211,11 +213,16 @@ npx react-native start --experimental-debugger
 <hr>
 <h3>8. CI/CD mobile</h3>
 <pre><code class="lang-yaml"># GitHub Actions — Flutter
-- uses: subosito/flutter-action@v2
-  with: { flutter-version: '3.22.x', channel: 'stable' }
+- uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+  with: { flutter-version: '3.50.x', channel: 'stable' }
 - run: flutter test --coverage
 - run: flutter build appbundle --release --obfuscate --split-debug-info=./debug-symbols
-- uses: r0adkll/upload-google-play@v1   # deploy Play Store</code></pre>
+- uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+  with:
+    serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+    packageName: com.example.app
+    releaseFiles: build/app/outputs/bundle/release/app-release.aab
+    track: internal   # puis promotion manuelle vers production</code></pre>
 <pre><code class="lang-ruby"># Fastlane — iOS
 lane :beta do
   match(type: &quot;appstore&quot;)           # certificates via git repo chiffré
@@ -234,11 +241,11 @@ flutter build apk --build-number=$VERSION_CODE</code></pre>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>Swift 6 strict concurrency</strong> : activer <code>SWIFT_STRICT_CONCURRENCY = complete</code> dès le départ, évite les data races</li>
-<li><strong>Compose Multiplatform</strong> : stable pour iOS depuis fin 2024, viable pour les apps non-critique en perf</li>
+<li><strong>Compose Multiplatform</strong> : stable pour iOS depuis mai 2025 (1.8.0), viable pour les apps non-critique en perf</li>
 <li><strong>Expo EAS</strong> : remplace Fastlane pour React Native dans la majorité des projets (build cloud, OTA updates)</li>
-<li><strong>Impeller (Flutter)</strong> : activé par défaut sur Android depuis Flutter 3.22 — profiler avec <code>flutter run --profile</code> si régressions</li>
-<li><strong>Privacy manifests (iOS 17+)</strong> : obligatoire pour toute soumission App Store — déclarer chaque API accédant aux données utilisateur</li>
-<li><strong>AGP 8+ / Gradle 8+</strong> : activer <code>nonTransitiveRClass = true</code> et <code>enableR8FullMode = true</code> pour réduire la taille APK</li>
+<li><strong>Impeller (Flutter)</strong> : activé par défaut sur iOS et sur Android (API 29+) depuis Flutter 3.27 — profiler avec <code>flutter run --profile</code> si régressions</li>
+<li><strong>Privacy manifests</strong> (depuis mai 2024) : obligatoire pour toute soumission App Store — déclarer chaque API accédant aux données utilisateur</li>
+<li><strong>AGP 8+</strong> : <code>android.nonTransitiveRClass</code> et <code>android.enableR8.fullMode</code> sont actifs par défaut ; vérifier qu'un vieux <code>gradle.properties</code> ne les désactive pas</li>
 </ul>
 </article>
 </main>

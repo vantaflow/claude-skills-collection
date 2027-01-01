@@ -23,10 +23,13 @@ description: Guide complet pour construire des systèmes multi-agents avec CrewA
 ### 1. Installation et structure du projet
 
 ```bash
-pip install crewai==0.100.0 crewai-tools==0.20.0
-# Avec CLI officielle (recommandé pour nouveaux projets)
-pip install crewai[tools]
-crewai create crew mon_projet
+# Python 3.10 à 3.13. CLI officielle (recommandé pour nouveaux projets) : https://docs.astral.sh/uv/
+uv tool install crewai
+crewai create crew mon_projet --classic   # projet Python/YAML, utilisé dans ce guide
+# Sans --classic, la CLI crée un projet JSON (crew.jsonc, agents/*.jsonc)
+
+# Ou en simple bibliothèque
+pip install "crewai[tools]"
 ```
 
 Structure recommandée :
@@ -34,8 +37,10 @@ Structure recommandée :
 mon_projet/
 ├── src/mon_projet/
 │   ├── crew.py          # définition du Crew principal
-│   ├── agents.py        # factory d'agents
-│   ├── tasks.py         # définition des tâches
+│   ├── main.py          # point d'entrée (inputs, kickoff)
+│   ├── config/
+│   │   ├── agents.yaml  # rôles, goals, backstories
+│   │   └── tasks.yaml   # descriptions et sorties attendues
 │   └── tools/
 │       └── custom_tool.py
 ├── .env                 # OPENAI_API_KEY, SERPER_API_KEY
@@ -46,7 +51,7 @@ mon_projet/
 Variables `.env` minimum :
 ```
 OPENAI_API_KEY=sk-...
-OPENAI_MODEL_NAME=gpt-4o
+OPENAI_MODEL_NAME=gpt-6.2-sol   # gpt-4o et gpt-4o-mini sont arrêtés par OpenAI le 14/01/2027
 SERPER_API_KEY=...        # si SerperDevTool
 ```
 
@@ -67,7 +72,7 @@ researcher = Agent(
         "Expert en lecture de bilans IFRS, vous détectez les signaux faibles que d'autres ignorent. "
         "Vous citez toujours vos sources avec l'URL et la date."
     ),
-    llm="gpt-4o",
+    llm="gpt-6.2-sol",
     tools=[search_tool, scrape_tool],
     allow_delegation=False,   # évite les délégations involontaires en sequential
     max_iter=5,               # stoppe les boucles runaway
@@ -128,7 +133,7 @@ class SQLTool(BaseTool):
 - `ScrapeWebsiteTool` / `SeleniumScrapingTool` — scraping
 - `FileReadTool` / `FileWriterTool` — I/O fichiers
 - `CSVSearchTool` / `PDFSearchTool` — RAG sur fichiers
-- `CodeInterpreterTool` — exécution Python sandboxée
+- Exécution de code : `CodeInterpreterTool` a été retiré de `crewai-tools` et `allow_code_execution` n'a plus d'effet ; passer par un sandbox dédié (E2B, Modal)
 
 ---
 
@@ -185,7 +190,7 @@ crew = Crew(
     process=Process.sequential,
     verbose=True,
     memory=True,
-    embedder={"provider": "openai", "config": {"model": "text-embedding-3-small"}},
+    embedder={"provider": "openai", "config": {"model_name": "text-embedding-3-large"}},
     max_rpm=20,           # limite globale appels/minute
 )
 
@@ -212,26 +217,34 @@ hierarchical_crew = Crew(
     agents=[analyst, researcher, writer],  # sans agent dans les Task
     tasks=[task1, task2, task3],           # le manager choisit qui fait quoi
     process=Process.hierarchical,
-    manager_llm="gpt-4o",   # ou manager_agent=Agent(...)
+    manager_llm="gpt-6.2-sol",  # ou manager_agent=Agent(...), à ne pas mettre dans agents
     verbose=True,
 )
 ```
 
 ---
 
-### 6. Crew Pipelines (chaîner plusieurs crews)
+### 6. Flows (chaîner plusieurs crews)
+
+`Pipeline` n'existe plus dans CrewAI : utiliser un `Flow`.
 
 ```python
-from crewai import Pipeline
+from crewai.flow.flow import Flow, listen, start
 
-pipeline = Pipeline(
-    stages=[
-        data_collection_crew,   # output → input du suivant automatiquement
-        analysis_crew,
-        reporting_crew,
-    ]
-)
-result = pipeline.kickoff(inputs={"topic": "march IA 2026"})
+class ReportFlow(Flow):
+    @start()
+    def collect(self):
+        return data_collection_crew.kickoff(inputs={"topic": self.state["topic"]})
+
+    @listen(collect)
+    def analyze(self, collected):   # reçoit la sortie de l'étape précédente
+        return analysis_crew.kickoff(inputs={"data": collected.raw})
+
+    @listen(analyze)
+    def report(self, analysis):
+        return reporting_crew.kickoff(inputs={"analysis": analysis.raw}).raw
+
+result = ReportFlow().kickoff(inputs={"topic": "marché IA 2026"})
 ```
 
 ---
@@ -239,8 +252,6 @@ result = pipeline.kickoff(inputs={"topic": "march IA 2026"})
 ### 7. Monitoring et callbacks
 
 ```python
-from crewai.agents.agent_builder.base_agent_executor_mixin import CrewAgentExecutorMixin
-
 def on_step(step_output):
     print(f"[STEP] {step_output}")
 
@@ -257,15 +268,17 @@ crew = Crew(
 **Intégration Langfuse (tracing en production) :**
 
 ```bash
-pip install langfuse
+pip install langfuse openinference-instrumentation-crewai
 ```
 
 ```python
-import os
-os.environ["LANGFUSE_SECRET_KEY"] = "..."
-os.environ["LANGFUSE_PUBLIC_KEY"] = "..."
-os.environ["LANGFUSE_HOST"] = "https://cloud.langfuse.com"
-# CrewAI détecte automatiquement Langfuse via OpenTelemetry
+# LANGFUSE_SECRET_KEY, LANGFUSE_PUBLIC_KEY et LANGFUSE_BASE_URL dans .env
+from langfuse import get_client
+from openinference.instrumentation.crewai import CrewAIInstrumentor
+
+langfuse = get_client()
+# Pas de détection automatique : instrumenter avant de lancer le crew
+CrewAIInstrumentor().instrument(skip_dep_check=True, use_event_listener=True)
 ```
 
 ---
@@ -273,12 +286,10 @@ os.environ["LANGFUSE_HOST"] = "https://cloud.langfuse.com"
 ## Exemple complet : pipeline recherche → rédaction → révision
 
 ```python
-import os
 from crewai import Agent, Task, Crew, Process
 from crewai_tools import SerperDevTool, ScrapeWebsiteTool
 
-os.environ["OPENAI_API_KEY"] = "sk-..."
-os.environ["SERPER_API_KEY"] = "..."
+# OPENAI_API_KEY et SERPER_API_KEY viennent de l'environnement (.env), jamais du code
 
 search_tool = SerperDevTool()
 scrape_tool = ScrapeWebsiteTool()
@@ -291,21 +302,21 @@ researcher = Agent(
         "Identifie les sources fiables, cite les URLs, synthétise efficacement."
     ),
     tools=[search_tool, scrape_tool],
-    llm="gpt-4o", max_iter=5, verbose=True,
+    llm="gpt-6.2-sol", max_iter=5, verbose=True,
 )
 
 writer = Agent(
     role="Rédacteur Technique",
     goal="Rédiger un article de blog engageant sur {topic}",
     backstory="Rédacteur tech ciblant un public de développeurs. Ton clair, exemples concrets.",
-    llm="gpt-4o", max_iter=3, verbose=True,
+    llm="gpt-6.2-sol", max_iter=3, verbose=True,
 )
 
 reviewer = Agent(
     role="Éditeur",
     goal="Vérifier qualité, exactitude et clarté de l'article",
     backstory="Éditeur expérimenté : structure, cohérence technique, engagement.",
-    llm="gpt-4o-mini", max_iter=3, verbose=True,
+    llm="gpt-6-luna", max_iter=3, verbose=True,
 )
 
 research_task = Task(
@@ -334,7 +345,7 @@ crew = Crew(
     tasks=[research_task, writing_task, review_task],
     process=Process.sequential,
     verbose=True, memory=True, max_rpm=20,
-    embedder={"provider": "openai", "config": {"model": "text-embedding-3-small"}},
+    embedder={"provider": "openai", "config": {"model_name": "text-embedding-3-large"}},
 )
 
 if __name__ == "__main__":
@@ -357,25 +368,25 @@ if __name__ == "__main__":
 | Tâches avec `context` circulaire (A → B → A) | Deadlock silencieux | Vérifier le DAG des dépendances |
 | Trop d'agents pour une tâche simple | Coût × latence × hallucinations | 2–3 agents = sweet spot pour 80% des cas |
 | `output_pydantic` sans `expected_output` détaillé | L'agent ne sait pas le format attendu | Décrire le format dans `expected_output` + schema Pydantic |
-| Memory activée sans nettoyage | ChromaDB grossit indéfiniment | `crew.reset_memories()` entre les runs de prod |
+| Memory activée sans nettoyage | Le stockage local (LanceDB) grossit indéfiniment | `crew.reset_memories(command_type="memory")` quand la mémoire n'a pas à survivre au run |
 | Outils sans gestion d'erreur | Un 404 plante tout le crew | Wrapper try/except dans `_run()`, retourner un message d'erreur |
 
 ### Pièges de déploiement
 
 - **Variables d'environnement manquantes** : CrewAI charge `.env` via `python-dotenv` — vérifier le cwd ou passer `load_dotenv()` explicitement.
 - **Versions incompatibles** : `crewai` et `crewai-tools` doivent être compatibles — toujours épingler ensemble dans `pyproject.toml`.
-- **ChromaDB en multi-process** : la mémoire partagée ChromaDB n'est pas thread-safe. En production, utiliser `memory=False` ou un backend externe (Qdrant, Pinecone).
+- **Mémoire sur plusieurs machines** : le stockage par défaut (LanceDB) est un dossier local (`CREWAI_STORAGE_DIR`), non partagé entre instances. En production, utiliser `memory=False` ou un backend partagé (`Memory(storage=...)`).
 - **Rate limits OpenAI** : `max_rpm` sur le Crew est global mais ne gère pas les retries exponentiels — ajouter un wrapper retry avec `tenacity` si besoin.
-- **Coût non anticipé** : `gpt-4o` sur un crew de 5 agents × 10 itérations = des centaines de milliers de tokens. Utiliser `gpt-4o-mini` pour les agents non-critiques.
+- **Coût non anticipé** : un modèle haut de gamme sur un crew de 5 agents × 10 itérations = des centaines de milliers de tokens. Utiliser `gpt-6-luna` pour les agents non-critiques.
 
 ---
 
 ## Bonnes pratiques 2026
 
 1. **Tester chaque agent seul** avant l'assemblage : `agent.execute_task(task)` pour valider le comportement isolément.
-2. **Séparer config et logique** : agents/tasks dans des fichiers YAML (supporté nativement via `crewai create`) pour une gestion propre des prompts.
+2. **Séparer config et logique** : agents/tasks dans des fichiers YAML (`crewai create crew --classic`) ou JSON (par défaut) pour une gestion propre des prompts.
 3. **Tracer en production** : Langfuse ou AgentOps pour capturer chaque step, token et latence — indispensable pour optimiser les coûts.
-4. **Pinning des versions** : `crewai==0.100.0` dans `pyproject.toml` — l'API change fréquemment entre minor versions.
+4. **Pinning des versions** : épingler la version exacte installée (`crewai==1.x.y`, `crewai-tools` au même numéro) dans `pyproject.toml` — l'API change fréquemment entre minor versions.
 5. **`output_pydantic` systématique** pour les outputs consommés programmatiquement — évite le parsing fragile du texte libre.
 6. **Process `sequential` par défaut** — réserver `hierarchical` aux cas où la délégation dynamique apporte une vraie valeur (tâches imprévisibles, volume variable).
 7. **Monitorer `usage_metrics`** après chaque run et logguer dans un CSV ou DB pour tracker la dérive des coûts.

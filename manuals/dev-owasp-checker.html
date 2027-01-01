@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>dev-owasp-checker — Manuel d'utilisation | Claude Skills Collection</title>
-<meta name="description" content="Vérifie un projet contre le OWASP Top 10 (2021) et propose des remédiations concrètes avec exemples de code.">
+<meta name="description" content="Vérifie un projet contre le OWASP Top 10 (2025) et propose des remédiations concrètes avec exemples de code.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0a0a0f;--bg-card:#12121a;--border:#1e1e30;--text:#e4e4ed;--text-muted:#8888a0;--text-dim:#555570;--accent:#7c5cfc;--accent-light:#9b7fff;--green:#34d399;--cyan:#22d3ee}
@@ -65,7 +65,7 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center;color:v
 <main>
 <span class="badge">💻 Développement</span>
 <h1 class="skill-title">dev-owasp-checker</h1>
-<p class="lead">Vérifie un projet contre le OWASP Top 10 (2021) et propose des remédiations concrètes avec exemples de code.</p>
+<p class="lead">Vérifie un projet contre le OWASP Top 10 (2025) et propose des remédiations concrètes avec exemples de code.</p>
 
 
 
@@ -96,6 +96,7 @@ cp -r claude-skills-collection/skills/dev-owasp-checker ~/.claude/skills/</div><
 <article class="manual">
 <h1 style="margin-top:2.5rem">📖 Manuel</h1>
 <h1>OWASP Checker</h1>
+<blockquote>Édition visée : <strong>OWASP Top 10:2025</strong> (<a href="https://owasp.org/Top10/2025/" target="_blank" rel="noopener">liste officielle</a>). Par rapport à 2021 : SSRF rejoint A01, Security Misconfiguration passe A02, « Vulnerable Components » devient A03 Software Supply Chain Failures, et A10 est nouvelle (Mishandling of Exceptional Conditions). Si un rapport ou un client cite un numéro, préciser l'édition : A03 désigne l'injection en 2021, la chaîne d'approvisionnement en 2025.</blockquote>
 <h2>Workflow</h2>
 <h3>Étape 1 — Cadrage initial</h3>
 <p>Avant d'auditer, demande (ou infère du contexte) :</p>
@@ -114,6 +115,7 @@ cp -r claude-skills-collection/skills/dev-owasp-checker ~/.claude/skills/</div><
 <li>Pas d'IDOR : les IDs en URL/paramètres sont vérifiés contre l'utilisateur courant</li>
 <li>Pas de force browsing : les routes protégées retournent 401/403, pas 200</li>
 <li>Séparation des rôles testée (admin, user, guest)</li>
+<li>SSRF (rattachée à A01 en 2025) : toute URL fournie par l'utilisateur passe par une liste d'hôtes autorisés, et les adresses internes et de métadonnées cloud sont bloquées après résolution DNS</li>
 </ul>
 <p><strong>Exemple de faille IDOR — Node.js Express :</strong></p>
 <pre><code class="lang-js">// ❌ Vulnérable
@@ -131,7 +133,7 @@ app.get('/orders/:id', auth, (req, res) =&gt; {
 curl -H &quot;Authorization: Bearer &lt;token_user_A&gt;&quot; https://api.example.com/orders/42
 # 42 appartient à user B → doit retourner 403, pas les données</code></pre>
 <hr>
-<h3>Étape 3 — A02 Cryptographic Failures <em>(criticité : critique)</em></h3>
+<h3>Étape 3 — A04 Cryptographic Failures <em>(criticité : critique)</em></h3>
 <p><strong>Checklist :</strong></p>
 <ul>
 <li>[ ] TLS 1.2+ obligatoire, TLS 1.0/1.1 désactivés (<code>testssl.sh</code> ou SSLLabs)</li>
@@ -140,15 +142,15 @@ curl -H &quot;Authorization: Bearer &lt;token_user_A&gt;&quot; https://api.examp
 <li>[ ] Données sensibles absentes des logs, URLs, et réponses d'erreur</li>
 </ul>
 <p><strong>Scan de secrets dans git :</strong></p>
-<pre><code class="lang-bash"># Installer gitleaks et scanner le repo complet
-docker run -v $(pwd):/path zricethezav/gitleaks:latest detect --source /path --verbose</code></pre>
+<pre><code class="lang-bash"># Scanner tout l'historique du repo (`detect` est remplacé par `git` depuis gitleaks 8.19)
+docker run --rm -v &quot;$(pwd)&quot;:/path ghcr.io/gitleaks/gitleaks:v8.30.1 git -v /path</code></pre>
 <p><strong>Hashing correct en Node.js :</strong></p>
 <pre><code class="lang-js">import bcrypt from 'bcrypt';
-// ✅ cost factor 12, résistant aux GPU
+// ✅ cost factor 12 ; bcrypt ignore tout ce qui dépasse 72 octets, Argon2id non
 const hash = await bcrypt.hash(password, 12);
 const ok   = await bcrypt.compare(input, hash);</code></pre>
 <hr>
-<h3>Étape 4 — A03 Injection <em>(criticité : critique)</em></h3>
+<h3>Étape 4 — A05 Injection <em>(criticité : critique)</em></h3>
 <p><strong>Vecteurs à couvrir :</strong></p>
 <ul>
 <li>SQL (raw queries, ORM mal utilisés, stored procedures)</li>
@@ -170,7 +172,7 @@ curl -X POST https://api.example.com/login \
   -d '{&quot;username&quot;: {&quot;$gt&quot;: &quot;&quot;}, &quot;password&quot;: {&quot;$gt&quot;: &quot;&quot;}}'
 # Si 200 → injection confirmée</code></pre>
 <hr>
-<h3>Étape 5 — A04 Insecure Design <em>(criticité : haute)</em></h3>
+<h3>Étape 5 — A06 Insecure Design <em>(criticité : haute)</em></h3>
 <p><strong>Points de contrôle :</strong></p>
 <ul>
 <li>Threat modeling réalisé sur les flux critiques (paiement, reset password, upload)</li>
@@ -182,12 +184,12 @@ curl -X POST https://api.example.com/login \
 <pre><code class="lang-js">import rateLimit from 'express-rate-limit';
 app.use('/auth/login', rateLimit({
   windowMs: 15 * 60 * 1000, // 15 min
-  max: 10,
+  limit: 10,
   message: { error: 'Trop de tentatives, réessayez plus tard.' }
 }));</code></pre>
 <hr>
-<h3>Étape 6 — A05 à A10 (synthèse actionnable)</h3>
-<table><thead><tr><th>ID</th><th>Nom</th><th>Vérifications prioritaires</th><th>Outil/commande rapide</th></tr></thead><tbody><tr><td>A05</td><td>Security Misconfiguration</td><td>Headers de sécurité, comptes par défaut, stack trace exposée, permissions fichiers</td><td><code>curl -I https://site.com</code> ; <code>securityheaders.com</code></td></tr><tr><td>A06</td><td>Vulnerable Components</td><td>Dépendances avec CVE connues, packages abandonnés</td><td><code>npm audit --audit-level=high</code> / <code>pip-audit</code> / <code>trivy fs .</code></td></tr><tr><td>A07</td><td>Auth Failures</td><td>Brute force, credential stuffing, tokens prévisibles, session fixation, MFA absent</td><td>Vérifier logs de tentatives échouées ; tester reset password flow</td></tr><tr><td>A08</td><td>Data Integrity Failures</td><td>Désérialisation non sécurisée, vérification de signature des updates, CI/CD pipeline poisoning</td><td>Éviter <code>pickle.loads(user_data)</code> ; vérifier checksums des assets</td></tr><tr><td>A09</td><td>Logging Failures</td><td>Logs insuffisants sur auth/accès, absence d'alertes sur anomalies, PII dans les logs</td><td>Vérifier que login fail / 403 / 500 sont logués avec contexte</td></tr><tr><td>A10</td><td>SSRF</td><td>Validation stricte des URLs distantes, metadata cloud accessible, rebind DNS</td><td>Tester <code>http://169.254.169.254/latest/meta-data/</code> depuis un champ URL</td></tr></tbody></table>
+<h3>Étape 6 — A02, A03, A07 à A10 (synthèse actionnable)</h3>
+<table><thead><tr><th>ID</th><th>Nom</th><th>Vérifications prioritaires</th><th>Outil/commande rapide</th></tr></thead><tbody><tr><td>A02</td><td>Security Misconfiguration</td><td>Headers de sécurité, comptes par défaut, stack trace exposée, permissions fichiers</td><td><code>curl -I https://site.com</code> ; <code>securityheaders.com</code></td></tr><tr><td>A03</td><td>Software Supply Chain Failures</td><td>Dépendances avec CVE connues, packages abandonnés, actions CI et images non figées, absence de SBOM, secrets de CI exposés</td><td><code>npm audit --audit-level=high</code> / <code>pip-audit</code> / <code>trivy fs .</code></td></tr><tr><td>A07</td><td>Authentication Failures</td><td>Brute force, credential stuffing, tokens prévisibles, session fixation, MFA absent</td><td>Vérifier logs de tentatives échouées ; tester reset password flow</td></tr><tr><td>A08</td><td>Software or Data Integrity Failures</td><td>Désérialisation non sécurisée, vérification de signature des updates</td><td>Éviter <code>pickle.loads(user_data)</code> ; vérifier checksums des assets</td></tr><tr><td>A09</td><td>Security Logging and Alerting Failures</td><td>Logs insuffisants sur auth/accès, absence d'alertes sur anomalies, PII dans les logs</td><td>Vérifier que login fail / 403 / 500 sont logués avec contexte</td></tr><tr><td>A10</td><td>Mishandling of Exceptional Conditions</td><td>Erreur qui laisse passer au lieu de refuser (fail open), exception avalée, transaction à moitié faite, détail technique renvoyé au client</td><td>Revue des <code>catch</code> vides et des valeurs par défaut en cas d'erreur ; tester entrées manquantes et dépendance indisponible</td></tr></tbody></table>
 <p><strong>Headers de sécurité — configuration Nginx minimale :</strong></p>
 <pre><code class="lang-nginx">add_header Strict-Transport-Security &quot;max-age=63072000; includeSubDomains&quot; always;
 add_header X-Content-Type-Options &quot;nosniff&quot; always;
@@ -201,7 +203,7 @@ trivy fs . --severity HIGH,CRITICAL</code></pre>
 <hr>
 <h3>Étape 7 — Matrice de conformité</h3>
 <p>Produis un tableau récapitulatif :</p>
-<table><thead><tr><th>Catégorie</th><th>Statut</th><th>Criticité</th><th>Effort remédiation</th></tr></thead><tbody><tr><td>A01 Broken Access Control</td><td>✅ Conforme</td><td>—</td><td>—</td></tr><tr><td>A02 Cryptographic Failures</td><td>⚠️ Partiel</td><td>Critique</td><td>Moyen</td></tr><tr><td>A03 Injection</td><td>❌ Non conforme</td><td>Critique</td><td>Faible</td></tr><tr><td>…</td><td>…</td><td>…</td><td>…</td></tr></tbody></table>
+<table><thead><tr><th>Catégorie</th><th>Statut</th><th>Criticité</th><th>Effort remédiation</th></tr></thead><tbody><tr><td>A01 Broken Access Control</td><td>✅ Conforme</td><td>—</td><td>—</td></tr><tr><td>A04 Cryptographic Failures</td><td>⚠️ Partiel</td><td>Critique</td><td>Moyen</td></tr><tr><td>A05 Injection</td><td>❌ Non conforme</td><td>Critique</td><td>Faible</td></tr><tr><td>…</td><td>…</td><td>…</td><td>…</td></tr></tbody></table>
 <p><strong>Score global</strong> : X/10 catégories conformes. Catégories bloquantes (critiques non conformes) à traiter avant mise en production.</p>
 <hr>
 <h3>Étape 8 — Plan de remédiation priorisé</h3>
@@ -211,7 +213,7 @@ trivy fs . --severity HIGH,CRITICAL</code></pre>
 <li><strong>Court terme (1–4 semaines)</strong> : misconfiguration, composants vulnérables, headers manquants</li>
 <li><strong>Long terme (1–3 mois)</strong> : refonte design (rate limiting, threat modeling, logging structuré)</li>
 </ol>
-<p>Pour chaque item : fournir l'extrait de code avant/après + la référence OWASP officielle (ex : <a href="https://owasp.org/Top10/A03_2021-Injection/" target="_blank" rel="noopener">A03:2021</a>).</p>
+<p>Pour chaque item : fournir l'extrait de code avant/après + la référence OWASP officielle (ex : <a href="https://owasp.org/Top10/2025/A05_2025-Injection/" target="_blank" rel="noopener">A05:2025</a>).</p>
 <hr>
 <h2>Garde-fous et anti-patterns</h2>
 <ul>
@@ -219,8 +221,8 @@ trivy fs . --severity HIGH,CRITICAL</code></pre>
 <li><strong>Ne pas cocher &quot;conforme&quot; par défaut</strong> si l'information est insuffisante — signaler le manque d'info</li>
 <li><strong>ORM ≠ immunité SQL</strong> : Hibernate, Prisma, SQLAlchemy peuvent être contournés avec <code>raw()</code> ou <code>text()</code> mal utilisés</li>
 <li><strong>HTTPS ≠ chiffrement complet</strong> : valider aussi le chiffrement au repos et dans les logs</li>
-<li><strong>Dépendances transitives</strong> : <code>npm audit</code> ne couvre pas toujours les sous-dépendances — utiliser <code>trivy</code> ou <code>snyk</code></li>
-<li><strong>A04 Insecure Design</strong> ne se corrige pas avec du code : nécessite une revue d'architecture</li>
+<li><strong>Limites de <code>npm audit</code></strong> : il couvre les dépendances transitives du lockfile, mais pas les paquets système ni les images de conteneur — compléter avec <code>trivy</code> ou <code>snyk</code></li>
+<li><strong>A06 Insecure Design</strong> ne se corrige pas avec du code : nécessite une revue d'architecture</li>
 </ul>
 <h2>Bonnes pratiques 2026</h2>
 <ul>

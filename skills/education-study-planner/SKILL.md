@@ -25,13 +25,12 @@ Sans la date et le temps disponible, aucun planning ne peut être construit. Blo
 
 Lister exhaustivement les thèmes à couvrir. Si l'utilisateur n'a pas de liste, proposer un squelette basé sur le syllabus standard du domaine.
 
-Exemple pour AWS Cloud Practitioner :
+Exemple pour AWS Cloud Practitioner (guide officiel CLF-C02 — vérifier la version en cours sur docs.aws.amazon.com/aws-certification) :
 ```
-1. Concepts cloud (15 %)
-2. Sécurité & conformité (25 %)
-3. Services clés AWS (33 %)
-4. Facturation & pricing (17 %)
-5. Support & SLA (10 %)
+1. Concepts cloud (24 %)
+2. Sécurité & conformité (30 %)
+3. Technologies & services cloud (34 %)
+4. Facturation, tarifs & support (12 %)
 ```
 
 ### 3. Priorisation — matrice 3 critères
@@ -39,12 +38,12 @@ Exemple pour AWS Cloud Practitioner :
 Évaluer chaque chapitre sur 1-3 :
 
 ```
-Score = Difficulté × Importance × (3 - Familiarité)
+Score = Difficulté × Importance × Nouveauté
 ```
 
 - **Difficulté** : 1 = facile, 3 = complexe
 - **Importance** : 1 = optionnel, 3 = incontournable (pondération exam)
-- **Familiarité** : 1 = déjà maîtrisé, 3 = inconnu
+- **Nouveauté** : 1 = déjà maîtrisé, 3 = inconnu
 
 Trier par score décroissant → ceux-là passent en premier dans le planning.
 
@@ -65,7 +64,8 @@ J14 : consolidation (test complet)
 ```
 | Semaine | Lundi | Mardi | Mercredi | Jeudi | Vendredi | Week-end |
 |---------|-------|-------|----------|-------|----------|----------|
-| S1      | Ch1 J0 | Ch1 J1 | Ch2 J0 | Ch2 J1 + Ch1 J3 | Repos | Ch3 J0 + Ch1 J7 |
+| S1      | Ch1 J0 | Ch1 J1 | Ch2 J0 | Ch2 J1 + Ch1 J3 | Repos | Ch2 J3 + Ch3 J0 |
+| S2      | Ch1 J7 + Ch3 J1 | … | Ch2 J7 + Ch3 J3 | … | Repos | … |
 ```
 
 Contraintes de génération :

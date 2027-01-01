@@ -22,38 +22,39 @@ helm repo add prometheus-community https://prometheus-community.github.io/helm-c
 helm repo update
 helm install kube-prometheus prometheus-community/kube-prometheus-stack \
   --namespace monitoring --create-namespace \
-  --set grafana.adminPassword=changeme \
+  --set grafana.adminPassword="$GRAFANA_ADMIN_PASSWORD" \
   --set prometheus.prometheusSpec.retention=15d
 ```
 
 ```yaml
-# docker-compose.yml (dev)
+# docker-compose.yml (dev) — versions au 01/01/2027, à mettre à jour
+# Prometheus et Alertmanager n'ont pas d'authentification : ports limités à la machine locale
 services:
   prometheus:
-    image: prom/prometheus:v2.52.0
+    image: prom/prometheus:v3.13.7   # branche LTS
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml
       - ./alerts:/etc/prometheus/alerts
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=15d
-    ports: ["9090:9090"]
+    ports: ["127.0.0.1:9090:9090"]
 
   grafana:
-    image: grafana/grafana:11.0.0
+    image: grafana/grafana:13.4.1
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: changeme
-      GF_FEATURE_TOGGLES_ENABLE: publicDashboards
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?à définir dans .env}
     volumes:
       - grafana-data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning
-    ports: ["3000:3000"]
+      - ./grafana/dashboards:/etc/grafana/dashboards
+    ports: ["127.0.0.1:3000:3000"]
 
   alertmanager:
-    image: prom/alertmanager:v0.27.0
+    image: prom/alertmanager:v0.35.1
     volumes:
       - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml
-    ports: ["9093:9093"]
+    ports: ["127.0.0.1:9093:9093"]
 
 volumes:
   grafana-data:
@@ -142,11 +143,11 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
         action: keep
         regex: "true"
-      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_port]
+      - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
         action: replace
         target_label: __address__
-        regex: (.+)
-        replacement: $1
+        regex: ([^:]+)(?::\d+)?;(\d+)
+        replacement: $1:$2       # garder l'IP du pod, ne remplacer que le port
 
   # Exporter node (infra)
   - job_name: node-exporter
@@ -224,8 +225,7 @@ route:
   repeat_interval: 4h
   receiver: slack-critical
   routes:
-    - match:
-        severity: warning
+    - matchers: ['severity = "warning"']
       receiver: slack-warning
 
 receivers:
@@ -263,9 +263,9 @@ Placer les fichiers JSON exportés dans `/etc/grafana/dashboards/` — rechargé
 
 **Dashboards communautaires à importer (ID Grafana) :**
 - `1860` — Node Exporter Full
-- `315` — Kubernetes cluster
-- `13659` — ASP.NET Core
-- `11159` — RabbitMQ
+- `15757` — Kubernetes / Views / Global
+- `19924` — ASP.NET Core (équipe .NET ; attend les métriques OpenTelemetry, pas celles de prometheus-net)
+- `10991` — RabbitMQ-Overview
 
 ## Garde-fous et anti-patterns
 
@@ -283,8 +283,10 @@ Placer les fichiers JSON exportés dans `/etc/grafana/dashboards/` — rechargé
 
 ```bash
 # Vérifier la config Prometheus
-docker run --rm -v $(pwd)/prometheus.yml:/etc/prometheus/prometheus.yml \
-  prom/prometheus:v2.52.0 promtool check config /etc/prometheus/prometheus.yml
+docker run --rm --entrypoint promtool \
+  -v "$(pwd)/prometheus.yml:/etc/prometheus/prometheus.yml" \
+  -v "$(pwd)/alerts:/etc/prometheus/alerts" \
+  prom/prometheus:v3.13.7 check config /etc/prometheus/prometheus.yml
 
 # Vérifier les règles d'alerte
 promtool check rules alerts/*.yml

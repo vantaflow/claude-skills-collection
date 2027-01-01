@@ -158,7 +158,7 @@ TMPDIR_WORK=$(mktemp -d)
 cleanup() {
   rm -rf &quot;$TMPDIR_WORK&quot;
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT   # en Bash, s'exécute aussi après Ctrl-C (INT) ou TERM ; ajouter INT TERM ici ferait continuer le script après le nettoyage
 
 # Commande optionnelle sans stopper le script
 some_cmd || true
@@ -209,9 +209,9 @@ sed -i 's/old/new/g' config.txt</code></pre>
 <pre><code class="lang-bash">usage() {
   cat &lt;&lt;EOF
 Usage: $(basename &quot;$0&quot;) [OPTIONS] &lt;input&gt;
-  -v, --verbose   Mode verbeux
-  -o, --output    Fichier de sortie (défaut: stdout)
-  -h, --help      Affiche cette aide
+  -v         Mode verbeux
+  -o FICHIER Fichier de sortie (défaut: stdout)
+  -h         Affiche cette aide
 EOF
 }
 
@@ -231,9 +231,8 @@ shift $((OPTIND - 1))</code></pre>
 bash -x script.sh arg1
 
 # Analyse statique (installer via apt/brew)
-shellcheck -S warning script.sh
-
-# Test unitaire avec bats
+shellcheck -S warning script.sh</code></pre>
+<pre><code class="lang-bats"># Test unitaire avec bats (fichier test/script.bats)
 @test &quot;process_file retourne le bon compte&quot; {
   result=$(process_file fixtures/sample.txt)
   [ &quot;$result&quot; -eq 10 ]
@@ -243,7 +242,7 @@ shellcheck -S warning script.sh
 <table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Correction</th></tr></thead><tbody><tr><td>`ls *.log \</td><td>xargs rm`</td><td>Casse avec espaces/newlines</td><td><code>find . -name '*.log' -delete</code></td></tr><tr><td><code>for f in $(find ...)</code></td><td>Word splitting</td><td><code>while IFS= read -r f; do ... done &lt; &lt;(find ...)</code></td></tr><tr><td><code>[ $var == &quot;val&quot; ]</code></td><td>Erreur si <code>$var</code> vide</td><td><code>[[ &quot;$var&quot; == &quot;val&quot; ]]</code></td></tr><tr><td><code>cp file /dest</code> sans vérif</td><td>Écriture silencieuse sur fichier existant</td><td>Ajouter <code>-i</code> ou vérifier avant</td></tr><tr><td><code>eval &quot;$user_input&quot;</code></td><td>Injection de commandes</td><td>Éviter <code>eval</code> avec données externes</td></tr><tr><td>Script sans <code>set -u</code></td><td>Variable mal nommée passe silencieusement</td><td>Toujours <code>set -euo pipefail</code></td></tr><tr><td>Paths sans guillemets</td><td>Casse avec espaces</td><td>Toujours <code>&quot;$path&quot;</code></td></tr></tbody></table>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>ShellCheck</strong> intégré en CI (GitHub Actions : <code>shellcheck-action</code>) — bloquant sur <code>error</code>, avertissement sur <code>warning</code>.</li>
+<li><strong>ShellCheck</strong> intégré en CI (préinstallé sur les runners Ubuntu de GitHub Actions : lancer directement <code>shellcheck</code>) — bloquant sur <code>error</code>, avertissement sur <code>warning</code>.</li>
 <li><strong>Bats-core</strong> pour les tests unitaires Bash (<code>bats-core/bats-core</code> v1.10+).</li>
 <li><strong>Nommage</strong> : variables d'environnement en <code>UPPER_SNAKE</code>, variables locales en <code>lower_snake</code>, constantes en <code>readonly UPPER</code>.</li>
 <li><strong>Pas de Bash pour du Python</strong> : si le script dépasse ~200 lignes ou manipule du JSON/YAML complexe, migrer vers Python.</li>

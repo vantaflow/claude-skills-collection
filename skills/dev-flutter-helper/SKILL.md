@@ -8,7 +8,7 @@ description: Aide au développement Flutter/Dart avec bonnes pratiques, patterns
 ## 1. Diagnostic initial
 
 Avant tout, collecter :
-- `flutter --version` → version SDK (cible : Flutter 3.22+, Dart 3.4+)
+- `flutter --version` → version SDK (cible : la version stable courante — Flutter 3.50, Dart 3.14 au 01/01/2027, à revérifier sur https://docs.flutter.dev/release/archive)
 - `flutter doctor -v` → chaîne outils (Xcode, Android SDK, etc.)
 - Message d'erreur complet (stack trace si disponible)
 - Plateforme cible (Android / iOS / Web / Desktop)
@@ -45,19 +45,18 @@ Critère de choix : si > 3 features ou > 2 devs → feature-first obligatoire.
 | Taille projet | Solution recommandée | Quand éviter |
 |---|---|---|
 | Prototype / très petit | `Provider` | > 3 features |
-| Moyen | **Riverpod 2.x** | jamais — convient toujours |
+| Moyen | **Riverpod 3.x** | jamais — convient toujours |
 | Grande logique métier | **BLoC/Cubit** | sur-architecture sur petits cas |
 | Full-stack léger | `GetX` | maintainability sacrifiée |
 
 **Riverpod — pattern minimal fonctionnel :**
 ```dart
-// counter_provider.dart
-final counterProvider = StateNotifierProvider<CounterNotifier, int>(
-  (ref) => CounterNotifier(),
-);
+// counter_provider.dart — Riverpod 3 : StateNotifierProvider est passé dans « legacy.dart »
+final counterProvider = NotifierProvider<CounterNotifier, int>(CounterNotifier.new);
 
-class CounterNotifier extends StateNotifier<int> {
-  CounterNotifier() : super(0);
+class CounterNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
   void increment() => state++;
 }
 
@@ -123,7 +122,7 @@ Règle : **jamais de logique métier dans `build()`** — uniquement présentati
 ```yaml
 # pubspec.yaml
 dependencies:
-  go_router: ^14.0.0
+  go_router: ^18.0.0
 ```
 
 ```dart
@@ -156,22 +155,23 @@ context.push('/home/detail/42');  // ajoute au back stack
 ## 6. Networking + modèles
 
 ```yaml
+# Versions au 01/01/2027 — à revérifier sur https://pub.dev
 dependencies:
-  dio: ^5.4.0
-  retrofit: ^4.1.0
-  freezed_annotation: ^2.4.1
-  json_annotation: ^4.9.0
+  dio: ^5.12.0
+  retrofit: ^4.10.0
+  freezed_annotation: ^3.1.0
+  json_annotation: ^4.12.0
 dev_dependencies:
-  build_runner: ^2.4.9
-  freezed: ^2.4.7
-  json_serializable: ^6.7.1
-  retrofit_generator: ^8.1.0
+  build_runner: ^2.17.0
+  freezed: ^4.0.0
+  json_serializable: ^6.15.0
+  retrofit_generator: ^10.3.0
 ```
 
 ```dart
-// model généré via freezed
+// model généré via freezed (depuis freezed 3, la classe doit être abstract ou sealed)
 @freezed
-class User with _$User {
+abstract class User with _$User {
   const factory User({
     required int id,
     required String name,
@@ -180,7 +180,7 @@ class User with _$User {
   factory User.fromJson(Map<String, dynamic> json) => _$UserFromJson(json);
 }
 
-// génération : flutter pub run build_runner build --delete-conflicting-outputs
+// génération : dart run build_runner build
 ```
 
 Intercepteur Dio pour token :
@@ -253,7 +253,8 @@ flutter build apk --split-per-abi
 flutter build ipa --release
 
 # Versions automatiques
-flutter pub version          # avec package cider
+dart pub global activate cider
+cider bump patch             # incrémente la version du pubspec.yaml
 ```
 
 Flavors dans le code :

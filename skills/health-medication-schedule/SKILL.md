@@ -32,9 +32,10 @@ Avant de construire le planning, repère les règles qui imposent un ordre ou un
 
 **Contraintes fréquentes à vérifier :**
 - **À jeun** : hormones thyroïdiennes (Levothyrox), certains antifongiques → au moins 30 min avant le premier repas.
-- **Espacement obligatoire** : fer + calcium se bloquent mutuellement → espacer d'au moins 2h.
+- **Espacement obligatoire** : fer + calcium se bloquent mutuellement → espacer d'au moins 2h. Le fer, le calcium et les antiacides bloquent aussi la lévothyroxine → au moins 2h d'écart (4h selon certaines notices).
 - **Avec repas** : AINS (ibuprofène, diclofénac), metformine, corticoïdes → protège la muqueuse gastrique.
 - **Pas de pamplemousse** : statines, certains immunosuppresseurs.
+- **Prise hebdomadaire, jamais quotidienne** : méthotrexate par voie orale (polyarthrite, psoriasis) → une seule fois par semaine, toujours le même jour. Une prise quotidienne par erreur peut être mortelle : écrire le jour en toutes lettres et ne jamais le mettre dans un tableau « tous les jours ».
 - **Heure fixe critique** : contraceptifs oraux, antirétroviraux, anticoagulants → noter l'importance de la régularité.
 - **Au coucher** : statines (efficacité nocturne), hypnotiques.
 
@@ -63,7 +64,7 @@ Valide à partir du : [date]
 🍽️ 12h30 — Déjeuner
   • Ibuprofène 400 mg — 1 comprimé (avec nourriture, si douleur)
   • Fer 80 mg — 1 comprimé
-    → À prendre AU MOINS 2h après le calcium du matin
+    → À prendre AU MOINS 2h après le Levothyrox (et à distance du calcium)
 
 🌙 21h00 — Soir / Repas
   • Atorvastatine 20 mg — 1 comprimé (au dîner ou au coucher)
@@ -82,7 +83,7 @@ Sous le tableau, ajoute un récapitulatif des règles clés en bullets (au maxim
 Décale tous les créneaux en conservant les intervalles relatifs (ex. "à jeun = 30 min avant le premier repas", peu importe l'heure).
 
 ### Ramadan / jeûne intermittent
-Regroupe les prises aux fenêtres alimentaires (Imsak / Iftar). Signaler que certains médicaments NE PEUVENT PAS être différés sans avis médical (antiépileptiques, anticoagulants, insuline).
+Regroupe les prises aux fenêtres alimentaires (Imsak / Iftar). Signaler que certains médicaments NE PEUVENT PAS être différés sans avis médical (antiépileptiques, anticoagulants, insuline et autres antidiabétiques).
 
 ### Voyage avec décalage horaire
 Recommande une transition progressive (décaler de 1-2h/jour) et souligne que les règles strictes (contraceptifs, immunosuppresseurs) nécessitent une consigne médicale avant le départ.
@@ -100,7 +101,7 @@ Propose à l'utilisateur un résumé imprimable ou un format copier-coller simpl
 RÉSUMÉ RAPIDE
 Matin à jeun   : Levothyrox 75 µg
 Petit-déjeuner : Metformine 500 mg + Vit D3
-Déjeuner       : Fer 80 mg (2h après calcium)
+Déjeuner       : Fer 80 mg (au moins 2h après le Levothyrox)
 Soir           : Atorvastatine 20 mg
 Coucher        : Mélatonine 1 mg si besoin
 ```
@@ -116,13 +117,14 @@ Coucher        : Mélatonine 1 mg si besoin
 | Dire "ce médicament n'interagit pas" sans source | Recommander de vérifier avec le pharmacien |
 | Supprimer une prise "pour simplifier" | Proposer une heure alternative, jamais supprimer |
 | Ignorer les contre-indications alimentaires | Mentionner pamplemousse, alcool, lait si pertinent |
+| Doubler la dose suivante après un oubli | Suivre la rubrique « oubli » de la notice, ou appeler le pharmacien (pilule, anticoagulant, insuline, antiépileptique : sans attendre) |
 | Diagnostiquer un symptôme secondaire | Orienter vers un professionnel |
 
 ---
 
 ## Bonnes pratiques 2026
 
-- **Applications de rappel** : Clock (iOS/Android), MedHelper, Medisafe — suggère-les pour les traitements complexes ou chroniques.
+- **Applications de rappel** : Horloge (iOS/Android), Medisafe (certaines fonctions sont payantes) — suggère-les pour les traitements complexes ou chroniques.
 - **Pilulier semainier** : recommander pour les polythérapies (5 médicaments ou plus).
 - **Fiche de liaison** : encourager l'utilisateur à remettre ce planning à son médecin ou pharmacien lors de la prochaine consultation pour validation.
 - **Révision régulière** : tout changement de traitement (ajout, arrêt, dosage) nécessite de mettre à jour le planning.

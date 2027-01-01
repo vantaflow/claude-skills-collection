@@ -23,11 +23,12 @@ cypress/
 cypress.config.ts
 ```
 
-`cypress.config.ts` minimal (Cypress 13+) :
+`cypress.config.ts` minimal (Cypress 16 : Node 22, 24 ou 26) :
 ```ts
 import { defineConfig } from 'cypress';
 
 export default defineConfig({
+  expose: { api_url: 'https://staging-api.example.com' }, // valeurs publiques (section 7)
   e2e: {
     baseUrl: 'http://localhost:3000',
     viewportWidth: 1280,
@@ -88,8 +89,10 @@ Cypress.Commands.add('login', (email: string, password: string) => {
 });
 
 Cypress.Commands.add('visitAs', (role: 'admin' | 'user', path: string) => {
-  const creds = Cypress.env(`credentials_${role}`);
-  cy.login(creds.email, creds.password);
+  const keys = [`${role}_email`, `${role}_password`];
+  cy.env(keys).then((env) => {
+    cy.login(env[keys[0]], env[keys[1]]);
+  });
   cy.visit(path);
 });
 ```
@@ -108,8 +111,8 @@ Règle : **ne jamais dupliquer la logique de login dans chaque spec** — une co
 
 ## 5. Fixtures et données de test
 
+`cypress/fixtures/user.json` (du JSON strict : pas de commentaire) :
 ```json
-// cypress/fixtures/user.json
 {
   "email": "test@example.com",
   "name": "Alice Dupont",
@@ -155,24 +158,28 @@ Critère : utiliser `cy.intercept()` + `cy.wait('@alias')` systématiquement à 
 
 ## 7. Gestion des variables d'environnement
 
-`cypress.env.json` (gitignore) :
+`Cypress.env()` est supprimé dans Cypress 16. Deux API le remplacent :
+- **`cy.env([...])`** pour les secrets : commande asynchrone qui ne livre que les clés demandées ;
+- **`Cypress.expose('clé')`** pour les valeurs publiques : synchrone, mais lisible par toute la page testée — jamais de secret.
+
+`cypress.env.json` (gitignore), lu par `cy.env()` :
 ```json
 {
-  "credentials_admin": { "email": "admin@example.com", "password": "secret" },
-  "api_url": "https://staging-api.example.com"
+  "admin_email": "admin@example.com",
+  "admin_password": "<mot-de-passe-du-compte-de-test>"
 }
 ```
 
 En CI (GitHub Actions) :
 ```yaml
 - name: Run Cypress
-  run: npx cypress run --headless
+  run: npx cypress run
   env:
-    CYPRESS_credentials_admin: '{"email":"${{ secrets.ADMIN_EMAIL }}","password":"${{ secrets.ADMIN_PASS }}"}'
-    CYPRESS_api_url: ${{ secrets.STAGING_API_URL }}
+    CYPRESS_admin_email: ${{ secrets.ADMIN_EMAIL }}
+    CYPRESS_admin_password: ${{ secrets.ADMIN_PASS }}
 ```
 
-Accès dans les tests : `Cypress.env('api_url')`.
+Accès dans les tests : `cy.env(['admin_email']).then(({ admin_email }) => { … })` et `Cypress.expose('api_url')`.
 
 ## 8. Intégration CI
 
@@ -185,7 +192,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: cypress-io/github-action@v6
+      - uses: cypress-io/github-action@ff1bfba8c015f37c569bbd298653c288a1914cb6 # v7.4.12
         with:
           start: npm run dev
           wait-on: 'http://localhost:3000'

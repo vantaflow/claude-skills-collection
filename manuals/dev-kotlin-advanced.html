@@ -105,10 +105,14 @@ cp -r claude-skills-collection/skills/dev-kotlin-advanced ~/.claude/skills/</div
 </ul>
 <pre><code class="lang-kotlin">// Pattern sûr : error handling + timeout
 viewModelScope.launch {
-    val result = withContext(Dispatchers.IO) {
-        withTimeout(5_000L) { api.fetchTransaction(id) }
+    _state.value = try {
+        UiState.Success(withTimeout(5_000L) { api.fetchTransaction(id) })
+    } catch (e: TimeoutCancellationException) {
+        // sous-classe de CancellationException : non attrapée, elle arrête la coroutine en silence
+        UiState.Error(408, &quot;Délai dépassé&quot;)
+    } catch (e: IOException) {
+        UiState.Error(0, e.message ?: &quot;Erreur réseau&quot;)
     }
-    _state.value = result.fold(::UiState.Success, ::UiState.Error)
 }
 
 // Parallel avec SupervisorJob
@@ -122,8 +126,8 @@ viewModelScope.launch {
 <p>Critères de choix :</p>
 <table><thead><tr><th>Besoin</th><th>Solution</th></tr></thead><tbody><tr><td>État UI courant (1 valeur)</td><td><code>StateFlow</code></td></tr><tr><td>Événements one-shot (nav, toast)</td><td><code>SharedFlow(replay=0)</code></td></tr><tr><td>Stream de données froid</td><td><code>flow {}</code></td></tr><tr><td>Combiner plusieurs sources</td><td><code>combine()</code></td></tr></tbody></table>
 <pre><code class="lang-kotlin">// StateFlow exposition dans ViewModel
-private val _uiState = MutableStateFlow&lt;UiState&gt;(UiState.Loading)
-val uiState: StateFlow&lt;UiState&gt; = _uiState.asStateFlow()
+private val _uiState = MutableStateFlow&lt;UiState&lt;Transaction&gt;&gt;(UiState.Loading)
+val uiState: StateFlow&lt;UiState&lt;Transaction&gt;&gt; = _uiState.asStateFlow()
 
 // Collect avec lifecycle-awareness dans Fragment
 viewLifecycleOwner.lifecycleScope.launch {
@@ -133,9 +137,8 @@ viewLifecycleOwner.lifecycleScope.launch {
 }
 
 // Operators utiles
-repo.transactions()
-    .filter { it.amount &gt; 0 }
-    .map { it.toUiModel() }
+repo.transactions()                 // Flow&lt;List&lt;Transaction&gt;&gt;
+    .map { list -&gt; list.filter { it.amount &gt; 0 }.map { it.toUiModel() } }
     .catch { emit(emptyList()) }
     .flowOn(Dispatchers.IO)
     .collectLatest { adapter.submit(it) }</code></pre>
@@ -248,11 +251,11 @@ inline fun &lt;reified T : ViewModel&gt; viewModelFactory(crossinline create: ()
     }</code></pre>
 <hr>
 <h2>Garde-fous et anti-patterns</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Correctif</th></tr></thead><tbody><tr><td><code>GlobalScope.launch</code></td><td>Memory leak, pas de cancellation</td><td><code>viewModelScope</code> ou scope custom</td></tr><tr><td><code>.collect {}</code> sans <code>repeatOnLifecycle</code></td><td>Collect en background, crash config change</td><td><code>repeatOnLifecycle(STARTED)</code></td></tr><tr><td><code>!!</code> sur nullable</td><td>NullPointerException en prod</td><td><code>?: return</code>, <code>let {}</code>, <code>requireNotNull()</code></td></tr><tr><td><code>var</code> + <code>mutableListOf</code> dans ViewModel</td><td>Race condition, état incohérent</td><td><code>val</code> + <code>StateFlow</code> immuable</td></tr><tr><td><code>LiveData</code> en nouvelle feature</td><td>API obsolète, moins composable</td><td><code>StateFlow</code> + <code>asLiveData()</code> si legacy</td></tr><tr><td><code>runBlocking</code> dans coroutine</td><td>Deadlock si Dispatchers.Main</td><td><code>withContext</code> à la place</td></tr><tr><td><code>flow {}</code> avec emit depuis thread non-coroutine</td><td>Exception <code>IllegalStateException</code></td><td><code>callbackFlow {}</code> pour callbacks async</td></tr><tr><td><code>copy()</code> data class non utilisé</td><td>Mutation directe d'état partagé</td><td>Toujours créer un nouvel objet</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Correctif</th></tr></thead><tbody><tr><td><code>GlobalScope.launch</code></td><td>Memory leak, pas de cancellation</td><td><code>viewModelScope</code> ou scope custom</td></tr><tr><td><code>.collect {}</code> sans <code>repeatOnLifecycle</code></td><td>Collect en background, crash config change</td><td><code>repeatOnLifecycle(STARTED)</code></td></tr><tr><td><code>!!</code> sur nullable</td><td>NullPointerException en prod</td><td><code>?: return</code>, <code>let {}</code>, <code>requireNotNull()</code></td></tr><tr><td><code>var</code> + <code>mutableListOf</code> dans ViewModel</td><td>Race condition, état incohérent</td><td><code>val</code> + <code>StateFlow</code> immuable</td></tr><tr><td><code>LiveData</code> en nouvelle feature</td><td>Liée à Android, moins composable, pas de KMP</td><td><code>StateFlow</code> + <code>asLiveData()</code> si legacy</td></tr><tr><td><code>runBlocking</code> dans coroutine</td><td>Deadlock si Dispatchers.Main</td><td><code>withContext</code> à la place</td></tr><tr><td><code>flow {}</code> avec emit depuis thread non-coroutine</td><td>Exception <code>IllegalStateException</code></td><td><code>callbackFlow {}</code> pour callbacks async</td></tr><tr><td><code>copy()</code> data class non utilisé</td><td>Mutation directe d'état partagé</td><td>Toujours créer un nouvel objet</td></tr></tbody></table>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>Kotlin 2.x</strong> : active le compilateur K2 (<code>kotlin.experimental.tryK2=true</code> dans <code>gradle.properties</code>). Meilleure inférence de types, smart casts élargis.</li>
-<li><strong>Context receivers</strong> (stable K2) : prefer <code>context(CoroutineScope)</code> pour passer le scope implicitement aux fonctions de repository.</li>
+<li><strong>Kotlin 2.x</strong> : le compilateur K2 est actif par défaut, rien à régler (l'ancien <code>kotlin.experimental.tryK2</code> ne sert plus). Meilleure inférence de types, smart casts élargis.</li>
+<li><strong>Context parameters</strong> (stables depuis Kotlin 2.4) : <code>context(logger: Logger) fun charger()</code> pour passer une dépendance implicitement. Ils remplacent les <em>context receivers</em>, expérimentaux et abandonnés.</li>
 <li><strong><code>data object</code></strong> : utilise <code>data object</code> (Kotlin 1.9+) pour les singletons dans sealed classes (<code>equals</code>, <code>toString</code> corrects).</li>
 <li><strong>Structured concurrency stricte</strong> : <code>CoroutineScope</code> doit toujours être lié à un cycle de vie. Teste avec <code>UnconfinedTestDispatcher</code> + <code>runTest</code>.</li>
 <li><strong>Compose Stability</strong> : annote les classes non-Kotlin (<code>@Stable</code>, <code>@Immutable</code>) pour éviter les recompositions. Utilise le Compose Compiler Report pour auditer.</li>

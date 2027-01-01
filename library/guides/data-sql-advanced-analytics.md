@@ -154,7 +154,7 @@ FROM (
 PIVOT (SUM(amount) FOR m IN ([1],[2],[3])) pvt;
 ```
 
-### Unpivot — colonnes → lignes
+### Unpivot — colonnes → lignes (SQL Server, Oracle)
 
 ```sql
 SELECT product_name, month_name, revenue
@@ -202,12 +202,14 @@ CREATE MATERIALIZED VIEW mv_monthly_revenue AS
     SELECT DATE_TRUNC('month', order_date) AS month, SUM(amount) AS revenue
     FROM orders GROUP BY 1;
 
+-- CONCURRENTLY exige un index unique sur la vue
+CREATE UNIQUE INDEX ux_mv_monthly_revenue ON mv_monthly_revenue (month);
 REFRESH MATERIALIZED VIEW CONCURRENTLY mv_monthly_revenue;
 
--- SQL Server : indexed view (requiert WITH SCHEMABINDING)
+-- SQL Server : indexed view (requiert WITH SCHEMABINDING, et SUM sur une expression non NULL)
 CREATE VIEW dbo.vw_monthly_revenue WITH SCHEMABINDING AS
     SELECT DATEFROMPARTS(YEAR(order_date), MONTH(order_date), 1) AS month,
-           SUM(amount) AS revenue, COUNT_BIG(*) AS cnt
+           SUM(ISNULL(amount, 0)) AS revenue, COUNT_BIG(*) AS cnt
     FROM dbo.orders GROUP BY DATEFROMPARTS(YEAR(order_date), MONTH(order_date), 1);
 
 CREATE UNIQUE CLUSTERED INDEX ix_mv ON dbo.vw_monthly_revenue (month);
@@ -222,16 +224,16 @@ CREATE UNIQUE CLUSTERED INDEX ix_mv ON dbo.vw_monthly_revenue (month);
 | `LAST_VALUE` sans frame explicite | Retourne la ligne courante, pas la dernière | Ajouter `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING` |
 | CTE récursive sans limite de profondeur | Boucle infinie sur données cycliques | Ajouter `WHERE depth < N` ou `MAXRECURSION N` (SQL Server) |
 | Window function dans `WHERE` | Erreur syntaxique | Encapsuler dans une CTE ou sous-requête, filtrer ensuite |
-| `SELECT DISTINCT` + window function | Résultats incohérents si le DISTINCT s'applique avant | Utiliser une CTE intermédiaire |
+| `SELECT DISTINCT` + `ROW_NUMBER()` | Le DISTINCT s'applique après : chaque numéro étant unique, aucun doublon n'est retiré | Dédoublonner dans une CTE, ou filtrer `rn = 1` |
 | Pivot dynamique côté SQL | Colonnes inconnues à compile-time | Générer le SQL en application ou via `STRING_AGG` + `EXEC` |
-| Trop de window functions sur le même `OVER` non nommé | Recalcul répété | Factoriser avec `WINDOW w AS (...)` (PostgreSQL) ou CTE |
+| Trop de window functions sur le même `OVER` non nommé | Recalcul répété | Factoriser avec `WINDOW w AS (...)` (PostgreSQL, MySQL 8, SQL Server 2022 en niveau de compatibilité 160) ou CTE |
 | Requête analytique sur table non partitionnée (milliards de lignes) | Full scan coûteux | Ajouter un filtre de date, ou partitionner la table |
 
 ---
 
 ## Bonnes pratiques 2026
 
-- **Nommer les fenêtres** avec `WINDOW w AS (...)` quand la même clause est réutilisée (lisibilité + plan partagé sur PostgreSQL 16+).
+- **Nommer les fenêtres** avec `WINDOW w AS (...)` quand la même clause est réutilisée (lisibilité, et une seule définition à corriger).
 - **Documenter chaque CTE** avec un commentaire d'une ligne sur son rôle.
 - **Éviter les CTEs pour remplacer des index** : une CTE n'est pas automatiquement matérialisée (SQL Server l'inline souvent) ; préférer une table temporaire si la CTE est jointurée plusieurs fois.
 - **Tester sur un sous-ensemble** avant d'exécuter sur toute la table (`WHERE order_date >= CURRENT_DATE - INTERVAL '7 days'`).

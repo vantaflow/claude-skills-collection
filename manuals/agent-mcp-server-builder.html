@@ -105,17 +105,20 @@ cp -r claude-skills-collection/skills/agent-mcp-server-builder ~/.claude/skills/
 <li>Créer des prompt templates réutilisables pour un workflow métier récurrent</li>
 </ul>
 <h2>Critères de décision : transport</h2>
-<table><thead><tr><th>Contexte</th><th>Transport recommandé</th></tr></thead><tbody><tr><td>Claude Desktop / Cursor / usage local</td><td><code>stdio</code></td></tr><tr><td>Serveur réseau, multi-clients</td><td><code>Streamable HTTP</code> (depuis SDK 1.x)</td></tr><tr><td>Compatibilité legacy SSE requise</td><td><code>SSE</code> (déprécié en 2025)</td></tr><tr><td>Edge / Cloudflare Workers</td><td><code>Streamable HTTP</code> avec fetch handler</td></tr></tbody></table>
+<table><thead><tr><th>Contexte</th><th>Transport recommandé</th></tr></thead><tbody><tr><td>Claude Desktop / Cursor / usage local</td><td><code>stdio</code></td></tr><tr><td>Serveur réseau, multi-clients</td><td><code>Streamable HTTP</code></td></tr><tr><td>Compatibilité legacy SSE requise</td><td><code>SSE</code> (officiellement déprécié, retrait prévu)</td></tr><tr><td>Edge / Cloudflare Workers</td><td><code>Streamable HTTP</code> avec fetch handler</td></tr></tbody></table>
+<p><strong>Version du protocole et des SDK (au 01/01/2027 — à revérifier sur &lt;https://modelcontextprotocol.io&gt;)</strong> : révision <code>2026-07-28</code>, sans session ni handshake ; SDK Python <code>mcp</code> 2.x et SDK TypeScript <code>@modelcontextprotocol/server</code> 2.x. Les exemples ci-dessous visent ces versions. Projet resté en v1 (<code>FastMCP</code>, <code>@modelcontextprotocol/sdk</code>) : figer <code>mcp&gt;=1.27,&lt;2</code> et suivre le <a href="https://py.sdk.modelcontextprotocol.io/migration/" target="_blank" rel="noopener">guide de migration</a>. Roots, Sampling et le logging MCP sont dépréciés : ne pas les adopter.</p>
 <h2>Workflow</h2>
 <h3>1. Initialisation du projet</h3>
 <p><strong>Python (recommandé pour démarrages rapides) :</strong></p>
 <pre><code class="lang-bash">uv init my-mcp-server &amp;&amp; cd my-mcp-server
 uv add &quot;mcp[cli]&quot;
 uv run mcp dev server.py        # hot-reload avec MCP Inspector</code></pre>
-<p><strong>TypeScript (recommandé pour production Node.js) :</strong></p>
-<pre><code class="lang-bash">npx @modelcontextprotocol/create-server my-mcp-server
-cd my-mcp-server &amp;&amp; npm install
-npm run build</code></pre>
+<p><strong>TypeScript (recommandé pour production Node.js, Node ≥ 20) :</strong></p>
+<pre><code class="lang-bash">mkdir my-mcp-server &amp;&amp; cd my-mcp-server
+npm init -y &amp;&amp; npm pkg set type=module   # le SDK est en modules ES uniquement
+npm install @modelcontextprotocol/server zod tsx
+npx tsx server.ts</code></pre>
+<p>L'ancien générateur <code>@modelcontextprotocol/create-server</code> n'est plus maintenu.</p>
 <p><strong>Structure minimale Python :</strong></p>
 <pre><code>my-mcp-server/
   server.py
@@ -123,9 +126,9 @@ npm run build</code></pre>
   .env               # secrets, jamais committé</code></pre>
 <h3>2. Squelette serveur minimal</h3>
 <p><strong>Python — stdio (Claude Desktop) :</strong></p>
-<pre><code class="lang-python">from mcp.server.fastmcp import FastMCP
+<pre><code class="lang-python">from mcp.server import MCPServer      # v1 : from mcp.server.fastmcp import FastMCP
 
-mcp = FastMCP(&quot;my-server&quot;)
+mcp = MCPServer(&quot;my-server&quot;)
 
 @mcp.tool()
 async def ping() -&gt; str:
@@ -135,18 +138,21 @@ async def ping() -&gt; str:
 if __name__ == &quot;__main__&quot;:
     mcp.run()          # transport stdio par défaut</code></pre>
 <p><strong>TypeScript — stdio :</strong></p>
-<pre><code class="lang-typescript">import { McpServer } from &quot;@modelcontextprotocol/sdk/server/mcp.js&quot;;
-import { StdioServerTransport } from &quot;@modelcontextprotocol/sdk/server/stdio.js&quot;;
-import { z } from &quot;zod&quot;;
+<pre><code class="lang-typescript">import { McpServer } from &quot;@modelcontextprotocol/server&quot;;
+import { serveStdio } from &quot;@modelcontextprotocol/server/stdio&quot;;
+import * as z from &quot;zod/v4&quot;;
 
-const server = new McpServer({ name: &quot;my-server&quot;, version: &quot;1.0.0&quot; });
+serveStdio(() =&gt; {
+  const server = new McpServer({ name: &quot;my-server&quot;, version: &quot;1.0.0&quot; });
 
-server.tool(&quot;ping&quot;, &quot;Vérifie que le serveur répond&quot;, {}, async () =&gt; ({
-  content: [{ type: &quot;text&quot;, text: &quot;pong&quot; }],
-}));
+  server.registerTool(
+    &quot;ping&quot;,
+    { description: &quot;Vérifie que le serveur répond&quot;, inputSchema: z.object({}) },
+    async () =&gt; ({ content: [{ type: &quot;text&quot;, text: &quot;pong&quot; }] }),
+  );
 
-const transport = new StdioServerTransport();
-await server.connect(transport);</code></pre>
+  return server;
+});</code></pre>
 <h3>3. Définir des Tools</h3>
 <p>Règles de nommage : <code>snake_case</code>, verbe d'action, sans ambiguïté (<code>search_emails</code> &gt; <code>emails</code>).</p>
 <p>La <strong>description</strong> est lue par le LLM pour décider quand appeler l'outil — elle doit être précise et inclure les cas limites.</p>
@@ -185,32 +191,45 @@ def code_review_prompt(language: str, code: str) -&gt; list[dict]:
         {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: f&quot;Revois ce code {language} :\n\n```{language}\n{code}\n```\nFocus : sécurité, perf, lisibilité.&quot;}
     ]</code></pre>
 <h3>6. Transport réseau (Streamable HTTP)</h3>
-<pre><code class="lang-python">from mcp.server.fastmcp import FastMCP
-import uvicorn
+<pre><code class="lang-python">from mcp.server import MCPServer
+from mcp.server.transport_security import TransportSecuritySettings
 
-mcp = FastMCP(&quot;my-server&quot;)
+mcp = MCPServer(&quot;my-server&quot;)
 # ... définir tools/resources ...
 
-app = mcp.streamable_http_app()   # renvoie une ASGI app
-
 if __name__ == &quot;__main__&quot;:
-    uvicorn.run(app, host=&quot;0.0.0.0&quot;, port=8000)</code></pre>
-<p>URL cliente : <code>http://localhost:8000/mcp</code></p>
+    # Local : 127.0.0.1 par défaut, protection contre le DNS rebinding activée
+    mcp.run(
+        transport=&quot;streamable-http&quot;,
+        host=&quot;0.0.0.0&quot;,           # conteneur ou serveur seulement
+        port=8000,
+        transport_security=TransportSecuritySettings(
+            allowed_hosts=[&quot;mcp.exemple.com&quot;],
+            allowed_origins=[&quot;https://mcp.exemple.com&quot;],
+        ),
+    )</code></pre>
+<p>Pour monter le serveur dans une app ASGI existante : <code>mcp.streamable_http_app()</code>. URL cliente : <code>http://localhost:8000/mcp</code> (en local, sans <code>host</code> ni <code>transport_security</code>).</p>
+<p><strong>Un serveur exposé sur le réseau doit authentifier ses clients</strong> (OAuth, ou au minimum un jeton vérifié par le reverse proxy) : sans cela, n'importe qui peut appeler les outils.</p>
 <h3>7. Error handling</h3>
-<pre><code class="lang-python">from mcp.server.fastmcp import Context
-from mcp.types import McpError, ErrorCode
+<pre><code class="lang-python">import logging
+from mcp.server.mcpserver.exceptions import ToolError
+
+logger = logging.getLogger(__name__)
 
 @mcp.tool()
-async def get_user(user_id: str, ctx: Context) -&gt; dict:
+async def get_user(user_id: str) -&gt; dict:
     try:
         user = await db.get_user(user_id)
-        if not user:
-            raise McpError(ErrorCode.NOT_FOUND, f&quot;Utilisateur {user_id} introuvable&quot;)
-        return user.dict()
-    except DbConnectionError as e:
-        await ctx.error(f&quot;DB indisponible : {e}&quot;)
-        raise McpError(ErrorCode.INTERNAL_ERROR, &quot;Service temporairement indisponible&quot;)</code></pre>
-<p>Codes d'erreur MCP : <code>INVALID_PARAMS</code>, <code>NOT_FOUND</code>, <code>INTERNAL_ERROR</code>, <code>METHOD_NOT_FOUND</code>.</p>
+    except DbConnectionError:
+        logger.exception(&quot;DB indisponible&quot;)   # le détail reste côté serveur
+        raise ToolError(&quot;Service temporairement indisponible&quot;)
+    if not user:
+        raise ToolError(f&quot;Utilisateur {user_id} introuvable&quot;)
+    return user.model_dump()</code></pre>
+<ul>
+<li><code>ToolError</code> : le message est lu par le LLM, qui peut corriger son appel. Toute autre exception lui arrive sous une forme générique (« Error executing tool … »).</li>
+<li><code>MCPError(code, message)</code> (<code>from mcp import MCPError</code>) : erreur de protocole JSON-RPC, <strong>invisible pour le LLM</strong> — à réserver aux requêtes invalides.</li>
+</ul>
 <h3>8. Testing</h3>
 <pre><code class="lang-bash"># Inspecter interactivement avec MCP Inspector
 npx @modelcontextprotocol/inspector python server.py
@@ -218,17 +237,14 @@ npx @modelcontextprotocol/inspector python server.py
 # Tests unitaires (Python)
 uv add --dev pytest pytest-asyncio</code></pre>
 <pre><code class="lang-python">import pytest
-from mcp.client.session import ClientSession
-from mcp.client.stdio import StdioServerParameters, stdio_client
+from mcp import Client
+from server import mcp
 
 @pytest.mark.asyncio
 async def test_ping():
-    params = StdioServerParameters(command=&quot;python&quot;, args=[&quot;server.py&quot;])
-    async with stdio_client(params) as (r, w):
-        async with ClientSession(r, w) as session:
-            await session.initialize()
-            result = await session.call_tool(&quot;ping&quot;, {})
-            assert result.content[0].text == &quot;pong&quot;</code></pre>
+    async with Client(mcp) as client:      # en mémoire : ni sous-processus ni port
+        result = await client.call_tool(&quot;ping&quot;, {})
+        assert result.content[0].text == &quot;pong&quot;</code></pre>
 <h3>9. Configuration client</h3>
 <p><strong>Claude Desktop</strong> (<code>~/Library/Application Support/Claude/claude_desktop_config.json</code> sur macOS) :</p>
 <pre><code class="lang-json">{
@@ -246,8 +262,8 @@ async def test_ping():
 <pre><code class="lang-json">{
   &quot;mcpServers&quot;: {
     &quot;my-server&quot;: {
-      &quot;command&quot;: &quot;node&quot;,
-      &quot;args&quot;: [&quot;dist/index.js&quot;]
+      &quot;command&quot;: &quot;npx&quot;,
+      &quot;args&quot;: [&quot;tsx&quot;, &quot;server.ts&quot;]
     }
   }
 }</code></pre>
@@ -255,11 +271,14 @@ async def test_ping():
 <h3>10. Dockerfile pour déploiement réseau</h3>
 <pre><code class="lang-dockerfile">FROM python:3.12-slim
 WORKDIR /app
-COPY pyproject.toml .
-RUN pip install uv &amp;&amp; uv sync --no-dev
+COPY pyproject.toml uv.lock ./
+RUN pip install uv &amp;&amp; uv sync --frozen --no-dev
 COPY . .
+RUN useradd --create-home app &amp;&amp; chown -R app /app
+USER app
 EXPOSE 8000
-CMD [&quot;uv&quot;, &quot;run&quot;, &quot;python&quot;, &quot;server.py&quot;]</code></pre>
+CMD [&quot;uv&quot;, &quot;run&quot;, &quot;--no-sync&quot;, &quot;python&quot;, &quot;server.py&quot;]</code></pre>
+<p>Ajouter <code>.env</code> et <code>.venv</code> au <code>.dockerignore</code> : <code>COPY . .</code> embarquerait les secrets dans l'image.</p>
 <h2>Garde-fous / Anti-patterns</h2>
 <p><strong>Secrets dans les descriptions</strong> — Ne jamais inclure de clé API, token ou donnée sensible dans <code>description</code> d'un outil (le LLM peut les loguer ou les retourner dans ses réponses). Passer les secrets via <code>env</code> dans la config client.</p>
 <p><strong>Outils trop génériques</strong> — Un outil <code>execute_sql(query: str)</code> sans validation est dangereux. Préférer des outils spécialisés (<code>list_users</code>, <code>get_order_by_id</code>) avec validation Pydantic stricte.</p>
@@ -271,7 +290,7 @@ async def slow_api_call(params: MyInput) -&gt; dict:
     try:
         return await asyncio.wait_for(external_api(params), timeout=15.0)
     except asyncio.TimeoutError:
-        raise McpError(ErrorCode.INTERNAL_ERROR, &quot;Timeout API après 15s&quot;)</code></pre>
+        raise ToolError(&quot;Timeout API après 15s&quot;)</code></pre>
 <p><strong>Retours non-sérialisables</strong> — Tout retour doit être JSON-sérialisable. Convertir les objets métier (<code>datetime</code>, <code>Decimal</code>, custom classes) avant de retourner.</p>
 <p><strong>Mélanger transport stdio et logs sur stdout</strong> — En stdio, <code>stdout</code> est le canal MCP. Les logs doivent aller sur <code>stderr</code> ou dans un fichier.</p>
 <pre><code class="lang-python">import logging, sys
@@ -279,10 +298,11 @@ logging.basicConfig(stream=sys.stderr, level=logging.INFO)</code></pre>
 <p><strong>URI de ressource non-canoniques</strong> — Les templates d'URI (<code>users/{id}</code>) doivent correspondre exactement au pattern déclaré. Un mismatch rend la ressource silencieusement inaccessible.</p>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li>Utiliser <strong>FastMCP</strong> (Python) ou <strong>McpServer</strong> (TS SDK 1.x+) plutôt que les bas-niveaux <code>Server</code>/<code>Protocol</code> — l'API haut-niveau gère le cycle de vie, la validation et le routing.</li>
+<li>Utiliser <strong>MCPServer</strong> (Python, ex-<code>FastMCP</code>) ou <strong>McpServer</strong> (TypeScript) plutôt que les bas-niveaux <code>Server</code>/<code>Protocol</code> — l'API haut-niveau gère la validation et le routing.</li>
 <li><strong>Streamable HTTP</strong> est le standard réseau depuis 2025 — éviter SSE pour tout nouveau projet.</li>
+<li><strong>Ne pas compter sur un identifiant de session</strong> : la révision 2026-07-28 est sans état. Un outil qui doit garder un état renvoie un identifiant explicite, que le modèle repasse à l'appel suivant.</li>
 <li>Versionner le serveur dans <code>McpServer({ name, version })</code> — permet aux clients de détecter les mises à jour.</li>
-<li>Déclarer uniquement les <strong>capabilities</strong> réellement implémentées dans <code>capabilities: { tools: {}, resources: {} }</code> — évite les erreurs de négociation.</li>
+<li>Avec le <code>Server</code> bas niveau, ne déclarer que les <strong>capabilities</strong> réellement implémentées ; l'API haut niveau les déduit des outils, ressources et prompts enregistrés.</li>
 <li>Pour les agents Claude Code : préférer des outils <strong>idempotents</strong> avec des noms d'action clairs ; documenter les effets de bord dans la description.</li>
 <li>Tester systématiquement avec <strong>MCP Inspector</strong> avant intégration client — il affiche les erreurs de schéma que le client LLM silencerait.</li>
 </ul>

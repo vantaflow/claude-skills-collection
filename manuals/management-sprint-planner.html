@@ -103,15 +103,15 @@ cp -r claude-skills-collection/skills/management-sprint-planner ~/.claude/skills
 <blockquote>Focus factor = temps réellement productif / temps calendaire disponible. Partir sur 0.65–0.75 si inconnu.</blockquote>
 <hr>
 <h3>Étape 2 — Calculer la capacité réelle</h3>
-<pre><code>Capacité (points) = vélocité_moyenne_3_derniers_sprints × (jours_disponibles / jours_sprint_complet)
+<pre><code>Capacité (points) = vélocité_moyenne_3_derniers_sprints × (jours-personnes_disponibles / jours-personnes_théoriques)
 
-Exemple :
+Exemple (équipe de 6, sprint de 10 jours ouvrés) :
 - Vélocité moyenne : 40 pts
-- Jours disponibles : 10j - 3j absences = 7j
-- Jours sprint complet : 10j
-- Capacité ajustée : 40 × (7/10) = 28 pts</code></pre>
+- Jours-personnes théoriques : 6 × 10 = 60
+- Jours-personnes disponibles : 60 - 3 d'absence = 57
+- Capacité ajustée : 40 × (57/60) = 38 pts</code></pre>
 <p>Buffer obligatoire : soustraire 10–15 % pour support, incidents, revues de PR.</p>
-<pre><code>Capacité nette = 28 × 0.85 = ~24 pts</code></pre>
+<pre><code>Capacité nette = 38 × 0.85 = ~32 pts</code></pre>
 <hr>
 <h3>Étape 3 — Vérifier la Definition of Ready (DoR)</h3>
 <p>Chaque story candidate doit cocher <strong>tous</strong> les critères avant d'entrer dans le sprint :</p>
@@ -145,12 +145,12 @@ Exemple :
 <li>Ne jamais dépasser la capacité nette, même si le PO insiste.</li>
 <li>Si une story dépasse seule la capacité restante → la découper ou la reporter.</li>
 </ol>
-<pre><code>Exemple : capacité nette = 24 pts
+<pre><code>Exemple : capacité nette = 32 pts
 Story #101 : 8 pts  → total = 8  ✓
-Story #102 : 5 pts  → total = 13 ✓
-Story #103 : 8 pts  → total = 21 ✓
-Story #104 : 5 pts  → total = 26 ✗ → reporter
-Story #105 : 3 pts  → total = 24 ✓ (si #104 reportée)</code></pre>
+Story #102 : 13 pts → total = 21 ✓
+Story #103 : 8 pts  → total = 29 ✓
+Story #104 : 5 pts  → total = 34 ✗ → reporter
+Story #105 : 3 pts  → total = 32 ✓ (si #104 reportée)</code></pre>
 <hr>
 <h3>Étape 6 — Décomposer en tâches techniques</h3>
 <p>Pour chaque story retenue, créer des tâches (&lt; 1 jour chacune idéalement) :</p>

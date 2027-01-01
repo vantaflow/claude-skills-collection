@@ -116,7 +116,7 @@ cp -r claude-skills-collection/skills/dev-hangfire-job-scheduler ~/.claude/skill
 builder.Services.AddHangfire(config =&gt; config
     .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
     .UseSimpleAssemblyNameTypeSerializer()
-    .UseRecommendedSerializerSettings()          // Newtonsoft.Json avec camelCase
+    .UseRecommendedSerializerSettings()          // réglages Newtonsoft.Json recommandés par Hangfire
     .UseSqlServerStorage(connectionString, new SqlServerStorageOptions
     {
         CommandBatchMaxTimeout       = TimeSpan.FromMinutes(5),
@@ -142,9 +142,18 @@ app.UseHangfireDashboard(&quot;/hangfire&quot;, new DashboardOptions
 });</code></pre>
 <hr>
 <h2>Conception d'un job robuste</h2>
-<pre><code class="lang-csharp">public interface IEmailJobService
+<pre><code class="lang-csharp">// Les attributs se mettent sur l'INTERFACE : avec Enqueue&lt;IEmailJobService&gt;, Hangfire ne lit
+// que le type indiqué ; posés sur la classe, [Queue] et [AutomaticRetry] seraient ignorés en silence
+public interface IEmailJobService
 {
+    // Retry à délais croissants, échoue proprement ensuite
+    [AutomaticRetry(Attempts = 3, DelaysInSeconds = [60, 300, 900],
+                    OnAttemptsExceeded = AttemptsExceededAction.Fail)]
+    [Queue(&quot;default&quot;)]
     Task SendWelcomeEmailAsync(string userId, CancellationToken ct = default);
+
+    [AutomaticRetry(Attempts = 2)]
+    [Queue(&quot;low&quot;)]
     Task SendMonthlyReportAsync(int month, int year, CancellationToken ct = default);
 }
 
@@ -156,10 +165,6 @@ public class EmailJobService : IEmailJobService
     public EmailJobService(IEmailSender sender, IUserRepository users)
         =&gt; (_sender, _users) = (sender, users);
 
-    // Retry exponentiel, échoue proprement sur erreur métier
-    [AutomaticRetry(Attempts = 3, DelaysInSeconds = [60, 300, 900],
-                    OnAttemptsExceeded = AttemptsExceededAction.Fail)]
-    [Queue(&quot;default&quot;)]
     public async Task SendWelcomeEmailAsync(string userId, CancellationToken ct = default)
     {
         var user = await _users.GetByIdAsync(userId, ct)
@@ -167,10 +172,15 @@ public class EmailJobService : IEmailJobService
         await _sender.SendAsync(user.Email, &quot;Bienvenue&quot;, &quot;welcome-template&quot;, ct);
     }
 
-    [AutomaticRetry(Attempts = 2)]
-    [Queue(&quot;low&quot;)]
     public async Task SendMonthlyReportAsync(int month, int year, CancellationToken ct = default)
     {
+        // (0, 0) = mois précédent, calculé à l'exécution (job récurrent)
+        if (month == 0)
+        {
+            var previous = DateTime.UtcNow.AddMonths(-1);
+            (month, year) = (previous.Month, previous.Year);
+        }
+
         // Job long → vérifier l'annulation entre les étapes
         var users = await _users.GetAllActiveAsync(ct);
         foreach (var u in users)
@@ -239,9 +249,10 @@ GlobalJobFilters.Filters.Add(new SmartRetryFilter());</code></pre>
 public async Task ProcessPaymentAsync(string paymentId, CancellationToken ct = default) { ... }</code></pre>
 <hr>
 <h2>Queues et priorités</h2>
-<pre><code class="lang-csharp">// Serveur avec ordre de consommation strict
-options.Queues = [&quot;critical&quot;, &quot;default&quot;, &quot;low&quot;];
-// Le serveur vide &quot;critical&quot; avant de traiter &quot;default&quot;, etc.
+<pre><code class="lang-csharp">options.Queues = [&quot;critical&quot;, &quot;default&quot;, &quot;low&quot;];
+// Avec SQL Server, l'ordre suivi est l'ordre ALPHABÉTIQUE des noms, pas celui du tableau
+// (&quot;critical&quot; &lt; &quot;default&quot; &lt; &quot;low&quot; tombe juste ; &quot;urgent&quot; passerait en dernier).
+// Avec Redis (Hangfire Pro), c'est l'ordre du tableau.
 
 // Déploiement multi-serveurs : dédier des serveurs par queue
 // Serveur 1 : critical + default
@@ -260,23 +271,24 @@ options.Queues = [&quot;critical&quot;, &quot;default&quot;, &quot;low&quot;];
 }</code></pre>
 <hr>
 <h2>Surveillance &amp; monitoring</h2>
-<pre><code class="lang-bash"># Vérifier les jobs Failed depuis le dashboard
-# URL : https://myapp/hangfire → onglet &quot;Failed&quot;
-
-# Requête SQL de diagnostic (SQL Server)
-SELECT State, COUNT(*) AS Count
+<p>Jobs en échec : dashboard <code>https://myapp/hangfire</code>, onglet « Failed ».</p>
+<pre><code class="lang-sql">-- Requête de diagnostic (SQL Server)
+SELECT StateName, COUNT(*) AS Nb
 FROM hangfire.Job
-GROUP BY State;
+GROUP BY StateName;
 
-# Jobs bloqués depuis &gt; 1 h
+-- Jobs créés il y a plus d'1 h et toujours pas terminés
 SELECT Id, StateName, CreatedAt, DATEDIFF(MINUTE, CreatedAt, GETUTCDATE()) AS AgeMinutes
 FROM hangfire.Job
 WHERE StateName IN ('Processing', 'Enqueued')
   AND DATEDIFF(MINUTE, CreatedAt, GETUTCDATE()) &gt; 60;</code></pre>
 <p>Intégrer avec OpenTelemetry / Serilog :</p>
-<pre><code class="lang-csharp">// Serilog sink — chaque job loggue son JobId automatiquement
-Log.ForContext(&quot;HangfireJobId&quot;, PerformContext?.BackgroundJob.Id)
-   .Information(&quot;Traitement démarré pour {UserId}&quot;, userId);</code></pre>
+<pre><code class="lang-csharp">// Ajouter un paramètre PerformContext au job (passer null à l'Enqueue : Hangfire le remplit à l'exécution)
+public async Task ImportAsync(string userId, PerformContext? context, CancellationToken ct)
+{
+    Log.ForContext(&quot;HangfireJobId&quot;, context?.BackgroundJob.Id)
+       .Information(&quot;Traitement démarré pour {UserId}&quot;, userId);
+}</code></pre>
 <hr>
 <h2>Garde-fous / Anti-patterns / Pièges</h2>
 <table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Correction</th></tr></thead><tbody><tr><td>Passer un <code>DbContext</code> ou <code>HttpContext</code> en paramètre</td><td>Sérialisation échoue / contexte périmé</td><td>Passer un <code>id</code> simple, résoudre via DI dans le job</td></tr><tr><td>Capturer <code>DateTime.Now</code> dans un job récurrent</td><td>Valeur figée à l'enregistrement, pas à l'exécution</td><td>Calculer la date à l'intérieur du job</td></tr><tr><td><code>Thread.Sleep</code> dans un job</td><td>Bloque un worker thread</td><td><code>await Task.Delay(...)</code></td></tr><tr><td><code>WorkerCount</code> trop élevé sur SQL Server</td><td>Contention sur les tables Hangfire</td><td>Limiter à 2–4× CPU ; monitorer les deadlocks</td></tr><tr><td>Dashboard sans auth en production</td><td>Exposition des données sensibles et contrôle des jobs</td><td>Toujours un <code>IDashboardAuthorizationFilter</code></td></tr><tr><td>Jobs non idempotents</td><td>Données dupliquées si retry ou déploiement blue/green</td><td>Vérifier l'état avant chaque side-effect</td></tr><tr><td>Expressions CRON sans timezone</td><td>Décalage heure d'été / UTC</td><td>Toujours <code>RecurringJobOptions { TimeZone = ... }</code></td></tr><tr><td>Stocker de gros payloads dans les paramètres</td><td>Table <code>hangfire.Job</code> enflée</td><td>Stocker en DB/blob, passer seulement un identifiant</td></tr></tbody></table>
@@ -287,8 +299,8 @@ Log.ForContext(&quot;HangfireJobId&quot;, PerformContext?.BackgroundJob.Id)
 <li>Avec .NET 8+ et <code>IHostedService</code>, démarrer <code>JobBootstrapper.Register()</code> dans <code>IHostApplicationLifetime.ApplicationStarted</code>.</li>
 <li>Pour la haute disponibilité : plusieurs instances du serveur Hangfire pointant le même storage ; Hangfire gère les verrous.</li>
 <li>Activer <code>DisableGlobalLocks = true</code> (SQL Server 1.8+) pour réduire la contention.</li>
-<li>En production, activer la rétention : <code>GlobalJobFilters.Filters.Add(new ProlongExpirationTimeAttribute(TimeSpan.FromDays(7)))</code>.</li>
-<li>Tester les jobs avec <code>BackgroundJobClientFake</code> (Hangfire.InMemory) ou un mock de l'interface de service.</li>
+<li>Les jobs réussis sont effacés après 24 h par défaut ; pour garder un historique plus long : <code>.UseSqlServerStorage(...).WithJobExpirationTimeout(TimeSpan.FromDays(7))</code>.</li>
+<li>Tester la mise en file avec un mock d'<code>IBackgroundJobClient</code> (vérifier l'appel à <code>Create</code>), le job lui-même comme une classe ordinaire, et l'ensemble avec le stockage <code>Hangfire.InMemory</code>.</li>
 </ul>
 </article>
 </main>

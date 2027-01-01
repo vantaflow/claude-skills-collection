@@ -99,7 +99,7 @@ cp -r claude-skills-collection/skills/prompt-mega-prompt-builder ~/.claude/skill
 <h2>Workflow</h2>
 <h3>Étape 1 — Recueil des paramètres</h3>
 <p>Avant d'écrire quoi que ce soit, extraire :</p>
-<table><thead><tr><th>Paramètre</th><th>Question clé</th></tr></thead><tbody><tr><td><strong>LLM cible</strong></td><td>GPT-4o, Claude 5.x, Gemini, local ?</td></tr><tr><td><strong>Objectif principal</strong></td><td>Une seule phrase : &quot;Le LLM doit…&quot;</td></tr><tr><td><strong>Audience finale</strong></td><td>Qui lit la sortie (dev, client, outil automatisé) ?</td></tr><tr><td><strong>Format de sortie</strong></td><td>JSON, Markdown, texte libre, bullet list…</td></tr><tr><td><strong>Ton</strong></td><td>Expert, pédagogique, neutre, concis ?</td></tr><tr><td><strong>Contraintes dures</strong></td><td>Longueur max, langue, ce qui est interdit</td></tr><tr><td><strong>Réutilisabilité</strong></td><td>Prompt one-shot ou template avec variables ?</td></tr></tbody></table>
+<table><thead><tr><th>Paramètre</th><th>Question clé</th></tr></thead><tbody><tr><td><strong>LLM cible</strong></td><td>GPT-6, Claude 5.x, Gemini, local ?</td></tr><tr><td><strong>Objectif principal</strong></td><td>Une seule phrase : &quot;Le LLM doit…&quot;</td></tr><tr><td><strong>Audience finale</strong></td><td>Qui lit la sortie (dev, client, outil automatisé) ?</td></tr><tr><td><strong>Format de sortie</strong></td><td>JSON, Markdown, texte libre, bullet list…</td></tr><tr><td><strong>Ton</strong></td><td>Expert, pédagogique, neutre, concis ?</td></tr><tr><td><strong>Contraintes dures</strong></td><td>Longueur max, langue, ce qui est interdit</td></tr><tr><td><strong>Réutilisabilité</strong></td><td>Prompt one-shot ou template avec variables ?</td></tr></tbody></table>
 <p>Si plusieurs paramètres sont ambigus, poser les questions groupées en une seule fois.</p>
 <hr>
 <h3>Étape 2 — Choix de l'architecture</h3>
@@ -124,7 +124,7 @@ cp -r claude-skills-collection/skills/prompt-mega-prompt-builder ~/.claude/skill
 <hr>
 <h3>Étape 3 — Rédaction du mega-prompt</h3>
 <p>Rédiger le prompt complet, prêt à copier-coller. Exemple de structure :</p>
-<pre><code class="lang-markdown"># [RÔLE]
+<pre><code># [RÔLE]
 Tu es un expert en analyse de code Python spécialisé en performance et sécurité.
 
 # [CONTEXTE]
@@ -169,8 +169,9 @@ CODE = {{code_python}}</code></pre>
 template = open(&quot;prompt.md&quot;).read()
 prompt = template.replace(&quot;{{code_python}}&quot;, code_to_review)
 response = client.messages.create(model=&quot;claude-opus-5-6&quot;, max_tokens=16000, messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: prompt}])</code></pre>
-<pre><code class="lang-bash"># Substitution simple en shell
-sed 's/{{code_python}}/'&quot;$(cat myfile.py)&quot;'/g' prompt.md | pbcopy</code></pre>
+<pre><code class="lang-bash"># Substitution en shell — python3 plutôt que sed, qui casse dès que le fichier contient / ou &amp; ou un saut de ligne
+python3 -c 'import sys; t, c = (open(p).read() for p in sys.argv[1:]); print(t.replace(&quot;{{code_python}}&quot;, c))' \
+  prompt.md myfile.py &gt; prompt_final.md</code></pre>
 <hr>
 <h3>Étape 5 — Guide d'utilisation</h3>
 <p>Livrer systématiquement avec le prompt :</p>
@@ -186,10 +187,10 @@ sed 's/{{code_python}}/'&quot;$(cat myfile.py)&quot;'/g' prompt.md | pbcopy</cod
 <table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Correction</th></tr></thead><tbody><tr><td>Instructions contradictoires</td><td>Le LLM choisit arbitrairement</td><td>Revoir la logique, une seule règle par cas</td></tr><tr><td>Surcontraindre sans exemples</td><td>Résultat trop rigide ou mauvais</td><td>Ajouter 1-2 few-shot examples</td></tr><tr><td>Prompt &gt; 4 000 tokens sans nécessité</td><td>Coût élevé, distraction du modèle</td><td>Découper en prompts chaînés</td></tr><tr><td><code>[RÔLE]</code> vague (&quot;Tu es un assistant utile&quot;)</td><td>Aucun guidage de comportement</td><td>Préciser domaine + niveau d'expertise</td></tr><tr><td>Instructions en langage naturel flou</td><td>Interprétations variables</td><td>Utiliser des listes numérotées + mots-clés</td></tr><tr><td>Mélanger langue FR/EN dans les instructions</td><td>Confusion du modèle</td><td>Choisir une langue, termes techniques EN OK</td></tr><tr><td>Pas de <code>[CONTRAINTES]</code></td><td>Dérives, hallucinations, verbosité</td><td>Toujours lister 3-5 interdits explicites</td></tr></tbody></table>
 <h3>Pièges spécifiques 2025-2026</h3>
 <ul>
-<li><strong>Context window</strong> : GPT-4o supporte 128k tokens, Claude 5.x jusqu'à 1M, mais la précision décline au-delà de 50k tokens d'input ; éviter de coller des fichiers entiers si non nécessaire.</li>
+<li><strong>Context window</strong> : environ 1M de tokens pour GPT-6, Claude 5.x et les Gemini récents (au 01/01/2027), mais la précision décline et le coût monte avec la longueur ; éviter de coller des fichiers entiers si non nécessaire.</li>
 <li><strong>System vs User prompt</strong> : les instructions de comportement stables vont dans le <code>system prompt</code>, le contenu variable dans le <code>user prompt</code>.</li>
 <li><strong>Few-shot ordering</strong> : placer les exemples les plus représentatifs en dernier (effet de récence).</li>
-<li><strong>JSON mode</strong> : si la sortie doit être du JSON strict, activer le mode <code>response_format: {type: &quot;json_object&quot;}</code> côté API plutôt que de l'imposer via le prompt seul.</li>
+<li><strong>JSON strict</strong> : l'imposer côté API avec un schéma (<code>output_config.format</code> chez Claude, <code>text.format</code> / <code>response_format</code> de type <code>json_schema</code> chez OpenAI) plutôt que via le prompt seul.</li>
 <li><strong>Prompt injection</strong> : si des données externes (fichiers, web) sont injectées, isoler avec des balises claires : <code>&lt;user_data&gt;...&lt;/user_data&gt;</code>.</li>
 </ul>
 <hr>
@@ -199,7 +200,7 @@ sed 's/{{code_python}}/'&quot;$(cat myfile.py)&quot;'/g' prompt.md | pbcopy</cod
 <li><strong>Eval avant déploiement</strong> : tester sur ≥ 10 exemples représentatifs avant usage en production.</li>
 <li><strong>Prompt court + RAG &gt; prompt long</strong> : injecter uniquement le contexte pertinent via retrieval plutôt que tout coller.</li>
 <li><strong>Séparation des responsabilités</strong> : un prompt = une tâche. Chaîner pour les pipelines complexes.</li>
-<li><strong>Commentaires dans le prompt</strong> : les LLM modernes ignorent les commentaires HTML <code>&lt;!-- --&gt;</code> ; utiliser pour documenter sans affecter la sortie.</li>
+<li><strong>Commentaires dans le prompt</strong> : le modèle <strong>lit</strong> les commentaires HTML <code>&lt;!-- --&gt;</code> comme le reste (ils coûtent des tokens, influencent la sortie et peuvent être révélés). Documenter dans un fichier à part, ou retirer les commentaires dans le code avant l'envoi.</li>
 </ul>
 </article>
 </main>

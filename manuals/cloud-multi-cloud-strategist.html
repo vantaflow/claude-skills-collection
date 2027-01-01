@@ -128,31 +128,35 @@ aws resourcegroupstaggingapi get-resources \
 <h3>4. Définir la stratégie de répartition</h3>
 <p><strong>Patterns courants :</strong></p>
 <ul>
-<li><strong>Workload affinity</strong> — chaque cloud héberge ce qu'il fait le mieux (ex : ML sur GCP Vertex AI, SAP sur Azure, analytics sur AWS Redshift)</li>
+<li><strong>Workload affinity</strong> — chaque cloud héberge ce qu'il fait le mieux (ex : ML sur GCP avec Gemini Enterprise Agent Platform, ex-Vertex AI, SAP sur Azure, analytics sur AWS Redshift)</li>
 <li><strong>Segmentation réglementaire</strong> — données sensibles sur cloud souverain (OVHcloud HDS, S3NS…), reste sur hyperscaler</li>
 <li><strong>Burst to cloud</strong> — on-prem principal + cloud pour les pics de charge</li>
 </ul>
 <p><strong>Critères de choix par workload :</strong></p>
-<pre><code>Si workload ML lourd        → GCP (TPU, Vertex AI)
+<pre><code>Si workload ML lourd        → GCP (TPU, Agent Platform ex-Vertex AI)
 Si workload Windows/Active Directory → Azure (AD natif)
 Si workload serverless/event-driven  → AWS Lambda + EventBridge
 Si contrainte souveraineté FR/EU     → OVHcloud / Outscale / S3NS</code></pre>
 <hr>
 <h3>5. Couche d'abstraction et portabilité</h3>
 <p><strong>Infrastructure as Code — Terraform (recommandé)</strong></p>
-<pre><code class="lang-hcl"># modules/compute/main.tf — module portable
-variable &quot;provider&quot; {}  # &quot;aws&quot; | &quot;gcp&quot; | &quot;azure&quot;
+<pre><code class="lang-hcl"># modules/compute/main.tf — une implémentation par cloud, une seule activée
+# (une variable dans `source` exige Terraform 1.15+ et `const = true`)
+variable &quot;cloud&quot; { type = string } # &quot;aws&quot; | &quot;gcp&quot; | &quot;azure&quot;
 
-module &quot;vm&quot; {
-  source = &quot;./providers/${var.provider}&quot;
+module &quot;vm_aws&quot; {
+  source = &quot;./providers/aws&quot;
+  count  = var.cloud == &quot;aws&quot; ? 1 : 0
   name   = var.name
   size   = var.size
-}</code></pre>
+}
+# ... idem pour vm_gcp et vm_azure</code></pre>
 <p><strong>Kubernetes comme couche d'abstraction compute :</strong></p>
 <pre><code class="lang-bash"># Federation de clusters multi-cloud avec Argo CD
 kubectl config use-context aws-prod
 argocd cluster add gcp-prod --name gcp-prod
-argocd app create myapp --dest-server https://gcp-cluster --repo https://git.example.com/myapp</code></pre>
+argocd app create myapp --repo https://git.example.com/myapp --path overlays/prod \
+  --dest-server https://gcp-cluster --dest-namespace myapp</code></pre>
 <p><strong>Éviter les abstractions maison</strong> — préférer des outils éprouvés :</p>
 <table><thead><tr><th>Besoin</th><th>Outil recommandé 2026</th></tr></thead><tbody><tr><td>IaC multi-cloud</td><td>Terraform / OpenTofu</td></tr><tr><td>Container orchestration</td><td>Kubernetes (EKS / GKE / AKS)</td></tr><tr><td>Service mesh inter-cloud</td><td>Istio + multicluster ou Cilium</td></tr><tr><td>Secrets management</td><td>HashiCorp Vault (avec auto-unseal cloud)</td></tr><tr><td>GitOps</td><td>Argo CD</td></tr></tbody></table>
 <hr>
@@ -164,19 +168,21 @@ argocd app create myapp --dest-server https://gcp-cluster --repo https://git.exa
 <li><strong>Peering dédié</strong> (AWS Direct Connect + Azure ExpressRoute + GCP Interconnect) — SLA fort, coût élevé</li>
 <li><strong>SD-WAN overlay</strong> (ex : Aviatrix, Alkira) — abstraction totale, visibilité centralisée</li>
 </ol>
-<pre><code class="lang-bash"># Exemple : VPN inter-cloud AWS ↔ GCP avec Strongswan
+<pre><code class="lang-bash"># Exemple : VPN inter-cloud AWS ↔ GCP entre passerelles managées
 # Sur AWS : créer Customer Gateway avec l'IP publique GCP VPN
 aws ec2 create-customer-gateway \
   --type ipsec.1 \
-  --public-ip &lt;GCP_VPN_IP&gt; \
+  --ip-address &lt;GCP_VPN_IP&gt; \
   --bgp-asn 65000
 
-# Sur GCP : Cloud VPN avec BGP dynamique
+# Sur GCP : HA VPN avec BGP dynamique (Cloud Router et passerelle externe aws-gw déjà créés)
 gcloud compute vpn-tunnels create tunnel-to-aws \
   --region europe-west1 \
-  --peer-address &lt;AWS_VPN_IP&gt; \
+  --vpn-gateway ha-vpn-prod --interface 0 \
+  --peer-external-gateway aws-gw --peer-external-gateway-interface 0 \
+  --router router-prod \
   --ike-version 2 \
-  --shared-secret &lt;SECRET&gt;</code></pre>
+  --shared-secret &quot;$VPN_SHARED_KEY&quot;</code></pre>
 <p><strong>DNS inter-cloud :</strong> utiliser un resolver centralisé (Route53 + Private Zones GCP/Azure peered) ou adopter un mesh DNS comme CoreDNS fédéré.</p>
 <hr>
 <h3>7. Observabilité et gouvernance unifiées</h3>

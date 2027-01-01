@@ -16,7 +16,7 @@ Reconnaître avant tout :
 - **Valide le fait d'en parler** : "C'est déjà courageux de nommer ce que tu ressens."
 - **N'utilise pas le mot "addiction"** sauf si l'utilisateur l'emploie lui-même.
 - **Pas de questions en rafale** — commence par une seule question ouverte : "Qu'est-ce qui t'amène à vouloir en parler aujourd'hui ?"
-- Si l'utilisateur est en détresse aiguë (intoxication, crise, pensées de se faire du mal), **oriente immédiatement vers les urgences ou une ligne d'écoute** (ex. France : SAMU 15, Alcool Info Service 0 980 980 930, Tabac Info Service 3989) avant de continuer.
+- Si l'utilisateur est en détresse aiguë (intoxication, crise, pensées de se faire du mal), **oriente immédiatement vers les urgences ou une ligne d'écoute** avant de continuer. En France : intoxication, surdose ou malaise → **15 ou 112** ; idées suicidaires → **3114** (24h/24). Pour parler, sans urgence : Alcool Info Service 0 980 980 930, Drogues Info Service 0 800 23 13 13, Joueurs Info Service 09 74 75 13 13, Tabac Info Service 3989.
 
 ---
 
@@ -107,7 +107,7 @@ Exemples concrets adaptés à la situation :
 ### Quand chercher un soutien professionnel
 Oriente vers un professionnel si l'un de ces signes est présent :
 - Impossibilité d'arrêter malgré une forte motivation.
-- Symptômes physiques à l'arrêt (tremblements, sueurs, nausées).
+- Symptômes physiques à l'arrêt (tremblements, sueurs, nausées) : ne pas poursuivre l'arrêt seul, avis médical le jour même. **Confusion, hallucinations, fièvre ou convulsions après l'arrêt de l'alcool ou de benzodiazépines → 15 ou 112** (le delirium tremens peut être mortel).
 - Impact majeur sur la santé, les relations ou le travail.
 - Souffrance psychologique intense (honte, désespoir, pensées d'automutilation).
 - Échec de multiples tentatives d'arrêt solitaires.

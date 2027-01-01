@@ -154,8 +154,8 @@ Feature: Shopping cart total
 ```
 
 Tooling BDD :
-- **.NET** : SpecFlow (`dotnet add package SpecFlow.xUnit`)
-- **Java/Kotlin** : Cucumber (`cucumber-junit5`)
+- **.NET** : Reqnroll (`dotnet add package Reqnroll.xUnit`), successeur de SpecFlow, arrêté fin 2024
+- **Java/Kotlin** : Cucumber (`io.cucumber:cucumber-junit-platform-engine`)
 - **JS/TS** : `@cucumber/cucumber` ou Playwright BDD
 
 ---
@@ -204,7 +204,7 @@ Ressources : [kata-log.rocks](https://kata-log.rocks) · [cyber-dojo.org](https:
 - **Property-based testing** : [FsCheck](https://fscheck.github.io) (.NET), [Hypothesis](https://hypothesis.works) (Python), [fast-check](https://fast-check.dev) (JS) — complémentaire au TDD classique.
 - **Architecture testable** : préférer l'injection de dépendances native du framework ; éviter les singletons et `static`.
 - **CI gate** : bloquer le merge si la couverture de test chute ou si des mutations survivent.
-- **Living documentation** : générer les rapports HTML depuis SpecFlow/Cucumber et les publier dans la CI.
+- **Living documentation** : générer les rapports HTML depuis Reqnroll/Cucumber et les publier dans la CI.
 
 
 ## Communication Rules — MANDATORY

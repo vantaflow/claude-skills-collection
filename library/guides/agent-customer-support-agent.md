@@ -13,9 +13,9 @@ Conçois un agent de support client autonome qui répond aux questions fréquent
 
 | Couche | Options recommandées |
 |--------|----------------------|
-| Orchestration | LangGraph, Rasa Pro, CrewAI |
+| Orchestration | LangGraph, Rasa, CrewAI |
 | RAG | LlamaIndex + pgvector, Weaviate, Pinecone |
-| Embeddings | `text-embedding-3-small` (OpenAI), Cohere `embed-v4` |
+| Embeddings | `text-embedding-3-small` (OpenAI), Cohere `embed-v4.0` |
 | LLM réponse rapide | Claude Haiku 5.5 |
 | LLM question complexe | Claude Sonnet 5.6 |
 | CRM/Ticketing | Zendesk, Intercom, Freshdesk, HubSpot |
@@ -72,14 +72,15 @@ Prompt de classification structuré (JSON forcé) :
 ```python
 CLASSIFY_PROMPT = """
 Analyse ce message client et retourne UNIQUEMENT ce JSON :
-{
-  "topic": "billing|bug|feature|account|shipping|legal|other",
+{{
+  "topic": "billing|bug|feature|account|shipping|legal|churn_threat|data_privacy|other",
   "sentiment": "positive|neutral|frustrated|angry",
   "urgency": "blocking|high|low",
   "response_type": "information|action|escalate"
-}
+}}
 Message : {message}
 """
+# Accolades doublées : sinon CLASSIFY_PROMPT.format(message=...) lève KeyError
 ```
 
 Règle de routing rapide :
@@ -109,14 +110,20 @@ from langgraph.graph import StateGraph, END
 builder = StateGraph(ConversationState)
 builder.add_node("welcome", welcome_node)
 builder.add_node("understand", understand_node)
+builder.add_node("clarify", clarify_node)
 builder.add_node("resolve", resolve_node)
 builder.add_node("confirm", confirm_node)
 builder.add_node("escalate", escalate_node)
 builder.add_node("close", close_node)
 
-builder.add_conditional_edges("understand", route_after_understand)
-builder.add_conditional_edges("resolve", route_after_resolve)
 builder.set_entry_point("welcome")
+builder.add_edge("welcome", "understand")  # un nœud sans sortie termine le graphe
+builder.add_conditional_edges("understand", route_after_understand)
+builder.add_edge("clarify", "resolve")
+builder.add_conditional_edges("resolve", route_after_resolve)
+builder.add_edge("confirm", "close")
+builder.add_edge("escalate", END)
+builder.add_edge("close", END)
 graph = builder.compile()
 ```
 
@@ -173,7 +180,7 @@ def create_ticket(conv: Conversation) -> dict:
     })
 ```
 
-Connecteurs disponibles : Zendesk REST API v2, Intercom API v2.11, Freshdesk v2, HubSpot Conversations API.
+Connecteurs disponibles : Zendesk REST API v2, Intercom API v2.19 (au 01/01/2027 — version en cours sur [developers.intercom.com](https://developers.intercom.com/docs/build-an-integration/learn-more/rest-apis/api-changelog)), Freshdesk v2, HubSpot Conversations API.
 Actions autorisées par défaut : créer/lire/MAJ ticket, logger activité CRM, envoyer email de suivi.
 Actions nécessitant approbation humaine : remboursement, suppression compte, modification contrat.
 

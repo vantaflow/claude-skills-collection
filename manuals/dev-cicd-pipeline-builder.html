@@ -122,7 +122,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
-        with: { node-version: '22', cache: npm }
+        with: { node-version: '24', cache: npm }
 
       - run: npm ci
       - run: npm run lint
@@ -137,8 +137,8 @@ jobs:
 trigger: [main, develop]
 pool: { vmImage: ubuntu-latest }
 steps:
-  - task: NodeTool@0
-    inputs: { versionSpec: '22.x' }
+  - task: UseNode@1              # remplace NodeTool@0, déprécié
+    inputs: { version: '24.x' }
   - script: npm ci &amp;&amp; npm run lint &amp;&amp; npm test -- --coverage
     displayName: Build &amp; Test
   - task: PublishTestResults@2
@@ -147,17 +147,19 @@ steps:
       testResultsFiles: '**/test-results.xml'</code></pre>
 <h3>4. Security scan — intégrer dès la CI</h3>
 <pre><code class="lang-yaml"># Trivy (container vulnerabilities)
+# Toujours figer sur un SHA : des étiquettes de cette action ont été remplacées par du code malveillant le 19/03/2026 (GHSA-69fq-xp46-6x23)
       - name: Trivy scan
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.IMAGE_TAG }}
           severity: CRITICAL,HIGH
           exit-code: '1'
 
-# SAST léger avec CodeQL (GitHub Advanced Security)
-      - uses: github/codeql-action/analyze@v3
-        with: { languages: javascript }</code></pre>
-<p>Pour Azure DevOps : utiliser la task <code>CredScan</code> ou l'extension <strong>Microsoft Security DevOps</strong>.</p>
+# SAST léger avec CodeQL (GitHub Advanced Security) — le job demande permissions: security-events: write
+      - uses: github/codeql-action/init@v4
+        with: { languages: javascript-typescript }
+      - uses: github/codeql-action/analyze@v4</code></pre>
+<p>Pour Azure DevOps : l'extension <strong>Microsoft Security DevOps</strong>, et <strong>GitHub Advanced Security for Azure DevOps</strong> pour les secrets (il remplace <code>CredScan</code>, déprécié).</p>
 <h3>5. Pipeline CD — gates et stratégies</h3>
 <p><strong>Gate d'approbation manuelle (GitHub Actions) :</strong></p>
 <pre><code class="lang-yaml">  deploy-prod:
@@ -166,7 +168,7 @@ steps:
       name: production          # configure reviewers dans les Settings GitHub
     runs-on: ubuntu-24.04
     steps:
-      - uses: azure/webapps-deploy@v3
+      - uses: azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383 # v3.0.8
         with:
           app-name: my-app-prod
           publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}</code></pre>
@@ -192,29 +194,29 @@ kubectl patch service app-svc -p '{&quot;spec&quot;:{&quot;selector&quot;:{&quot
 <li><strong>GitLab CI</strong> : <code>CI/CD &gt; Variables</code> avec flag <code>Masked</code> obligatoire</li>
 </ul>
 <p>Règle absolue : aucun secret dans le code ou les artefacts. Scanner avec <code>truffleHog</code> ou <code>git-secrets</code> avant merge.</p>
-<pre><code class="lang-bash"># Scan local avant push
-trufflehog git file://. --since-commit HEAD --only-verified</code></pre>
+<pre><code class="lang-bash"># Scan local avant push : commits absents de main ; code de sortie 183 si un secret est trouvé
+trufflehog git file://. --since-commit main --branch HEAD --results=verified,unknown --fail</code></pre>
 <h3>7. Optimisation build — leviers principaux</h3>
 <pre><code class="lang-yaml"># Cache npm (GitHub Actions)
       - uses: actions/cache@v6
         with:
           path: ~/.npm
           key: ${{ runner.os }}-npm-${{ hashFiles('**/package-lock.json') }}
-          restore-keys: ${{ runner.os }}-npm-
-
-# Jobs parallèles
-  jobs:
-    lint:   { ... }
-    test:   { needs: [] }   # parallèle à lint
-    build:  { needs: [lint, test] }</code></pre>
+          restore-keys: ${{ runner.os }}-npm-</code></pre>
+<pre><code class="lang-yaml"># Jobs parallèles
+jobs:
+  lint:   { ... }
+  test:   { needs: [] }   # parallèle à lint
+  build:  { needs: [lint, test] }</code></pre>
 <p>Pour .NET : activer <code>--configuration Release</code> + cache NuGet via <code>actions/cache</code> sur <code>~/.nuget/packages</code>.</p>
 <h3>8. Notifications</h3>
 <pre><code class="lang-yaml"># Slack en fin de pipeline (succès ou échec)
       - name: Notify Slack
         if: always()
-        uses: slackapi/slack-github-action@v2
+        uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK }}
+          webhook-type: incoming-webhook
           payload: |
             {&quot;text&quot;: &quot;${{ job.status }}: ${{ github.repository }} @ ${{ github.sha }}&quot;}</code></pre>
 <hr>
@@ -222,7 +224,7 @@ trufflehog git file://. --since-commit HEAD --only-verified</code></pre>
 <table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Correction</th></tr></thead><tbody><tr><td>Secrets en clair dans le YAML</td><td>Exposition immédiate</td><td>Toujours via variables masquées ou vault</td></tr><tr><td><code>git push --force</code> sur main sans protection</td><td>Historique corrompu</td><td>Activer branch protection rules + required reviews</td></tr><tr><td>Pipeline monolithique (tout en 1 job)</td><td>Impossible à debugger, pas de parallélisme</td><td>Découper en jobs lint / test / build / deploy</td></tr><tr><td>Deploy direct en prod sans staging</td><td>Régressions en prod</td><td>Toujours staging → approbation → prod</td></tr><tr><td>Image Docker <code>latest</code> en prod</td><td>Non-reproductible, rollback impossible</td><td>Tags immuables : SHA court ou version sémantique</td></tr><tr><td>Caches trop larges (cache sur <code>node_modules/</code>)</td><td>Dépendances corrompues entre branches</td><td>Cache sur <code>~/.npm</code> keyed par lockfile hash</td></tr><tr><td>Tests ignorés si flaky</td><td>Dégradation silencieuse de la qualité</td><td><code>--ci</code> flag (no watch, exit on fail), retry max 2</td></tr></tbody></table>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>Pinning des actions</strong> : utiliser le SHA de commit (<code>uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683</code>) pour éviter les supply-chain attacks.</li>
+<li><strong>Pinning des actions</strong> : utiliser le SHA de commit (<code>uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1</code>) pour éviter les supply-chain attacks.</li>
 <li><strong>SLSA Level 2+</strong> : générer des attestations de build avec <code>attest-build-provenance</code> (GitHub Actions native depuis 2024).</li>
 <li><strong>Ephemeral runners</strong> : préférer les runners éphémères (Actions Large Runners ou Azure VMSS) pour l'isolation des jobs sensibles.</li>
 <li><strong>Fail-fast par défaut</strong> : <code>strategy.fail-fast: true</code> pour les matrices, évite de gâcher des minutes de compute.</li>

@@ -21,7 +21,7 @@ Avant tout filtrage, qualifier le format :
 
 ```bash
 # Détecter rapidement le format
-head -5 app.log | python3 -m json.tool 2>/dev/null || echo "plain text"
+head -n 1 app.log | jq -e . >/dev/null 2>&1 && echo "JSON" || echo "texte brut"
 ```
 
 ### 2. Filtrer par fenêtre temporelle et correlation ID
@@ -62,7 +62,7 @@ Objectifs : top exceptions, spikes, cascading failures.
 
 ```bash
 # Top 10 messages d'erreur (plain text)
-grep "ERROR" app.log | sed 's/.*ERROR //' | sort | uniq -c | sort -rn | head 10
+grep "ERROR" app.log | sed 's/.*ERROR //' | sort | uniq -c | sort -rn | head -n 10
 
 # Fréquence d'erreurs par minute (détecter les spikes)
 grep "ERROR" app.log | awk '{print $1}' | cut -c1-16 | uniq -c
@@ -81,10 +81,11 @@ grep -A 5 "Unhandled exception" app.log | grep "at " | sort | uniq -c | sort -rn
 
 ```bash
 # Suivre un traceId à travers plusieurs fichiers de services
-grep "traceId=abc123" service-a.log service-b.log service-c.log | sort -k1
+# (-h retire le nom du fichier : sinon le tri se fait par fichier et non par date)
+grep -h "traceId=abc123" service-a.log service-b.log service-c.log | sort -k1
 
 # Reconstituer la timeline d'une transaction
-grep "abc123" *.log | awk '{print $1, $2, $NF}' | sort
+grep -h "abc123" *.log | awk '{print $1, $2, $NF}' | sort
 ```
 
 ```kql
@@ -104,8 +105,8 @@ union requests, dependencies, exceptions, traces
 grep "duration=" app.log | grep -oP 'duration=\K[0-9]+' | sort -n | \
   awk 'BEGIN{c=0} {a[c++]=$1} END{print "P50=" a[int(c*0.5)] " P95=" a[int(c*0.95)] " P99=" a[int(c*0.99)]}'
 
-# Identifier les slow SQL queries (EF Core / SqlClient)
-grep "Executed DbCommand" app.log | grep -oP '\(\K[0-9]+(?=ms\))' | awk '$1>1000' | wc -l
+# Compter les requêtes SQL de plus d'1 s (EF Core écrit « 1,234ms », avec une virgule de milliers)
+grep "Executed DbCommand" app.log | grep -oP '\(\K[0-9,]+(?=ms\))' | tr -d ',' | awk '$1>1000' | wc -l
 ```
 
 ```kql
@@ -148,7 +149,7 @@ logger.error('Payment failed', { transactionId: txId, userId, amount });
 | Stack | Quand choisir | Complexité |
 |---|---|---|
 | **ELK** (Elasticsearch + Filebeat + Kibana) | Volume > 10 GB/jour, full-text search | Haute |
-| **Grafana Loki + Promtail** | Déjà sur Grafana/Prometheus, volume modéré | Moyenne |
+| **Grafana Loki + Alloy** (Promtail n'est plus maintenu depuis mars 2026) | Déjà sur Grafana/Prometheus, volume modéré | Moyenne |
 | **Application Insights** (Azure) | App Azure, SDK .NET/Node/Python | Faible |
 | **CloudWatch Logs Insights** | Infra AWS Lambda/ECS/EC2 | Faible |
 | **Seq** | Dev/staging .NET, budget limité | Très faible |
@@ -160,7 +161,7 @@ logger.error('Payment failed', { transactionId: txId, userId, amount });
 requests
 | where timestamp > ago(5m)
 | summarize failed=countif(success==false), total=count()
-| where (failed * 100 / total) > 1
+| where total > 0 and (failed * 100.0 / total) > 1   // 100.0 : sinon division entière, 1,9 % devient 1
 ```
 
 ```yaml
@@ -185,7 +186,7 @@ requests
 
 **Pièges courants :**
 - **Log rotation silencieuse** : le fichier actif est `/app.log`, mais l'erreur cherchée est dans `/app.log.1` de la veille.
-- **Buffering async** : Serilog/NLog avec sink asynchrone peut perdre les derniers logs avant un crash — toujours configurer `flushToDiskInterval` ou `bufferedBatching: false` en prod critique.
+- **Buffering async** : Serilog/NLog avec sink asynchrone peut perdre les derniers logs avant un crash — appeler `Log.CloseAndFlush()` à l'arrêt et dans le gestionnaire d'exception global, et ne pas activer `buffered: true` sur le fichier en prod critique.
 - **Correlation ID absent** : sans traceId, la corrélation multi-service est impossible a posteriori. L'ajouter en middleware dès le début.
 - **Timestamps locaux** : toujours écrire en UTC (`DateTimeOffset.UtcNow`), afficher en local uniquement dans l'UI.
 - **Over-logging en INFO** : noie les vrais signaux ; réserver INFO aux events métier significatifs, pas aux HTTP 200 routiniers.

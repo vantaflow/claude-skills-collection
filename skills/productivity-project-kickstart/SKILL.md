@@ -83,8 +83,9 @@ Phase 4 — Go-live      : J+50          (déploiement prod, monitoring)
 
 Pour les projets tech : créer les milestones directement dans le repo si demandé :
 ```bash
-gh milestone create "Phase 1 — Foundation" --due-date 2026-07-15
-gh milestone create "MVP Go-live" --due-date 2026-08-30
+# gh n'a pas de commande « milestone » : passer par l'API
+gh api repos/{owner}/{repo}/milestones -f title="Phase 1 — Foundation" -f due_on="2027-07-15T00:00:00Z"
+gh api repos/{owner}/{repo}/milestones -f title="MVP Go-live" -f due_on="2027-08-30T00:00:00Z"
 ```
 
 ---
@@ -95,7 +96,7 @@ Matrice minimale :
 
 | Ressource | Qui / Quoi | Disponibilité |
 |---|---|---|
-| Tech Lead | Khalil | 100 % |
+| Tech Lead | Alice | 100 % |
 | Dev backend | À recruter | 80 % dès J+5 |
 | Infrastructure | Cloudflare Workers + D1 | immédiat |
 | Budget CI/CD | 50 $/mois | validé |
@@ -124,7 +125,7 @@ Définir des métriques mesurables, pas des intentions :
 - Temps de réponse API P95 < 200 ms en prod
 - Couverture de tests >= 80 %
 - 0 vulnérabilité critique (OWASP Top 10) au go-live
-- NPS client >= 7/10 à 30 jours post-lancement
+- NPS client >= 30 à 30 jours post-lancement (échelle de -100 à +100)
 - Coût infra mensuel <= budget validé ± 15 %
 ```
 

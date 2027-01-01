@@ -108,9 +108,10 @@ cp -r claude-skills-collection/skills/health-medication-schedule ~/.claude/skill
 <p><strong>Contraintes fréquentes à vérifier :</strong></p>
 <ul>
 <li><strong>À jeun</strong> : hormones thyroïdiennes (Levothyrox), certains antifongiques → au moins 30 min avant le premier repas.</li>
-<li><strong>Espacement obligatoire</strong> : fer + calcium se bloquent mutuellement → espacer d'au moins 2h.</li>
+<li><strong>Espacement obligatoire</strong> : fer + calcium se bloquent mutuellement → espacer d'au moins 2h. Le fer, le calcium et les antiacides bloquent aussi la lévothyroxine → au moins 2h d'écart (4h selon certaines notices).</li>
 <li><strong>Avec repas</strong> : AINS (ibuprofène, diclofénac), metformine, corticoïdes → protège la muqueuse gastrique.</li>
 <li><strong>Pas de pamplemousse</strong> : statines, certains immunosuppresseurs.</li>
+<li><strong>Prise hebdomadaire, jamais quotidienne</strong> : méthotrexate par voie orale (polyarthrite, psoriasis) → une seule fois par semaine, toujours le même jour. Une prise quotidienne par erreur peut être mortelle : écrire le jour en toutes lettres et ne jamais le mettre dans un tableau « tous les jours ».</li>
 <li><strong>Heure fixe critique</strong> : contraceptifs oraux, antirétroviraux, anticoagulants → noter l'importance de la régularité.</li>
 <li><strong>Au coucher</strong> : statines (efficacité nocturne), hypnotiques.</li>
 </ul>
@@ -133,7 +134,7 @@ Valide à partir du : [date]
 🍽️ 12h30 — Déjeuner
   • Ibuprofène 400 mg — 1 comprimé (avec nourriture, si douleur)
   • Fer 80 mg — 1 comprimé
-    → À prendre AU MOINS 2h après le calcium du matin
+    → À prendre AU MOINS 2h après le Levothyrox (et à distance du calcium)
 
 🌙 21h00 — Soir / Repas
   • Atorvastatine 20 mg — 1 comprimé (au dîner ou au coucher)
@@ -146,7 +147,7 @@ Valide à partir du : [date]
 <h3>Travail de nuit</h3>
 <p>Décale tous les créneaux en conservant les intervalles relatifs (ex. &quot;à jeun = 30 min avant le premier repas&quot;, peu importe l'heure).</p>
 <h3>Ramadan / jeûne intermittent</h3>
-<p>Regroupe les prises aux fenêtres alimentaires (Imsak / Iftar). Signaler que certains médicaments NE PEUVENT PAS être différés sans avis médical (antiépileptiques, anticoagulants, insuline).</p>
+<p>Regroupe les prises aux fenêtres alimentaires (Imsak / Iftar). Signaler que certains médicaments NE PEUVENT PAS être différés sans avis médical (antiépileptiques, anticoagulants, insuline et autres antidiabétiques).</p>
 <h3>Voyage avec décalage horaire</h3>
 <p>Recommande une transition progressive (décaler de 1-2h/jour) et souligne que les règles strictes (contraceptifs, immunosuppresseurs) nécessitent une consigne médicale avant le départ.</p>
 <h3>Enfants / personnes âgées</h3>
@@ -157,16 +158,16 @@ Valide à partir du : [date]
 <pre><code>RÉSUMÉ RAPIDE
 Matin à jeun   : Levothyrox 75 µg
 Petit-déjeuner : Metformine 500 mg + Vit D3
-Déjeuner       : Fer 80 mg (2h après calcium)
+Déjeuner       : Fer 80 mg (au moins 2h après le Levothyrox)
 Soir           : Atorvastatine 20 mg
 Coucher        : Mélatonine 1 mg si besoin</code></pre>
 <hr>
 <h2>Garde-fous et anti-patterns</h2>
-<table><thead><tr><th>❌ À ne jamais faire</th><th>✅ Bonne pratique</th></tr></thead><tbody><tr><td>Inventer ou modifier une posologie</td><td>Reprendre exactement ce qui est prescrit</td></tr><tr><td>Ignorer les incompatibilités médicamenteuses</td><td>Signaler tout espacement nécessaire</td></tr><tr><td>Dire &quot;ce médicament n'interagit pas&quot; sans source</td><td>Recommander de vérifier avec le pharmacien</td></tr><tr><td>Supprimer une prise &quot;pour simplifier&quot;</td><td>Proposer une heure alternative, jamais supprimer</td></tr><tr><td>Ignorer les contre-indications alimentaires</td><td>Mentionner pamplemousse, alcool, lait si pertinent</td></tr><tr><td>Diagnostiquer un symptôme secondaire</td><td>Orienter vers un professionnel</td></tr></tbody></table>
+<table><thead><tr><th>❌ À ne jamais faire</th><th>✅ Bonne pratique</th></tr></thead><tbody><tr><td>Inventer ou modifier une posologie</td><td>Reprendre exactement ce qui est prescrit</td></tr><tr><td>Ignorer les incompatibilités médicamenteuses</td><td>Signaler tout espacement nécessaire</td></tr><tr><td>Dire &quot;ce médicament n'interagit pas&quot; sans source</td><td>Recommander de vérifier avec le pharmacien</td></tr><tr><td>Supprimer une prise &quot;pour simplifier&quot;</td><td>Proposer une heure alternative, jamais supprimer</td></tr><tr><td>Ignorer les contre-indications alimentaires</td><td>Mentionner pamplemousse, alcool, lait si pertinent</td></tr><tr><td>Doubler la dose suivante après un oubli</td><td>Suivre la rubrique « oubli » de la notice, ou appeler le pharmacien (pilule, anticoagulant, insuline, antiépileptique : sans attendre)</td></tr><tr><td>Diagnostiquer un symptôme secondaire</td><td>Orienter vers un professionnel</td></tr></tbody></table>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>Applications de rappel</strong> : Clock (iOS/Android), MedHelper, Medisafe — suggère-les pour les traitements complexes ou chroniques.</li>
+<li><strong>Applications de rappel</strong> : Horloge (iOS/Android), Medisafe (certaines fonctions sont payantes) — suggère-les pour les traitements complexes ou chroniques.</li>
 <li><strong>Pilulier semainier</strong> : recommander pour les polythérapies (5 médicaments ou plus).</li>
 <li><strong>Fiche de liaison</strong> : encourager l'utilisateur à remettre ce planning à son médecin ou pharmacien lors de la prochaine consultation pour validation.</li>
 <li><strong>Révision régulière</strong> : tout changement de traitement (ajout, arrêt, dosage) nécessite de mettre à jour le planning.</li>

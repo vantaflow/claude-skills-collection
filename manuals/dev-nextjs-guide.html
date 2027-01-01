@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>dev-nextjs-guide — Manuel d'utilisation | Claude Skills Collection</title>
-<meta name="description" content="Développement d'applications Next.js avec App Router, Server Components, SSR, ISR, API routes et middleware.">
+<meta name="description" content="Développement d'applications Next.js avec App Router, Server Components, SSR, ISR, API routes et proxy (ex-middleware).">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0a0a0f;--bg-card:#12121a;--border:#1e1e30;--text:#e4e4ed;--text-muted:#8888a0;--text-dim:#555570;--accent:#7c5cfc;--accent-light:#9b7fff;--green:#34d399;--cyan:#22d3ee}
@@ -65,7 +65,7 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center;color:v
 <main>
 <span class="badge">💻 Développement</span>
 <h1 class="skill-title">dev-nextjs-guide</h1>
-<p class="lead">Développement d'applications Next.js avec App Router, Server Components, SSR, ISR, API routes et middleware.</p>
+<p class="lead">Développement d'applications Next.js avec App Router, Server Components, SSR, ISR, API routes et proxy (ex-middleware).</p>
 
 
 
@@ -98,17 +98,20 @@ cp -r claude-skills-collection/skills/dev-nextjs-guide ~/.claude/skills/</div><b
 <h1>Guide Next.js (App Router — 2026)</h1>
 <h2>1. Critères de décision stratégique</h2>
 <p><strong>Choix de la stratégie de rendu par page :</strong></p>
-<table><thead><tr><th>Besoin</th><th>Stratégie</th><th>Config</th></tr></thead><tbody><tr><td>Données dynamiques par requête</td><td>SSR</td><td><code>export const dynamic = 'force-dynamic'</code></td></tr><tr><td>Données rarement modifiées</td><td>ISR</td><td><code>export const revalidate = 60</code></td></tr><tr><td>Contenu totalement statique</td><td>SSG</td><td><code>generateStaticParams</code> + cache par défaut</td></tr><tr><td>Interactivité pure, auth client</td><td>CSR</td><td><code>&quot;use client&quot;</code> + SWR/React Query</td></tr><tr><td>Latence critique, edge-compatible</td><td>Edge SSR</td><td><code>export const runtime = 'edge'</code></td></tr></tbody></table>
+<p>Depuis Next.js 16, <code>create-next-app</code> active <strong>Cache Components</strong> (<code>cacheComponents: true</code>). Vérifier <code>next.config.ts</code> avant de choisir : avec cette option, <code>export const dynamic</code>, <code>revalidate</code> et <code>fetchCache</code> provoquent une erreur.</p>
+<table><thead><tr><th>Besoin</th><th>Stratégie</th><th>Avec <code>cacheComponents</code> (défaut des nouveaux projets)</th><th>Sans</th></tr></thead><tbody><tr><td>Données dynamiques par requête</td><td>SSR</td><td>Rien à exporter : lecture non mise en cache, sous <code>&lt;Suspense&gt;</code></td><td><code>export const dynamic = 'force-dynamic'</code></td></tr><tr><td>Données rarement modifiées</td><td>ISR</td><td><code>'use cache'</code> + <code>cacheLife('minutes')</code></td><td><code>export const revalidate = 60</code></td></tr><tr><td>Contenu totalement statique</td><td>SSG</td><td><code>generateStaticParams</code> + <code>'use cache'</code></td><td><code>generateStaticParams</code></td></tr><tr><td>Interactivité pure, auth client</td><td>CSR</td><td><code>&quot;use client&quot;</code> + SWR/React Query</td><td>idem</td></tr></tbody></table>
+<p><code>export const runtime = 'edge'</code> est déprécié : garder le runtime Node.js par défaut.</p>
 <p><strong>Quand utiliser <code>&quot;use client&quot;</code> :</strong> uniquement pour <code>useState</code>, <code>useEffect</code>, event handlers DOM, hooks navigateur (<code>window</code>, <code>localStorage</code>). Tout le reste = Server Component.</p>
 <hr>
 <h2>2. Initialisation du projet</h2>
-<pre><code class="lang-bash"># Next.js 15 avec TypeScript, Tailwind, App Router, ESLint
+<pre><code class="lang-bash"># Next.js 16 (Node 20.9+) avec TypeScript, Tailwind, App Router, ESLint
+# Ajouter --no-cache-components pour garder l'ancien modèle de cache
 npx create-next-app@latest my-app \
   --typescript --tailwind --app --eslint --src-dir --import-alias &quot;@/*&quot;
 
 cd my-app &amp;&amp; npm run dev</code></pre>
-<p><strong>Structure <code>app/</code> recommandée :</strong></p>
-<pre><code>app/
+<p><strong>Structure <code>src/app/</code> recommandée</strong> (<code>next lint</code> n'existe plus : lancer ESLint directement) :</p>
+<pre><code>src/app/
   (marketing)/          # groupe de routes sans segment URL
     page.tsx
     layout.tsx
@@ -124,10 +127,14 @@ cd my-app &amp;&amp; npm run dev</code></pre>
 <hr>
 <h2>3. Server Components — data fetching</h2>
 <pre><code class="lang-tsx">// app/users/page.tsx — Server Component par défaut
+import { cacheLife } from 'next/cache';
+
 async function getUsers() {
-  const res = await fetch('https://api.example.com/users', {
-    next: { revalidate: 60 }, // ISR : re-valide toutes les 60s
-  });
+  'use cache';
+  cacheLife('minutes'); // re-valide toutes les 60 s
+  // Sans cacheComponents : retirer ces deux lignes et passer { next: { revalidate: 60 } } à fetch,
+  // qui ne met rien en cache par défaut
+  const res = await fetch('https://api.example.com/users');
   if (!res.ok) throw new Error('Fetch failed');
   return res.json();
 }
@@ -156,7 +163,11 @@ const CreateUserSchema = z.object({
   email: z.string().email(),
 });
 
-export async function createUser(formData: FormData) {
+type State = { error?: unknown };
+
+export async function createUser(_prev: State, formData: FormData): Promise&lt;State&gt; {
+  // Une Server Action est un endpoint public : vérifier ici la session ET les droits
+  await requireAdmin(); // à écrire : lève une erreur ou redirige
   const parsed = CreateUserSchema.safeParse({
     name: formData.get('name'),
     email: formData.get('email'),
@@ -165,13 +176,24 @@ export async function createUser(formData: FormData) {
 
   await db.user.create({ data: parsed.data });
   revalidatePath('/users'); // invalide le cache de la page
+  return {};
 }</code></pre>
-<pre><code class="lang-tsx">// Utilisation dans un form
-&lt;form action={createUser}&gt;
-  &lt;input name=&quot;name&quot; required /&gt;
-  &lt;input name=&quot;email&quot; type=&quot;email&quot; required /&gt;
-  &lt;button type=&quot;submit&quot;&gt;Créer&lt;/button&gt;
-&lt;/form&gt;</code></pre>
+<pre><code class="lang-tsx">// Utilisation dans un form — composant client, pour afficher l'erreur renvoyée
+'use client';
+import { useActionState } from 'react';
+import { createUser } from '@/app/actions/user';
+
+export function CreateUserForm() {
+  const [state, formAction, pending] = useActionState(createUser, {});
+  return (
+    &lt;form action={formAction}&gt;
+      &lt;input name=&quot;name&quot; required /&gt;
+      &lt;input name=&quot;email&quot; type=&quot;email&quot; required /&gt;
+      {state.error ? &lt;p role=&quot;alert&quot;&gt;Saisie invalide&lt;/p&gt; : null}
+      &lt;button type=&quot;submit&quot; disabled={pending}&gt;Créer&lt;/button&gt;
+    &lt;/form&gt;
+  );
+}</code></pre>
 <hr>
 <h2>5. Route Handlers (API REST)</h2>
 <pre><code class="lang-ts">// app/api/users/[id]/route.ts
@@ -181,7 +203,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise&lt;{ id: string }&gt; }
 ) {
-  const { id } = await params; // Next 15 : params est une Promise
+  const { id } = await params; // params est une Promise (obligatoire depuis Next 16)
   const user = await db.user.findUnique({ where: { id } });
   if (!user) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   return NextResponse.json(user);
@@ -191,16 +213,19 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise&lt;{ id: string }&gt; }
 ) {
+  await requireAdmin(); // comme une Server Action : session et droits vérifiés dans le handler
   const { id } = await params;
   await db.user.delete({ where: { id } });
   return new NextResponse(null, { status: 204 });
 }</code></pre>
 <hr>
-<h2>6. Middleware — auth, redirections, headers</h2>
-<pre><code class="lang-ts">// middleware.ts (racine du projet)
+<h2>6. Proxy (ex-middleware) — redirections, headers</h2>
+<p>Next.js 16 renomme <code>middleware.ts</code> en <code>proxy.ts</code> et la fonction <code>middleware</code> en <code>proxy</code> (ancien nom déprécié ; runtime Node.js, non configurable). Le fichier se place au même niveau que <code>app/</code> : <code>src/proxy.ts</code> avec <code>--src-dir</code>, sinon il est ignoré.</p>
+<pre><code class="lang-ts">// src/proxy.ts
 import { NextRequest, NextResponse } from 'next/server';
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
+  // Contrôle rapide (présence du cookie), jamais la seule protection : voir section 10
   const token = request.cookies.get('session')?.value;
   const isProtected = request.nextUrl.pathname.startsWith('/dashboard');
 
@@ -246,48 +271,50 @@ const inter = Inter({ subsets: ['latin'], display: 'swap' });
   alt=&quot;Hero&quot;
   width={1200}
   height={630}
-  priority // uniquement pour LCP (above the fold)
+  preload // uniquement pour LCP (above the fold) ; remplace `priority`, déprécié dans Next 16
 /&gt;</code></pre>
 <p><strong>Lazy loading composant client lourd :</strong></p>
-<pre><code class="lang-tsx">import dynamic from 'next/dynamic';
+<pre><code class="lang-tsx">'use client'; // `ssr: false` est refusé dans un Server Component
+import dynamic from 'next/dynamic';
 const HeavyChart = dynamic(() =&gt; import('@/components/HeavyChart'), {
   ssr: false, // si besoin de window
   loading: () =&gt; &lt;p&gt;Chargement...&lt;/p&gt;,
 });</code></pre>
 <hr>
 <h2>9. Variables d'environnement</h2>
-<pre><code class="lang-bash"># .env.local
+<pre><code class="lang-ini"># .env.local
 DATABASE_URL=&quot;postgres://...&quot;          # serveur uniquement
 NEXT_PUBLIC_API_URL=&quot;https://api...&quot;   # exposé côté client (préfixe obligatoire)</code></pre>
 <ul>
-<li>Sans <code>NEXT_PUBLIC_</code> → accessible uniquement côté serveur (Server Components, API routes, middleware).</li>
+<li>Sans <code>NEXT_PUBLIC_</code> → accessible uniquement côté serveur (Server Components, API routes, proxy).</li>
 <li>Avec <code>NEXT_PUBLIC_</code> → bundle client. Ne jamais y mettre clés secrètes.</li>
 </ul>
 <hr>
 <h2>10. Garde-fous et anti-patterns</h2>
+<p><strong>Autorisation dans le proxy seulement</strong> — le proxy ne voit que la présence d'un cookie, et un changement de <code>matcher</code> peut le contourner. Vérifier la session et les droits dans chaque Server Action, Route Handler et accès aux données.</p>
 <p><strong>Waterfalls de fetch</strong> — ne jamais faire <code>await</code> en séquence quand les requêtes sont indépendantes. Utiliser <code>Promise.all</code>.</p>
 <p><strong>&quot;use client&quot; trop haut</strong> — ne pas marquer un layout ou une page entière comme client. Pousser <code>&quot;use client&quot;</code> au composant feuille qui a besoin d'interactivité.</p>
 <p><strong>Données sensibles dans les composants client</strong> — ne jamais passer <code>process.env.SECRET_KEY</code> ou tokens JWT à un composant client. Les garder dans les Server Actions ou Route Handlers.</p>
-<p><strong>Oublier <code>revalidatePath</code>/<code>revalidateTag</code> après une mutation</strong> — la page affichera des données périmées après une Server Action.</p>
-<p><strong><code>params</code> non awaité (Next 15)</strong> — <code>params</code> et <code>searchParams</code> sont des Promises dans Next.js 15. Toujours les <code>await</code>.</p>
-<p><strong><code>export const dynamic = 'force-dynamic'</code> sur tout</strong> — désactive le cache partout, détruit les performances. Utiliser uniquement quand les données changent à chaque requête.</p>
+<p><strong>Oublier l'invalidation après une mutation</strong> — la page affichera des données périmées. Dans une Server Action : <code>revalidatePath(chemin)</code> ou <code>updateTag(tag)</code> (effet immédiat). <code>revalidateTag(tag, 'max')</code> exige un second argument depuis Next 16 et sert d'abord l'ancienne donnée.</p>
+<p><strong><code>params</code> non awaité</strong> — <code>params</code>, <code>searchParams</code>, <code>cookies()</code> et <code>headers()</code> sont asynchrones ; l'accès synchrone, toléré dans Next 15, est supprimé dans Next 16. Toujours les <code>await</code>.</p>
+<p><strong><code>export const dynamic = 'force-dynamic'</code> sur tout</strong> (sans <code>cacheComponents</code>) — désactive le cache partout, détruit les performances. Utiliser uniquement quand les données changent à chaque requête.</p>
 <p><strong>Fetch sans gestion d'erreur</strong> — un fetch échoué dans un Server Component non protégé par <code>error.tsx</code> fait planter toute la page.</p>
 <hr>
 <h2>11. Déploiement</h2>
 <pre><code class="lang-bash"># Build de production
-npm run build &amp;&amp; npm start
-
-# Standalone (Docker)
-# next.config.ts
-output: 'standalone'
-
-# Dockerfile minimal
-FROM node:22-alpine AS runner
-COPY --from=builder /app/.next/standalone ./
-COPY --from=builder /app/.next/static ./.next/static
+npm run build &amp;&amp; npm start</code></pre>
+<p>Standalone (Docker) : <code>output: 'standalone'</code> dans <code>next.config.ts</code>, puis l'étape finale du Dockerfile (après une étape <code>builder</code> qui fait <code>npm ci</code> et <code>npm run build</code>) :</p>
+<pre><code class="lang-dockerfile">FROM node:24-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
+COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+COPY --from=builder --chown=node:node /app/public ./public
+USER node
+EXPOSE 3000
 CMD [&quot;node&quot;, &quot;server.js&quot;]</code></pre>
-<p><strong>Vercel</strong> : zéro config — <code>vercel deploy --prod</code>. ISR, Edge Functions et Image Optimization activés automatiquement.</p>
-<p><strong>Self-hosted</strong> : vérifier que <code>HOSTNAME=0.0.0.0</code> est défini pour le serveur standalone (sinon écoute sur localhost seulement).</p>
+<p><strong>Vercel</strong> : zéro config — <code>vercel deploy --prod</code>. ISR et Image Optimization activés automatiquement.</p>
+<p><strong>Self-hosted</strong> : définir <code>HOSTNAME=0.0.0.0</code> pour le serveur standalone. Dans un conteneur, Docker met son identifiant dans <code>HOSTNAME</code>, et le serveur n'écouterait que sur cette adresse.</p>
 </article>
 </main>
 <footer>Fait par <a href="https://github.com/vantaflow" target="_blank">@vantaflow</a> — MIT License</footer>

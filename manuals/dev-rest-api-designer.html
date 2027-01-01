@@ -134,12 +134,12 @@ GET  /orders/{id}/items/{itemId}</code></pre>
 <h3>4. Versioning — choisir sa stratégie</h3>
 <table><thead><tr><th>Stratégie</th><th>Exemple</th><th>Pour</th><th>Contre</th></tr></thead><tbody><tr><td><strong>URL path</strong></td><td><code>/v2/users</code></td><td>Visibilité, cache HTTP natif</td><td>Polluant sémantiquement</td></tr><tr><td><strong>Header</strong></td><td><code>Accept: application/vnd.myapi.v2+json</code></td><td>Propre, REST pur</td><td>Moins discoverable</td></tr><tr><td><strong>Query param</strong></td><td><code>?api-version=2026-01</code></td><td>Simple à tester</td><td>Non standard</td></tr></tbody></table>
 <p>Recommandation par défaut : <strong>URL path</strong> pour API publique, <strong>header</strong> pour API interne/partenaire.</p>
-<p>Politique de dépréciation obligatoire :</p>
-<pre><code>Deprecation: true
-Sunset: Sat, 01 Jan 2027 00:00:00 GMT
+<p>Politique de dépréciation obligatoire (<code>Deprecation</code> : RFC 9745, date Unix précédée de <code>@</code> ; <code>Sunset</code> : RFC 8594) :</p>
+<pre><code>Deprecation: @1798761600
+Sunset: Fri, 31 Dec 2027 23:59:59 GMT
 Link: &lt;https://api.example.com/v3/users&gt;; rel=&quot;successor-version&quot;</code></pre>
-<h3>5. Error handling — RFC 7807 Problem Details</h3>
-<pre><code class="lang-json">HTTP/1.1 422 Unprocessable Entity
+<h3>5. Error handling — RFC 9457 Problem Details (remplace la RFC 7807)</h3>
+<pre><code class="lang-http">HTTP/1.1 422 Unprocessable Content
 Content-Type: application/problem+json
 
 {
@@ -168,7 +168,10 @@ X-API-Key: sk_live_xxxxxxxxxxxx
 
 # OAuth2 Client Credentials (services internes)
 POST /oauth/token
-{ &quot;grant_type&quot;: &quot;client_credentials&quot;, &quot;scope&quot;: &quot;orders:read payments:write&quot; }</code></pre>
+Authorization: Basic base64(client_id:client_secret)
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&amp;scope=orders%3Aread%20payments%3Awrite</code></pre>
 <p>Principes :</p>
 <ul>
 <li>Valider le scope au niveau endpoint (<code>orders:read</code>) ET au niveau ressource (l'utilisateur peut-il accéder à cette commande ?)</li>
@@ -192,11 +195,13 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         '200':
+          description: Utilisateur trouvé
           content:
             application/json:
               schema: { $ref: '#/components/schemas/User' }
-              example: { id: &quot;550e8400-...&quot;, email: &quot;user@example.com&quot; }
+              example: { id: &quot;550e8400-e29b-41d4-a716-446655440000&quot;, email: &quot;user@example.com&quot; }
         '404':
+          description: Utilisateur inexistant
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
@@ -207,7 +212,15 @@ components:
       required: [id, email]
       properties:
         id: { type: string, format: uuid }
-        email: { type: string, format: email }</code></pre>
+        email: { type: string, format: email }
+    ProblemDetail:
+      type: object
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }</code></pre>
 <p>Générer la spec avant le code (contract-first) avec Stoplight, Redocly ou directement dans le repo.</p>
 <h3>8. Idempotence et sécurité des opérations critiques</h3>
 <p>Pour les POST non-idempotents (paiement, création de commande) :</p>
@@ -218,10 +231,10 @@ Idempotency-Key: a1b2c3d4-e5f6-...   # UUID généré côté client
 → Même clé = même réponse, pas de double débit</code></pre>
 <hr>
 <h2>Anti-patterns et pièges</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Solution</th></tr></thead><tbody><tr><td><code>POST /getUsers</code></td><td>Verbe dans l'URL</td><td><code>GET /users</code></td></tr><tr><td>Retourner 200 avec <code>{ &quot;error&quot;: true }</code></td><td>Masque les erreurs aux proxies et clients HTTP</td><td>Utiliser les codes HTTP corrects</td></tr><tr><td>Exposer l'ID incrémental de la DB</td><td>Enumeration attack, couplage schema</td><td>UUID v4 ou ULID</td></tr><tr><td>Imbrication &gt; 2 niveaux</td><td><code>/a/{id}/b/{id}/c/{id}</code> ingérable</td><td>Ressource plate + filtre : <code>GET /c?b_id=x</code></td></tr><tr><td>Ignorer les IDs de corrélation</td><td>Debugging impossible en prod</td><td><code>X-Request-Id</code> en entrée, retourné en réponse</td></tr><tr><td>Pas de rate limiting documenté</td><td>Clients en boucle infinie sur 429</td><td>Header <code>X-RateLimit-Limit</code>, <code>X-RateLimit-Remaining</code>, <code>Retry-After</code></td></tr><tr><td>Réponses différentes pour le même endpoint</td><td><code>GET /users</code> renvoie tantôt array, tantôt objet</td><td>Toujours <code>{ &quot;data&quot;: [...] }</code> enveloppé</td></tr><tr><td><code>DELETE</code> qui renvoie 200 + body</td><td>Non cohérent avec l'idempotence</td><td>204 No Content</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Solution</th></tr></thead><tbody><tr><td><code>POST /getUsers</code></td><td>Verbe dans l'URL</td><td><code>GET /users</code></td></tr><tr><td>Retourner 200 avec <code>{ &quot;error&quot;: true }</code></td><td>Masque les erreurs aux proxies et clients HTTP</td><td>Utiliser les codes HTTP corrects</td></tr><tr><td>Exposer l'ID incrémental de la DB</td><td>Enumeration attack, couplage schema</td><td>UUID v4 ou ULID</td></tr><tr><td>Imbrication &gt; 2 niveaux</td><td><code>/a/{id}/b/{id}/c/{id}</code> ingérable</td><td>Ressource plate + filtre : <code>GET /c?b_id=x</code></td></tr><tr><td>Ignorer les IDs de corrélation</td><td>Debugging impossible en prod</td><td><code>X-Request-Id</code> en entrée, retourné en réponse</td></tr><tr><td>Pas de rate limiting documenté</td><td>Clients en boucle infinie sur 429</td><td>Header <code>X-RateLimit-Limit</code>, <code>X-RateLimit-Remaining</code>, <code>Retry-After</code></td></tr><tr><td>Réponses différentes pour le même endpoint</td><td><code>GET /users</code> renvoie tantôt array, tantôt objet</td><td>Toujours <code>{ &quot;data&quot;: [...] }</code> enveloppé</td></tr><tr><td><code>DELETE</code> qui renvoie 200 + body vide ou <code>{}</code></td><td>Le client parse un corps inutile</td><td>204 No Content (200 reste permis avec un vrai contenu)</td></tr></tbody></table>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>Contract-first</strong> : spec OpenAPI committée dans le repo, générée avant l'implémentation, testée avec Schemathesis ou Dredd</li>
+<li><strong>Contract-first</strong> : spec OpenAPI committée dans le repo, générée avant l'implémentation, testée avec Schemathesis (Dredd est archivé depuis novembre 2024)</li>
 <li><strong>Liens HATEOAS légers</strong> : ajouter <code>_links.self</code> et <code>_links.next</code> dans les collections sans surcharger avec HAL complet si inutile</li>
 <li><strong>Versionner les breaking changes seulement</strong> : ajouter un champ est non-breaking ; en retirer, changer un type ou renommer = breaking</li>
 <li><strong><code>ETag</code> + <code>If-None-Match</code></strong> pour les GETs fréquents (réduction bande passante, cache côté client)</li>

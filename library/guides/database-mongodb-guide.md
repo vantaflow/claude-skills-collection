@@ -144,7 +144,7 @@ sh.enableSharding("mydb")
 sh.shardCollection("mydb.events", { userId: 1, createdAt: 1 })
 
 // Vérifier la distribution des chunks
-db.adminCommand({ listShards: 1 })
+db.events.getShardDistribution()
 sh.status()
 ```
 
@@ -154,11 +154,13 @@ sh.status()
 # Opérations en cours et verrous
 mongosh --eval "db.currentOp({ active: true, secs_running: { \$gt: 5 } })"
 
-# Statistiques temps réel
-mongostat --uri "mongodb://user:pass@host:27017"
-mongotop --uri "mongodb://user:pass@host:27017" 10
+# Statistiques temps réel (mot de passe demandé : dans l'URI, il serait visible dans la liste des processus)
+mongostat --uri "mongodb://user@host:27017"
+mongotop --uri "mongodb://user@host:27017" 10
+```
 
-# Activer le profiler (level 2 = toutes les ops, 1 = slow queries)
+```js
+// Activer le profiler (level 2 = toutes les ops, 1 = slow queries)
 db.setProfilingLevel(1, { slowms: 100 })
 db.system.profile.find().sort({ ts: -1 }).limit(5).pretty()
 ```
@@ -170,7 +172,7 @@ db.system.profile.find().sort({ ts: -1 }).limit(5).pretty()
 - **Tableaux non bornés** : un champ `comments: []` qui grandit à l'infini fait exploser la taille du document et dégrade les performances de mise à jour. Utiliser le pattern Subset ou une collection séparée.
 - **$lookup systématique** : en MongoDB, `$lookup` n'est pas gratuit. Si vous faites des jointures sur toutes les requêtes, remettre en question le schéma (embed les données).
 - **Index sur champ de faible cardinalité seul** : un index `{ isDeleted: 1 }` sur un booléen est inutile ; le combiner : `{ isDeleted: 1, createdAt: -1 }`.
-- **Pas de writeConcern sur données critiques** : le défaut `w: 1` ne garantit pas la durabilité sur un replica set. Utiliser `w: "majority"` pour les transactions financières.
+- **writeConcern abaissé à `w: 1` sur données critiques** : une écriture confirmée peut être annulée après une bascule. Le défaut est `w: "majority"` sur la plupart des déploiements (vérifier avec `getDefaultRWConcern`, notamment avec un arbitre) ; l'écrire explicitement pour les transactions financières.
 - **Transactions trop larges** : les transactions multi-documents ont un timeout de 60 s par défaut et génèrent des conflits sous charge. Réduire le périmètre ou repenser le modèle.
 - **$where et $function en production** : évaluation JavaScript côté serveur, pas d'index, injection possible. Utiliser les opérateurs natifs.
 - **Absence de schema validation** : sans JSON Schema, des documents malformés s'insèrent silencieusement. Définir des règles minimales.
@@ -195,7 +197,7 @@ db.createCollection("users", {
 ## Bonnes pratiques 2026
 
 - **Atlas Search** : préférer aux index `text` natifs pour la recherche full-text — meilleure pertinence, fuzzy search, facets, highlighting.
-- **Queryable Encryption** : chiffrement côté client avec possibilité de requêter sur données chiffrées (MongoDB 8+) pour conformité PCI/HIPAA.
+- **Queryable Encryption** : chiffrement côté client avec possibilité de requêter sur données chiffrées (égalité depuis 7.0, plages depuis 8.0, préfixe/suffixe/sous-chaîne depuis 9.0) ; aide à la conformité PCI/HIPAA.
 - **Time Series Collections** : utiliser `timeseries: { timeField, metaField, granularity }` pour les séries temporelles ; compression automatique et index optimisé.
 - **Versioning de schéma** : ajouter un champ `schemaVersion: 1` dans chaque document et gérer la migration lazy (à la lecture) plutôt que batch.
 - **Connection pooling** : configurer `maxPoolSize` selon le nombre de workers applicatifs ; ne jamais créer un nouveau `MongoClient` par requête.

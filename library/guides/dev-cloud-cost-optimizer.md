@@ -24,7 +24,7 @@ aws ce get-cost-and-usage \
 
 **Azure**
 ```bash
-# Résumé de facturation par groupe de ressources
+# Détail de la consommation, ressource par ressource
 az consumption usage list \
   --start-date 2026-05-24 --end-date 2026-06-24 \
   --query "[].{Resource:instanceName, Cost:pretaxCost, Currency:currency}" \
@@ -80,19 +80,18 @@ Utiliser les recommandations natives **avant** de choisir manuellement.
 
 - **AWS** : Compute Optimizer → export CSV des recommandations EC2/RDS/Lambda
 - **Azure** : Advisor → blade "Cost" → recommandations VM/SQL
-- **GCP** : Recommender API → `gcloud recommender recommendations list --recommender=google.compute.instance.MachineTypeRecommender`
+- **GCP** : Recommender API → `gcloud recommender recommendations list --project=<projet> --location=<zone> --recommender=google.compute.instance.MachineTypeRecommender`
 
 Règle de décision :
 - Downsize si l'utilisation peak sur 14 j < 40 % de la capacité provisionnée.
 - Ne pas descendre en dessous de la P95 de la charge (éviter les throttlings).
 - Tester sur staging avant de migrer la prod.
 
-**Terraform — changer le type d'instance sans recréer la ressource**
+**Terraform — changer le type d'instance sans recréer la ressource** (mais avec un arrêt/redémarrage : prévoir la coupure)
 ```hcl
 resource "aws_instance" "api" {
   instance_type = "t3.small"  # Était t3.medium
   # ...
-  lifecycle { create_before_destroy = true }
 }
 ```
 
@@ -147,11 +146,11 @@ Ne pas acheter de réservations avant d'avoir au moins 30 jours d'historique de 
 **Azure — VMSS avec Spot**
 ```bash
 az vmss create --name myVMSS --resource-group myRG \
-  --priority Spot --eviction-policy Deallocate \
+  --image Ubuntu2204 --priority Spot --eviction-policy Deallocate \
   --max-price -1  # prix marché
 ```
 
-Toujours configurer un interruption handler (SIGTERM sur AWS, Azure Scheduled Events).
+Toujours configurer un interruption handler : sur AWS, avis 2 minutes avant par EventBridge ou par les métadonnées de l'instance (`spot/instance-action`) ; sur Azure, Scheduled Events.
 
 ---
 
@@ -161,6 +160,8 @@ Toujours configurer un interruption handler (SIGTERM sur AWS, Azure Scheduled Ev
 ```json
 {
   "Rules": [{
+    "ID": "tiering",
+    "Filter": { "Prefix": "" },
     "Status": "Enabled",
     "Transitions": [
       { "Days": 30, "StorageClass": "STANDARD_IA" },
@@ -182,8 +183,12 @@ resource lifecyclePolicy 'Microsoft.Storage/storageAccounts/managementPolicies@2
         name: 'tiering'
         type: 'Lifecycle'
         definition: {
-          actions: { baseBlob: { tierToCool: { daysAfterModificationGreaterThan: 30 }
-                               , tierToArchive: { daysAfterModificationGreaterThan: 90 } } }
+          actions: {
+            baseBlob: {
+              tierToCool: { daysAfterModificationGreaterThan: 30 }
+              tierToArchive: { daysAfterModificationGreaterThan: 90 }
+            }
+          }
           filters: { blobTypes: ['blockBlob'] }
         }
       }]
@@ -201,7 +206,7 @@ Supprimer les snapshots orphelins : vérifier que le volume source existe encore
 **Scale-to-zero** pour tous les workloads non-continus :
 - AWS Lambda, ECS Fargate (scale to 0 tasks)
 - Azure Container Apps (min replicas: 0)
-- GCP Cloud Run (concurrency 0)
+- GCP Cloud Run (`min-instances` à 0, valeur par défaut)
 
 **Arrêt automatique des envs dev/staging (économies 65-75 %)**
 
@@ -210,20 +215,30 @@ Supprimer les snapshots orphelins : vérifier que le volume source existe encore
 aws events put-rule --schedule-expression "cron(0 19 ? * MON-FRI *)" \
   --name "StopDevInstances"
 
-# Azure — Start/Stop VMs v2 (solution native gratuite)
-az deployment group create --resource-group myRG \
-  --template-uri https://aka.ms/startstopv2deploy
+# Azure — arrêt automatique d'une VM chaque soir (heure UTC, sans rien déployer)
+az vm auto-shutdown --resource-group myRG --name myVM --time 1900
 ```
+
+Pour planifier aussi le démarrage de VM Azure : Start/Stop VMs v2 (Azure Functions ; n'évolue plus, et les services utilisés sont facturés) — https://learn.microsoft.com/azure/azure-functions/start-stop-vms/overview.
 
 **Kubernetes — scale down la nuit**
 ```yaml
-# kube-downscaler ou KEDA
+# KEDA : 0 réplique la nuit, 2 entre 7 h et 20 h (alternative : kube-downscaler)
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
+metadata:
+  name: api-office-hours
 spec:
   minReplicaCount: 0
   scaleTargetRef:
     name: api-deployment
+  triggers:
+    - type: cron
+      metadata:
+        timezone: Europe/Paris
+        start: 0 7 * * 1-5
+        end: 0 20 * * 1-5
+        desiredReplicas: "2"
 ```
 
 ---
@@ -234,13 +249,13 @@ spec:
 ```
 Environment: prod | staging | dev
 Team: backend | frontend | data
-Project: rivora | access | wfc
+Project: boutique | api | crm
 CostCenter: 1234
 ```
 
 **Budgets avec alertes (AWS)**
 ```bash
-aws budgets create-budget --account-id 123456789 --budget '{
+aws budgets create-budget --account-id 123456789012 --budget '{
   "BudgetName": "monthly-prod",
   "BudgetLimit": {"Amount": "5000", "Unit": "USD"},
   "TimeUnit": "MONTHLY",
@@ -251,11 +266,7 @@ aws budgets create-budget --account-id 123456789 --budget '{
 }]'
 ```
 
-**Azure Cost Anomaly Detection**
-```bash
-az costmanagement alert create --scope /subscriptions/{sub-id} \
-  --name anomaly-alert --type Anomaly
-```
+**Azure Cost Anomaly Detection** : portail → Cost Management → *Cost alerts* → ajouter une alerte d'anomalie, ou API *Scheduled Actions* (`Microsoft.CostManagement/scheduledActions`). La CLI `az costmanagement` ne gère que les exports.
 
 Revue mensuelle obligatoire : comparer la facture N vs N-1, valider les recommandations Advisor/Compute Optimizer non traitées.
 

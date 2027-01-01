@@ -10,15 +10,15 @@ description: Développement Java avec Spring Boot, Spring Security et l'écosyst
 ### 1. Initialisation du projet
 
 ```bash
-# Spring Initializr CLI (Spring Boot 3.x, Java 21)
+# Spring Initializr (Spring Boot 4.x, Java 25 LTS). Sans bootVersion, il prend la dernière version stable :
+# la 3.5, dernière série 3.x, n'a plus de correctifs gratuits depuis le 30/06/2026
 curl https://start.spring.io/starter.zip \
   -d type=maven-project \
   -d language=java \
-  -d bootVersion=3.3.0 \
   -d groupId=com.example \
   -d artifactId=myapp \
-  -d javaVersion=21 \
-  -d dependencies=web,data-jpa,security,actuator,validation,flyway \
+  -d javaVersion=25 \
+  -d dependencies=web,data-jpa,security,oauth2-resource-server,actuator,validation,flyway,postgresql \
   -o myapp.zip && unzip myapp.zip
 ```
 
@@ -126,7 +126,7 @@ springdoc:
   show-actuator: false
 ```
 
-### 5. Spring Security (Spring Boot 3.x)
+### 5. Spring Security (Spring Boot 3.x et 4.x)
 
 Configuration minimale JWT Resource Server :
 ```java
@@ -170,9 +170,10 @@ public void handlePayment(PaymentEvent event) {
 Kafka — configuration producer idempotent :
 ```yaml
 spring.kafka.producer:
-  enable-idempotence: true
   acks: all
-  retries: 3
+  properties:
+    enable.idempotence: true      # pas de propriété Spring Boot dédiée : réglage Kafka brut
+    delivery.timeout.ms: 120000   # borne les tentatives, plutôt qu'un petit nombre de retries
 ```
 
 Dead-letter queue : configurer `x-dead-letter-exchange` sur la queue principale + consumer séparé sur la DLQ pour replay manuel.
@@ -192,14 +193,17 @@ Test slice REST :
 class OrderControllerTest {
 
     @Autowired MockMvc mvc;
-    @MockBean OrderService orderService;
+    @MockitoBean OrderService orderService;   // @MockBean a été retiré dans Spring Boot 4
 
     @Test
     void createOrder_returns201() throws Exception {
         given(orderService.create(any())).willReturn(new OrderDto("123"));
         mvc.perform(post("/orders")
+                .with(jwt())   // spring-security-test ; sans lui : 401/403
                 .contentType(APPLICATION_JSON)
-                .content("""{"customerId":"C1","items":[]}"""))
+                .content("""
+                    {"customerId":"C1","items":[{"productId":"P1","quantity":1}]}
+                    """))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.id").value("123"));
     }
@@ -230,7 +234,7 @@ class OrderRepositoryIT {
 management:
   endpoints.web.exposure.include: health,info,prometheus,metrics
   endpoint.health.show-details: when-authorized
-  metrics.export.prometheus.enabled: true
+  prometheus.metrics.export.enabled: true   # et la dépendance micrometer-registry-prometheus
 ```
 
 Corréler logs + traces :
@@ -262,9 +266,9 @@ spring.threads.virtual.enabled: true
 
 ## Bonnes pratiques 2026
 
-- **Java 21 LTS** : records pour DTOs/Value Objects, sealed classes pour hiérarchies fermées, pattern matching dans les `switch`, virtual threads activés par défaut en Spring Boot 3.2+.
-- **Spring Boot 3.3.x** : `ProblemDetail` (RFC 7807) pour les erreurs REST, `@HttpExchange` pour les clients HTTP déclaratifs (remplace Feign dans les nouveaux projets).
-- **GraalVM Native Image** : vérifier la compatibilité des librairies avec `spring-aot-maven-plugin`; tester en CI avec `./mvnw -Pnative test`.
+- **Java 25 LTS** (21 LTS reste pris en charge) : records pour DTOs/Value Objects, sealed classes pour hiérarchies fermées, pattern matching dans les `switch`, virtual threads à activer avec `spring.threads.virtual.enabled: true` (désactivés par défaut).
+- **Spring Boot 4.x** : Jackson 3 (`tools.jackson`), un starter par techno (`spring-boot-starter-webmvc`, `-flyway`…), `ProblemDetail` (RFC 9457, ex-7807) pour les erreurs REST, `@HttpExchange` pour les clients HTTP déclaratifs (remplace Feign dans les nouveaux projets).
+- **GraalVM Native Image** : plugin `native-maven-plugin` (GraalVM Native Build Tools), profil `native` ; tester en CI avec `./mvnw -PnativeTest test`, certaines librairies ne sont pas compatibles.
 - **Observabilité** : préférer OpenTelemetry (OTLP) à Zipkin pour ne pas se lier à un backend; Micrometer 1.12+ supporte OTLP nativement.
 - **Sécurité** : scanner régulièrement les dépendances avec `./mvnw dependency-check:check` (OWASP) ou Dependabot; ne jamais logger les JWT ni les payloads contenant des PII.
 

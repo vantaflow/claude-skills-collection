@@ -123,7 +123,7 @@ ORDER BY n_dead_tup DESC;
 -- Requête lente : toujours EXPLAIN complet
 EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) &lt;votre requête&gt;;</code></pre>
 <p>Critères d'action :</p>
-<table><thead><tr><th>Signal</th><th>Seuil</th><th>Action</th></tr></thead><tbody><tr><td><code>mean_exec_time</code></td><td>&gt; 100 ms</td><td>Analyser plan + index</td></tr><tr><td><code>bloat_pct</code></td><td>&gt; 20 %</td><td>VACUUM FULL ou pg_repack</td></tr><tr><td><code>cache_hit_ratio</code></td><td>&lt; 99 %</td><td>Augmenter <code>shared_buffers</code></td></tr><tr><td><code>seq_scan</code> élevé</td><td>&gt; 1 k/min sur grande table</td><td>Créer un index</td></tr></tbody></table>
+<table><thead><tr><th>Signal</th><th>Seuil</th><th>Action</th></tr></thead><tbody><tr><td><code>mean_exec_time</code></td><td>&gt; 100 ms</td><td>Analyser plan + index</td></tr><tr><td><code>bloat_pct</code> (lignes mortes)</td><td>&gt; 20 %</td><td><code>VACUUM (ANALYZE)</code> et autovacuum plus fréquent ; réécrire la table (<code>pg_repack</code>) seulement si l'espace disque doit être rendu</td></tr><tr><td><code>cache_hit_ratio</code></td><td>&lt; 99 %</td><td>Augmenter <code>shared_buffers</code></td></tr><tr><td><code>seq_scan</code> élevé</td><td>&gt; 1 k/min sur grande table</td><td>Créer un index</td></tr></tbody></table>
 <pre><code class="lang-sql">-- Ratio de cache hits (doit être &gt; 99 %)
 SELECT sum(heap_blks_hit) / nullif(sum(heap_blks_hit + heap_blks_read),0) AS cache_hit_ratio
 FROM pg_statio_user_tables;</code></pre>
@@ -148,8 +148,9 @@ CREATE TABLE events (
     payload JSONB
 ) PARTITION BY RANGE (occurred_at);
 
-CREATE TABLE events_2025 PARTITION OF events
-    FOR VALUES FROM ('2025-01-01') TO ('2026-01-01');
+CREATE TABLE events_2027 PARTITION OF events
+    FOR VALUES FROM ('2027-01-01') TO ('2028-01-01');
+-- Sans partition pour une date, l'INSERT échoue : créer les suivantes à l'avance, ou une partition DEFAULT
 
 -- Activer partition pruning (défaut ON depuis PG 11)
 SET enable_partition_pruning = on;</code></pre>
@@ -172,13 +173,14 @@ checkpoint_completion_target = 0.9
 # Parallélisme (PG 9.6+)
 max_parallel_workers_per_gather = 4
 max_parallel_workers = 8</code></pre>
-<blockquote>Appliquer via <code>ALTER SYSTEM SET param = val;</code> + <code>SELECT pg_reload_conf();</code> (sans redémarrage pour la plupart).</blockquote>
+<blockquote>Appliquer via <code>ALTER SYSTEM SET param = val;</code> + <code>SELECT pg_reload_conf();</code> (sans redémarrage pour la plupart ; <code>shared_buffers</code>, <code>wal_buffers</code>, <code>max_connections</code> et <code>archive_mode</code> exigent un redémarrage).</blockquote>
 <h3>6. VACUUM et autovacuum</h3>
 <pre><code class="lang-sql">-- Forcer un VACUUM ANALYZE sur une table critique
 VACUUM (ANALYZE, VERBOSE) ma_table;
 
 -- VACUUM FULL (bloquant ! utiliser pg_repack en production)
 -- pg_repack -t ma_table -d mabase
+-- PostgreSQL 19+ : REPACK (CONCURRENTLY) ma_table;
 
 -- Ajuster autovacuum par table (évite de le désactiver globalement)
 ALTER TABLE ma_table SET (
@@ -194,11 +196,10 @@ pg_dump -Fc -Z 5 -d mabase -f mabase_$(date +%Y%m%d).dump
 pg_restore -d mabase_restore --no-owner --no-acl mabase_20260624.dump
 
 # Backup physique (streaming, recommandé production)
-pg_basebackup -h localhost -U replicator -D /mnt/backup/base -Ft -z -Xs -P
-
-# Point-in-time recovery : activer WAL archivage
+pg_basebackup -h localhost -U replicator -D /mnt/backup/base -Ft -z -Xs -P</code></pre>
+<pre><code class="lang-ini"># postgresql.conf — point-in-time recovery : activer l'archivage des WAL (sans écraser un segment existant)
 archive_mode = on
-archive_command = 'cp %p /mnt/wal_archive/%f'</code></pre>
+archive_command = 'test ! -f /mnt/wal_archive/%f &amp;&amp; cp %p /mnt/wal_archive/%f'</code></pre>
 <p>Stratégie recommandée : <code>pgBackRest</code> pour la gestion des WAL, rétention et restore PITR automatisés.</p>
 <h3>8. JSONB — bonnes pratiques 2026</h3>
 <pre><code class="lang-sql">-- Extraire une valeur

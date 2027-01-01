@@ -102,7 +102,7 @@ cp -r claude-skills-collection/skills/ai-ml-anomaly-detection-builder ~/.claude/
 <hr>
 <h2>2. Arbre de décision : choisir la méthode</h2>
 <pre><code>Données labellisées suffisantes ?
-├─ OUI → XGBoost / LightGBM avec class_weight + seuil F1-optimal
+├─ OUI → XGBoost / LightGBM avec scale_pos_weight + seuil F1-optimal
 │         (baseline solide, explicable, rapide)
 └─ NON
     ├─ Données tabulaires basses dimensions (&lt; 50 features) ?
@@ -110,7 +110,7 @@ cp -r claude-skills-collection/skills/ai-ml-anomaly-detection-builder ~/.claude/
     │       si résultats insuffisants → One-Class SVM (kernel RBF)
     ├─ Séries temporelles ?
     │   ├─ Courte fenêtre (&lt; 1 h) → SARIMA residuals ou STL decomposition
-    │   └─ Longue séquence → LSTM Autoencoder ou Transformer (TadGAN, Anomaly Transformer)
+    │   └─ Longue séquence → LSTM Autoencoder, GAN (TadGAN) ou Transformer (Anomaly Transformer)
     ├─ Images / texte ?
     │   └─ Autoencoder convolutif ou VAE + seuil sur reconstruction error
     └─ Logs / événements discrets ?
@@ -120,20 +120,23 @@ cp -r claude-skills-collection/skills/ai-ml-anomaly-detection-builder ~/.claude/
 <pre><code class="lang-python">import pandas as pd
 from sklearn.preprocessing import RobustScaler
 
-df = pd.read_parquet(&quot;data/raw.parquet&quot;)
+df = pd.read_parquet(&quot;data/raw.parquet&quot;).set_index(&quot;timestamp&quot;).sort_index()
 
-# 1. Statistiques glissantes (features temporelles)
+# 1. Statistiques glissantes (features temporelles) — fenêtres en temps : &quot;5min&quot;, pas 5 lignes
 for w in [5, 30, 60]:  # minutes
-    df[f&quot;mean_{w}m&quot;] = df[&quot;value&quot;].rolling(w).mean()
-    df[f&quot;std_{w}m&quot;]  = df[&quot;value&quot;].rolling(w).std()
+    df[f&quot;mean_{w}m&quot;] = df[&quot;value&quot;].rolling(f&quot;{w}min&quot;).mean()
+    df[f&quot;std_{w}m&quot;]  = df[&quot;value&quot;].rolling(f&quot;{w}min&quot;).std()
 
 # 2. Ratios / deltas — souvent plus discriminants que la valeur brute
 df[&quot;pct_change&quot;] = df[&quot;value&quot;].pct_change()
-df[&quot;z_score&quot;]    = (df[&quot;value&quot;] - df[&quot;value&quot;].rolling(60).mean()) / df[&quot;value&quot;].rolling(60).std()
+df[&quot;z_score&quot;]    = (df[&quot;value&quot;] - df[&quot;mean_60m&quot;]) / df[&quot;std_60m&quot;]
 
-# 3. Normalisation robuste (insensible aux outliers existants)
+# 3. Normalisation robuste (insensible aux outliers existants) — fit sur le train uniquement
+df = df.dropna(subset=features)
+split = int(len(df) * 0.8)                      # découpage chronologique
 scaler = RobustScaler()
-X = scaler.fit_transform(df[features].dropna())</code></pre>
+X_train = scaler.fit_transform(df[features].iloc[:split])
+X_test  = scaler.transform(df[features].iloc[split:])</code></pre>
 <p><strong>Pièges fréquents en préparation :</strong></p>
 <ul>
 <li>Scaler fitté sur l'ensemble train+test → fuite de données, résultats faussement bons.</li>
@@ -164,17 +167,22 @@ class LSTMAutoencoder(nn.Module):
         self.encoder = nn.LSTM(n_features, hidden, batch_first=True)
         self.bottleneck = nn.Linear(hidden, latent)
         self.expand     = nn.Linear(latent, hidden)
-        self.decoder    = nn.LSTM(hidden, n_features, batch_first=True)
+        self.decoder    = nn.LSTM(hidden, hidden, batch_first=True)
+        # Sortie linéaire : un LSTM seul ne sort que dans [-1, 1] et ne peut pas
+        # reconstruire des données normalisées par RobustScaler
+        self.head       = nn.Linear(hidden, n_features)
 
     def forward(self, x):
-        enc_out, _ = self.encoder(x)
-        h = torch.relu(self.bottleneck(enc_out))
-        h = torch.relu(self.expand(h))
+        _, (h_n, _) = self.encoder(x)
+        z = self.bottleneck(h_n[-1])                    # UN vecteur par séquence : vrai goulot
+        h = torch.relu(self.expand(z)).unsqueeze(1).repeat(1, x.size(1), 1)
         dec_out, _ = self.decoder(h)
-        return dec_out
+        return self.head(dec_out)
 
-# Score = MSE de reconstruction par séquence
-recon_error = ((x_test - model(x_test)) ** 2).mean(dim=(1, 2))</code></pre>
+# Score = MSE de reconstruction par séquence (modèle entraîné sur des séquences normales)
+model.eval()
+with torch.no_grad():
+    recon_error = ((x_test - model(x_test)) ** 2).mean(dim=(1, 2))</code></pre>
 <h3>Baseline statistique (toujours comparer)</h3>
 <pre><code class="lang-python"># Z-score sur fenêtre glissante — souvent suffisant pour séries univariées
 def zscore_anomaly(series, window=60, threshold=3.0):
@@ -189,6 +197,7 @@ def zscore_anomaly(series, window=60, threshold=3.0):
 import numpy as np
 
 # Si labels disponibles : maximiser F1 ou recall à precision minimale acceptable
+# y_true et scores viennent du jeu de VALIDATION : calibrer sur le test fausse l'évaluation de l'étape 6
 precision, recall, thresholds = precision_recall_curve(y_true, scores)
 min_precision = 0.30  # tolérance aux faux positifs
 mask = precision[:-1] &gt;= min_precision
@@ -246,11 +255,14 @@ for msg in consumer:
 <h2>8. Monitorer et itérer</h2>
 <pre><code class="lang-python"># Calculer le Population Stability Index (PSI) pour détecter le drift
 def psi(expected, actual, buckets=10):
-    def scale(x):
-        counts, _ = np.histogram(x, bins=buckets)
-        return (counts + 1e-9) / len(x)  # éviter division par 0
-    e, a = scale(expected), scale(actual)
-    return np.sum((a - e) * np.log(a / e))
+    # Mêmes bornes pour les deux échantillons (quantiles de la référence) :
+    # des bornes recalculées sur chacun masqueraient le décalage
+    edges = np.quantile(expected, np.linspace(0, 1, buckets + 1)[1:-1])
+    def share(x):
+        counts = np.bincount(np.searchsorted(edges, x), minlength=buckets)
+        return np.clip(counts / len(x), 1e-4, None)  # éviter log(0)
+    e, a = share(expected), share(actual)
+    return float(np.sum((a - e) * np.log(a / e)))
 
 psi_score = psi(scores_train, scores_production_last_week)
 # PSI &gt; 0.2 → recalibration urgente ; 0.1–0.2 → surveiller</code></pre>
@@ -262,7 +274,7 @@ psi_score = psi(scores_train, scores_production_last_week)
 </ul>
 <hr>
 <h2>Anti-patterns et garde-fous</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td>Scaler fitté sur tout le dataset</td><td>Data leakage, faux bons résultats</td><td>Fit scaler uniquement sur train</td></tr><tr><td>Contamination Isolation Forest = 0.5 par défaut</td><td>Trop d'anomalies détectées</td><td>Estimer le vrai ratio ou utiliser <code>score_samples</code> + seuil manuel</td></tr><tr><td>Évaluer uniquement sur accuracy</td><td>Ignorer toutes les vraies anomalies</td><td>AUC-PR obligatoire</td></tr><tr><td>Threshold codé en dur sans monitoring</td><td>Dérive silencieuse en prod</td><td>PSI + recalibration périodique</td></tr><tr><td>Un seul détecteur en production</td><td>Point de défaillance unique</td><td>Ensemble : vote majoritaire sur 2-3 détecteurs</td></tr><tr><td>Entraîner avec anomalies dans le set (semi-supervisé)</td><td>Modèle apprend à ne pas les détecter</td><td>Nettoyer le train set des anomalies connues</td></tr><tr><td>Négliger l'heure/jour comme feature</td><td>Faux positifs sur trafic nuit/weekend</td><td>Ajouter features calendaires systématiquement</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td>Scaler fitté sur tout le dataset</td><td>Data leakage, faux bons résultats</td><td>Fit scaler uniquement sur train</td></tr><tr><td><code>contamination</code> d'Isolation Forest choisi au hasard (défaut <code>&quot;auto&quot;</code>, maximum 0.5)</td><td>Trop ou trop peu d'anomalies signalées par <code>predict</code></td><td>Estimer le vrai ratio ou utiliser <code>score_samples</code> + seuil manuel</td></tr><tr><td>Évaluer uniquement sur accuracy</td><td>Ignorer toutes les vraies anomalies</td><td>AUC-PR obligatoire</td></tr><tr><td>Threshold codé en dur sans monitoring</td><td>Dérive silencieuse en prod</td><td>PSI + recalibration périodique</td></tr><tr><td>Un seul détecteur en production</td><td>Point de défaillance unique</td><td>Ensemble : vote majoritaire sur 2-3 détecteurs</td></tr><tr><td>Entraîner avec anomalies dans le set (semi-supervisé)</td><td>Modèle apprend à ne pas les détecter</td><td>Nettoyer le train set des anomalies connues</td></tr><tr><td>Négliger l'heure/jour comme feature</td><td>Faux positifs sur trafic nuit/weekend</td><td>Ajouter features calendaires systématiquement</td></tr></tbody></table>
 <hr>
 <h2>Bibliothèques clés (2026)</h2>
 <pre><code class="lang-bash">pip install scikit-learn pyod river           # classiques + streaming
@@ -272,7 +284,7 @@ pip install stumpy                           # matrix profile (séries temporell
 pip install drain3                           # parsing de logs</code></pre>
 <ul>
 <li><strong>PyOD</strong> : 40+ algorithmes unifiés, API sklearn-compatible.</li>
-<li><strong>Alibi-Detect</strong> : drift detection + outlier, prêt production.</li>
+<li><strong>Alibi-Detect</strong> : drift detection + outlier. Licence Business Source License 1.1, et non open source : vérifier ses conditions avant un usage commercial en production (alternative Apache 2.0 pour le drift : <code>evidently</code>).</li>
 <li><strong>River</strong> : détection en ligne (streaming), mise à jour incrémentale.</li>
 <li><strong>Stumpy</strong> : Matrix Profile, excellent pour motifs répétitifs dans les séries temporelles.</li>
 </ul>

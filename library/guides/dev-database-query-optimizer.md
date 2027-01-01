@@ -72,9 +72,10 @@ CREATE INDEX idx_orders_pending
   ON orders (created_at)
   WHERE status = 'pending';
 
--- Index composite : ordre des colonnes = sélectivité décroissante
--- Bon : (user_id, status)   -- user_id très sélectif
--- Mauvais : (status, user_id) -- status peu sélectif en tête
+-- Index composite : d'abord les colonnes filtrées par égalité, puis celle du tri ou de la plage
+-- WHERE user_id = 42 AND created_at > '2026-01-01'
+-- Bon : (user_id, created_at)     -- égalité, puis plage
+-- Mauvais : (created_at, user_id) -- la plage en tête oblige à parcourir toute la période
 ```
 
 ### 3.2 Réécriture de requêtes
@@ -131,7 +132,7 @@ WHERE o.status = 'pending';
 ```sql
 -- Pré-filtrer avant d'agréger
 -- AVANT
-SELECT user_id, COUNT(*) FROM orders GROUP BY user_id HAVING status = 'done';
+SELECT user_id, COUNT(*) FROM orders GROUP BY user_id, status HAVING status = 'done';
 -- APRÈS
 SELECT user_id, COUNT(*) FROM orders WHERE status = 'done' GROUP BY user_id;
 
@@ -152,7 +153,9 @@ SELECT user_id, COUNT(*) FROM recent GROUP BY user_id;
 - **Materialized views** : requêtes OLAP lourdes exécutées en tâche de fond
   ```sql
   CREATE MATERIALIZED VIEW daily_revenue AS
-    SELECT DATE(created_at), SUM(total_amount) FROM orders GROUP BY 1;
+    SELECT DATE(created_at) AS day, SUM(total_amount) AS revenue FROM orders GROUP BY 1;
+  -- CONCURRENTLY exige un index unique sur la vue
+  CREATE UNIQUE INDEX ON daily_revenue (day);
   -- Rafraîchir périodiquement
   REFRESH MATERIALIZED VIEW CONCURRENTLY daily_revenue;
   ```
@@ -187,7 +190,7 @@ EXPLAIN (ANALYZE, BUFFERS) <requête_après>;
 
 **Métriques à comparer** :
 - Temps d'exécution moyen (p50 / p95 / p99)
-- `shared_hit` vs `shared_read` (cache disque vs RAM)
+- `shared hit` vs `shared read` (pages trouvées en mémoire vs lues hors du cache de PostgreSQL)
 - Nombre de rows scannées vs retournées
 - Nombre de lock waits
 
@@ -196,7 +199,7 @@ EXPLAIN (ANALYZE, BUFFERS) <requête_après>;
 ## Garde-fous / Anti-patterns / Pièges
 
 - **Ne pas créer d'index en masse** : chaque index ralentit INSERT/UPDATE/DELETE. Cibler les requêtes > 100ms ou fréquence élevée.
-- **EXPLAIN sans ANALYZE** : montre le plan estimé, pas réel. Toujours utiliser `EXPLAIN ANALYZE` pour diagnostiquer.
+- **EXPLAIN sans ANALYZE** : montre le plan estimé, pas réel. Toujours utiliser `EXPLAIN ANALYZE` pour diagnostiquer. Attention : il exécute vraiment la requête ; entourer un `INSERT`/`UPDATE`/`DELETE` de `BEGIN; … ROLLBACK;`.
 - **Optimiser sans mesurer** : noter le temps baseline avant toute modification.
 - **Index sur colonne de faible cardinalité** (booléen, statut 3 valeurs) : inefficace sauf index partiel.
 - **OR dans WHERE** : peut empêcher l'usage d'index. Réécrire en UNION ALL si possible.

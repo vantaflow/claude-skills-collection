@@ -97,7 +97,7 @@ cp -r claude-skills-collection/skills/agent-claude-code-extension-builder ~/.cla
 <h1 style="margin-top:2.5rem">📖 Manuel</h1>
 <h1>Claude Code Extension Builder</h1>
 <h2>Critères de décision — quel type d'extension créer ?</h2>
-<table><thead><tr><th>Besoin</th><th>Type d'extension</th></tr></thead><tbody><tr><td>Réutiliser un workflow de prompt</td><td><strong>Skill</strong> (SKILL.md)</td></tr><tr><td>Déclencher une action sur événement Claude</td><td><strong>Hook</strong> (<code>.claude/settings.json</code>)</td></tr><tr><td>Exposer un outil externe (DB, API, fs)</td><td><strong>Serveur MCP</strong></td></tr><tr><td>Composer plusieurs skills en une commande</td><td><strong>Slash command custom</strong></td></tr></tbody></table>
+<table><thead><tr><th>Besoin</th><th>Type d'extension</th></tr></thead><tbody><tr><td>Réutiliser un workflow de prompt</td><td><strong>Skill</strong> (SKILL.md)</td></tr><tr><td>Déclencher une action sur événement Claude</td><td><strong>Hook</strong> (<code>.claude/settings.json</code>)</td></tr><tr><td>Exposer un outil externe (DB, API, fs)</td><td><strong>Serveur MCP</strong></td></tr><tr><td>Composer plusieurs skills en une commande</td><td><strong>Skill lancé par <code>/nom</code></strong> (remplace les slash commands custom)</td></tr></tbody></table>
 <hr>
 <h2>Workflow en étapes</h2>
 <h3>1. Analyser le besoin</h3>
@@ -126,18 +126,18 @@ description: Une ligne, termine avec les phrases de déclenchement entre guillem
 - Règle 1 (obligatoire, concise).</code></pre>
 <p><strong>Bonnes pratiques :</strong></p>
 <ul>
-<li><code>name</code> = identifiant technique → dossier <code>agent-skills/&lt;category&gt;/&lt;name&gt;/SKILL.md</code>.</li>
+<li><code>name</code> = identifiant technique → dossier <code>.claude/skills/&lt;name&gt;/SKILL.md</code> (projet) ou <code>~/.claude/skills/&lt;name&gt;/SKILL.md</code> (tous tes projets). Ailleurs, Claude Code ne le charge pas.</li>
 <li><code>description</code> : ≤ 2 phrases ; les triggers entre guillemets couvrent les synonymes naturels de l'utilisateur.</li>
-<li>Corps : 80-180 lignes, pas de section <code>## Communication Rules</code> (ajoutée automatiquement).</li>
+<li>Corps : moins de 500 lignes, le détail dans des fichiers annexes. Dans cette collection, pas de section <code>## Communication Rules</code> (ajoutée automatiquement au build).</li>
 <li>Langue : français, termes techniques en anglais.</li>
 </ul>
-<p><strong>Arborescence collection :</strong></p>
-<pre><code>agent-skills/
-  dev/
+<p><strong>Arborescence :</strong></p>
+<pre><code>.claude/
+  skills/
     mon-skill/
       SKILL.md
-  devops/
-    ...</code></pre>
+    autre-skill/
+      ...</code></pre>
 <hr>
 <h3>3. Configurer des Hooks</h3>
 <p>Les hooks interceptent les événements Claude Code pour automatiser des actions.</p>
@@ -157,11 +157,11 @@ description: Une ligne, termine avec les phrases de déclenchement entre guillem
     ],
     &quot;PostToolUse&quot;: [
       {
-        &quot;matcher&quot;: &quot;Write&quot;,
+        &quot;matcher&quot;: &quot;Write|Edit&quot;,
         &quot;hooks&quot;: [
           {
             &quot;type&quot;: &quot;command&quot;,
-            &quot;command&quot;: &quot;npx prettier --write $CLAUDE_TOOL_INPUT_FILE_PATH&quot;
+            &quot;command&quot;: &quot;f=$(jq -r '.tool_input.file_path // empty'); [ -z \&quot;$f\&quot; ] || npx prettier --write \&quot;$f\&quot;&quot;
           }
         ]
       }
@@ -178,68 +178,62 @@ description: Une ligne, termine avec les phrases de déclenchement entre guillem
     ]
   }
 }</code></pre>
-<p><strong>Événements disponibles :</strong> <code>PreToolUse</code>, <code>PostToolUse</code>, <code>Notification</code>, <code>Stop</code>.</p>
-<p><strong>Variables d'environnement injectées :</strong></p>
+<p><strong>Événements courants :</strong> <code>SessionStart</code>, <code>UserPromptSubmit</code>, <code>PreToolUse</code>, <code>PermissionRequest</code>, <code>PostToolUse</code>, <code>Notification</code>, <code>SubagentStop</code>, <code>PreCompact</code>, <code>Stop</code>, <code>SessionEnd</code> (<a href="https://code.claude.com/docs/en/hooks" target="_blank" rel="noopener">liste complète</a>).</p>
+<p><strong>Données reçues :</strong> un objet JSON sur <strong>stdin</strong> (à lire avec <code>jq</code>), pas des variables d'environnement :</p>
 <ul>
-<li><code>CLAUDE_TOOL_NAME</code> — nom de l'outil utilisé</li>
-<li><code>CLAUDE_TOOL_INPUT_FILE_PATH</code> — chemin fichier (si applicable)</li>
-<li><code>CLAUDE_SESSION_ID</code> — id de session en cours</li>
+<li><code>tool_name</code> — nom de l'outil utilisé</li>
+<li><code>tool_input</code> — ses paramètres (<code>.tool_input.file_path</code>, <code>.tool_input.command</code>…)</li>
+<li><code>session_id</code>, <code>cwd</code> — session et dossier en cours</li>
+<li>Seule variable utile : <code>CLAUDE_PROJECT_DIR</code>, pour le chemin de tes scripts.</li>
 </ul>
+<p><strong>Code de sortie :</strong> <code>0</code> = continuer ; <code>2</code> = bloquer l'action (stderr est transmis à Claude) ; tout autre code = erreur <strong>non bloquante</strong>, l'action passe quand même.</p>
 <p><strong>Cas d'usage typiques :</strong></p>
 <ul>
 <li><code>PostToolUse</code> + <code>Write</code> → auto-format, lint, tests unitaires.</li>
 <li><code>PreToolUse</code> + <code>Bash</code> → bloquer des commandes dangereuses (<code>rm -rf</code>).</li>
-<li><code>Stop</code> → notification Slack/Teams à la fin de chaque session.</li>
+<li><code>Stop</code> → notification Slack/Teams à la fin de chaque réponse (<code>SessionEnd</code> pour la fin de session).</li>
 </ul>
 <hr>
 <h3>4. Intégrer un serveur MCP</h3>
-<p><strong>Configuration dans <code>~/.claude/claude_desktop_config.json</code> :</strong></p>
+<p><strong>Configuration dans <code>.mcp.json</code> à la racine du projet</strong> (ou par commande : <code>claude mcp add mon-serveur -- node /chemin/vers/mon-serveur/index.js</code>) — <code>claude_desktop_config.json</code> est le fichier de l'application de bureau, pas de Claude Code :</p>
 <pre><code class="lang-json">{
   &quot;mcpServers&quot;: {
     &quot;mon-serveur&quot;: {
       &quot;command&quot;: &quot;node&quot;,
       &quot;args&quot;: [&quot;/chemin/vers/mon-serveur/index.js&quot;],
       &quot;env&quot;: {
-        &quot;API_KEY&quot;: &quot;xxxx&quot;
+        &quot;API_KEY&quot;: &quot;${API_KEY}&quot;
       }
     }
   }
 }</code></pre>
-<p><strong>Squelette de serveur MCP (Node.js + SDK officiel) :</strong></p>
-<pre><code class="lang-typescript">import { Server } from &quot;@modelcontextprotocol/sdk/server/index.js&quot;;
-import { StdioServerTransport } from &quot;@modelcontextprotocol/sdk/server/stdio.js&quot;;
+<p><strong>Squelette de serveur MCP (Node.js + SDK officiel v2 : <code>npm install @modelcontextprotocol/server zod</code>) :</strong></p>
+<pre><code class="lang-typescript">import { McpServer } from &quot;@modelcontextprotocol/server&quot;;
+import { StdioServerTransport } from &quot;@modelcontextprotocol/server/stdio&quot;;
+import * as z from &quot;zod/v4&quot;;
 
-const server = new Server({ name: &quot;mon-serveur&quot;, version: &quot;1.0.0&quot; }, {
-  capabilities: { tools: {} }
-});
+const server = new McpServer({ name: &quot;mon-serveur&quot;, version: &quot;1.0.0&quot; });
 
-server.setRequestHandler(&quot;tools/list&quot;, async () =&gt; ({
-  tools: [{
-    name: &quot;mon_outil&quot;,
+server.registerTool(
+  &quot;mon_outil&quot;,
+  {
     description: &quot;Description courte de l'outil&quot;,
-    inputSchema: {
-      type: &quot;object&quot;,
-      properties: { param: { type: &quot;string&quot;, description: &quot;Paramètre&quot; } },
-      required: [&quot;param&quot;]
-    }
-  }]
-}));
-
-server.setRequestHandler(&quot;tools/call&quot;, async (request) =&gt; {
-  if (request.params.name === &quot;mon_outil&quot;) {
-    const result = await faireQuelqueChose(request.params.arguments.param);
+    inputSchema: z.object({ param: z.string().describe(&quot;Paramètre&quot;) })
+  },
+  async ({ param }) =&gt; {
+    const result = await faireQuelqueChose(param);
     return { content: [{ type: &quot;text&quot;, text: result }] };
   }
-});
+);
 
 await server.connect(new StdioServerTransport());</code></pre>
 <p><strong>Vérifier la connexion :</strong></p>
 <pre><code class="lang-bash">claude mcp list          # lister les serveurs configurés
-claude mcp get mon-serveur  # détails et outils exposés</code></pre>
+claude mcp get mon-serveur  # configuration et état de connexion (outils : /mcp en session)</code></pre>
 <hr>
 <h3>5. Créer une Slash Command custom</h3>
 <p>Les slash commands combinent plusieurs skills ou enchaînent des instructions complexes.</p>
-<p><strong>Emplacement :</strong> <code>.claude/commands/&lt;nom-commande&gt;.md</code></p>
+<p><strong>Emplacement :</strong> <code>.claude/skills/&lt;nom-commande&gt;/SKILL.md</code>, avec <code>disable-model-invocation: true</code> dans le frontmatter pour que seul l'utilisateur puisse la lancer. L'ancien format <code>.claude/commands/&lt;nom-commande&gt;.md</code>, ci-dessous, fonctionne toujours.</p>
 <pre><code class="lang-markdown"># /mon-workflow
 
 Effectue les étapes suivantes dans l'ordre :
@@ -252,14 +246,14 @@ Arguments : `$ARGUMENTS` (optionnels, transmis à chaque étape).</code></pre>
 <p><strong>Invoquer dans Claude Code :</strong> <code>/mon-workflow</code> ou <code>/mon-workflow fix bug login</code>.</p>
 <hr>
 <h3>6. Tester l'extension</h3>
-<pre><code class="lang-bash"># Lancer Claude Code en mode verbeux pour voir les hooks déclenchés
+<pre><code class="lang-bash"># Journal de débogage pour voir les hooks déclenchés (~/.claude/debug/&lt;session-id&gt;.txt)
 claude --debug
 
 # Tester un skill manuellement
 claude &quot;utilise le skill mon-skill pour analyser ce fichier&quot;
 
 # Valider la structure frontmatter d'un SKILL.md
-head -5 agent-skills/dev/mon-skill/SKILL.md</code></pre>
+head -5 .claude/skills/mon-skill/SKILL.md</code></pre>
 <p><strong>Checklist de validation :</strong></p>
 <ul>
 <li>[ ] Les triggers déclenchent le skill et pas un autre.</li>
@@ -270,13 +264,13 @@ head -5 agent-skills/dev/mon-skill/SKILL.md</code></pre>
 </ul>
 <hr>
 <h2>Garde-fous / Anti-patterns / Pièges</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Correctif</th></tr></thead><tbody><tr><td>Triggers trop génériques (<code>&quot;aide&quot;</code>, <code>&quot;code&quot;</code>)</td><td>Déclenchements non voulus</td><td>Triggers spécifiques de 2-3 mots</td></tr><tr><td>Hook sans gestion d'erreur</td><td>Claude bloqué si le script plante</td><td>`command</td><td></td><td>true<code> ou </code>try/catch`</td></tr><tr><td>MCP server avec timeout élevé</td><td>Ralentissement de toutes les sessions</td><td>Timeout ≤ 5 s, async non-bloquant</td></tr><tr><td>Sections <code>## Communication Rules</code> dans le corps</td><td>Doublon cassant le skill</td><td>Supprimer — section auto-injectée</td></tr><tr><td><code>name</code> avec espaces ou majuscules</td><td>Problème de résolution du skill</td><td>Toujours kebab-case</td></tr><tr><td>Skill &gt; 200 lignes</td><td>Dilution des instructions clés</td><td>Découper en sous-skills dédiés</td></tr><tr><td>Pas de <code>required</code> dans le schema MCP</td><td>Paramètres silencieusement ignorés</td><td>Toujours déclarer <code>required: [...]</code></td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Correctif</th></tr></thead><tbody><tr><td>Triggers trop génériques (<code>&quot;aide&quot;</code>, <code>&quot;code&quot;</code>)</td><td>Déclenchements non voulus</td><td>Triggers spécifiques de 2-3 mots</td></tr><tr><td>Hook de blocage qui sort en code 1</td><td>L'action passe quand même : seul le code 2 bloque</td><td><code>exit 2</code> + raison sur stderr, <code>&quot;onFailure&quot;: &quot;block&quot;</code> ; jamais `\</td><td>\</td><td>true` sur un hook de sécurité</td></tr><tr><td>MCP server avec timeout élevé</td><td>Ralentissement de toutes les sessions</td><td>Timeout ≤ 5 s, async non-bloquant</td></tr><tr><td>Sections <code>## Communication Rules</code> dans le corps (cette collection)</td><td>Doublon</td><td>Supprimer — section ajoutée au build</td></tr><tr><td><code>name</code> avec espaces ou majuscules</td><td>Problème de résolution du skill</td><td>Toujours kebab-case</td></tr><tr><td>Skill &gt; 500 lignes</td><td>Dilution des instructions clés</td><td>Découper en sous-skills dédiés</td></tr><tr><td>Pas de <code>required</code> dans le schema MCP</td><td>Paramètres silencieusement ignorés</td><td>Toujours déclarer <code>required: [...]</code></td></tr></tbody></table>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>Versionner</strong> la collection skills dans Git avec un <code>CHANGELOG.md</code> par skill modifié.</li>
 <li><strong>Un dossier = un skill</strong> : pas de SKILL.md racine regroupant plusieurs skills.</li>
-<li><strong>Nommer les hooks</strong> de façon unique pour faciliter le debug (<code>&quot;id&quot;: &quot;format-on-write&quot;</code>).</li>
+<li><strong>Décrire les hooks</strong> avec <code>statusMessage</code> pour faciliter le debug (<code>&quot;statusMessage&quot;: &quot;Formatage…&quot;</code>) : il n'existe pas de champ <code>id</code>.</li>
 <li><strong>Préférer <code>stdio</code> au <code>http</code></strong> pour les serveurs MCP locaux (pas de gestion de port).</li>
 <li><strong>Documenter les dépendances</strong> dans le SKILL.md lui-même (ex: <code># Prérequis : node ≥ 20, jq</code>).</li>
 <li><strong>Tester en isolation</strong> : désactiver les autres hooks pour valider un hook seul.</li>

@@ -173,7 +173,7 @@ agent-sdk publish ./my-agent --registry https://registry.monentreprise.com</code
 <p><strong>Filtres clés à exposer :</strong></p>
 <ul>
 <li>Catégorie (data, code, communication, productivité, sécurité)</li>
-<li>Modèle requis (claude, gpt-4, gemini…)</li>
+<li>Modèle requis (claude, gpt, gemini…)</li>
 <li>Permissions réseau (réseau autorisé / sandbox strict)</li>
 <li>Licence (open-source / commercial)</li>
 <li>Tier (gratuit / pro)</li>
@@ -235,14 +235,28 @@ Content-Type: application/json
 <li><strong>Revenue sharing</strong> : créateurs touchent 70 % des revenus générés</li>
 </ul>
 <p><strong>Intégration Stripe :</strong></p>
-<pre><code class="lang-python"># Webhook Stripe pour crediter le créateur
+<pre><code class="lang-python"># Webhook Stripe pour créditer le créateur
+import stripe
+from fastapi import HTTPException, Request
+
+client = stripe.StripeClient(STRIPE_API_KEY)
+
 @app.post(&quot;/webhooks/stripe&quot;)
-async def stripe_webhook(event: StripeEvent):
+async def stripe_webhook(request: Request):
+    # Vérifier la signature : sans elle, n'importe qui peut créditer un compte
+    try:
+        event = client.construct_event(
+            await request.body(), request.headers.get(&quot;stripe-signature&quot;), STRIPE_WEBHOOK_SECRET
+        )
+    except (ValueError, stripe.SignatureVerificationError):
+        raise HTTPException(status_code=400)
     if event.type == &quot;invoice.payment_succeeded&quot;:
-        agent_id = event.metadata[&quot;agent_id&quot;]
-        creator_id = get_agent_creator(agent_id)
-        amount = event.amount_paid * 0.70  # 70% pour le créateur
-        credit_creator_wallet(creator_id, amount)</code></pre>
+        invoice = event.data.object
+        agent_id = invoice.metadata[&quot;agent_id&quot;]    # à poser sur la facture à sa création
+        amount = invoice.amount_paid * 70 // 100   # 70 %, en centimes entiers (pas de float)
+        # event.id = clé d'idempotence : Stripe peut livrer deux fois le même événement
+        credit_creator_wallet(get_agent_creator(agent_id), amount, idempotency_key=event.id)
+    return {&quot;received&quot;: True}</code></pre>
 <p>Afficher <strong>coût estimé par invocation</strong> sur la fiche agent (inclure coût LLM sous-jacent + frais marketplace).</p>
 <hr>
 <h2>Étape 8 — Assurance qualité et validation</h2>

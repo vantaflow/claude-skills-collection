@@ -105,8 +105,8 @@ cp -r claude-skills-collection/skills/dev-unit-test-generator ~/.claude/skills/<
 <li>Détecter les branches conditionnelles (if/else, switch, early return, ternaire) — chaque branche = un cas de test distinct.</li>
 </ul>
 <h3>Étape 2 — Choisir le bon framework</h3>
-<table><thead><tr><th>Langage</th><th>Framework principal</th><th>Assertion / Mock</th></tr></thead><tbody><tr><td>TypeScript / JS</td><td><strong>Jest</strong> ou <strong>Vitest</strong> (ESM natif)</td><td><code>@testing-library</code>, <code>vi.mock</code></td></tr><tr><td>Python</td><td><strong>pytest</strong></td><td><code>pytest-mock</code>, <code>unittest.mock</code></td></tr><tr><td>C# / .NET</td><td><strong>xUnit</strong></td><td><code>FluentAssertions</code>, <code>Moq</code> / <code>NSubstitute</code></td></tr><tr><td>Java</td><td><strong>JUnit 5</strong></td><td><code>AssertJ</code>, <code>Mockito</code></td></tr><tr><td>Go</td><td><code>testing</code> stdlib</td><td><code>testify/assert</code>, <code>testify/mock</code></td></tr><tr><td>Rust</td><td><code>#[cfg(test)]</code> intégré</td><td><code>mockall</code> si besoin</td></tr></tbody></table>
-<blockquote>Critère de décision : si le projet a déjà un framework installé, l'utiliser ; si greenfield, préférer Vitest (TS), pytest (Python), xUnit (C#), JUnit 5 (Java).</blockquote>
+<table><thead><tr><th>Langage</th><th>Framework principal</th><th>Assertion / Mock</th></tr></thead><tbody><tr><td>TypeScript / JS</td><td><strong>Jest</strong> ou <strong>Vitest</strong> (ESM natif)</td><td><code>@testing-library</code>, <code>vi.mock</code></td></tr><tr><td>Python</td><td><strong>pytest</strong></td><td><code>pytest-mock</code>, <code>unittest.mock</code></td></tr><tr><td>C# / .NET</td><td><strong>xUnit</strong></td><td><code>FluentAssertions</code> 7.x (la 8+ est payante en usage commercial), <code>Moq</code> / <code>NSubstitute</code></td></tr><tr><td>Java</td><td><strong>JUnit 6</strong> (Java 17+ ; JUnit 5 sinon)</td><td><code>AssertJ</code>, <code>Mockito</code></td></tr><tr><td>Go</td><td><code>testing</code> stdlib</td><td><code>testify/assert</code>, <code>testify/mock</code></td></tr><tr><td>Rust</td><td><code>#[cfg(test)]</code> intégré</td><td><code>mockall</code> si besoin</td></tr></tbody></table>
+<blockquote>Critère de décision : si le projet a déjà un framework installé, l'utiliser ; si greenfield, préférer Vitest (TS), pytest (Python), xUnit (C#), JUnit 6 (Java 17+).</blockquote>
 <h3>Étape 3 — Identifier tous les cas de test</h3>
 <p>Pour chaque méthode publique, couvrir systématiquement :</p>
 <ol>
@@ -184,11 +184,11 @@ it.each([
 pytest --cov=src --cov-report=term-missing --cov-fail-under=80
 
 # TypeScript (Vitest)
-vitest run --coverage          # génère coverage/index.html
+npx vitest run --coverage      # paquet @vitest/coverage-v8 requis ; génère coverage/index.html
 
 # .NET
 dotnet test --collect:&quot;XPlat Code Coverage&quot;
-reportgenerator -reports:coverage.cobertura.xml -targetdir:coverageReport
+reportgenerator &quot;-reports:**/coverage.cobertura.xml&quot; -targetdir:coverageReport
 
 # Java (Maven + JaCoCo)
 mvn test jacoco:report          # target/site/jacoco/index.html</code></pre>
@@ -211,7 +211,7 @@ mvn test jacoco:report          # target/site/jacoco/index.html</code></pre>
 <li><strong>Mutation testing</strong> (<code>Stryker</code> .NET/JS, <code>mutmut</code> Python) : mesure la qualité réelle des assertions, pas juste la couverture de lignes.</li>
 <li><strong>Tests de propriétés</strong> (<code>Hypothesis</code> Python, <code>fast-check</code> JS, <code>FsCheck</code> .NET) pour explorer l'espace des entrées au-delà des cas manuels.</li>
 <li>Placer les tests au plus proche du code : <code>src/services/user.service.spec.ts</code> ou <code>tests/</code> miroir de <code>src/</code> selon la convention du projet.</li>
-<li>Faire tourner les tests en mode watch pendant le développement (<code>vitest</code>, <code>pytest-watch</code>, <code>dotnet watch test</code>).</li>
+<li>Faire tourner les tests en mode watch pendant le développement (<code>vitest</code>, <code>pytest-watcher</code>, <code>dotnet watch test</code>).</li>
 </ul>
 </article>
 </main>

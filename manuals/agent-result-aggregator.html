@@ -118,12 +118,13 @@ class AggregatedResult(BaseModel):
 <pre><code class="lang-python">import asyncio
 
 async def collect(agents: list, timeout: int = 60) -&gt; list:
+    # get_result() renvoie un objet avec .data (dict) et .confidence (0-1)
     tasks = [asyncio.wait_for(a.get_result(), timeout=timeout) for a in agents]
     raw = await asyncio.gather(*tasks, return_exceptions=True)
     return [
         {&quot;agent_id&quot;: agents[i].id, &quot;status&quot;: &quot;failed&quot;, &quot;data&quot;: None, &quot;confidence&quot;: 0.0}
         if isinstance(r, Exception)
-        else {&quot;agent_id&quot;: agents[i].id, &quot;status&quot;: &quot;complete&quot;, &quot;data&quot;: r, &quot;confidence&quot;: r.confidence}
+        else {&quot;agent_id&quot;: agents[i].id, &quot;status&quot;: &quot;complete&quot;, &quot;data&quot;: r.data, &quot;confidence&quot;: r.confidence}
         for i, r in enumerate(raw)
     ]</code></pre>
 <p><strong>Règle :</strong> ne jamais bloquer sur un agent lent. Timeout = SLA de l'agent le plus lent × 1,5.</p>
@@ -190,7 +191,7 @@ def dedup_exact(results: list[dict]) -&gt; list[dict]:
         f&quot;Synthétise en un {output_format} cohérent. &quot;
         f&quot;Résous contradictions, élimine répétitions.\n\n{context}&quot;
     )</code></pre>
-<p><strong>Confiance globale = min des confidences individuelles</strong> (maillon le plus faible), pas la moyenne.</p>
+<p><strong>Confiance globale = min des confidences individuelles</strong> (maillon le plus faible), pas la moyenne. Calculer ce min sur les résultats réellement agrégés : un agent en échec (confiance 0.0) le ramènerait toujours à zéro — le signaler plutôt dans <code>sources</code> et <code>success_rate</code>.</p>
 <hr>
 <h3>7. QA final + formatage</h3>
 <pre><code class="lang-python">def qa_check(result: AggregatedResult) -&gt; list[str]:

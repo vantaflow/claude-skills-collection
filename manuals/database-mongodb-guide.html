@@ -201,17 +201,16 @@ sh.enableSharding(&quot;mydb&quot;)
 sh.shardCollection(&quot;mydb.events&quot;, { userId: 1, createdAt: 1 })
 
 // Vérifier la distribution des chunks
-db.adminCommand({ listShards: 1 })
+db.events.getShardDistribution()
 sh.status()</code></pre>
 <h3>7. Monitorer et diagnostiquer</h3>
 <pre><code class="lang-bash"># Opérations en cours et verrous
 mongosh --eval &quot;db.currentOp({ active: true, secs_running: { \$gt: 5 } })&quot;
 
-# Statistiques temps réel
-mongostat --uri &quot;mongodb://user:pass@host:27017&quot;
-mongotop --uri &quot;mongodb://user:pass@host:27017&quot; 10
-
-# Activer le profiler (level 2 = toutes les ops, 1 = slow queries)
+# Statistiques temps réel (mot de passe demandé : dans l'URI, il serait visible dans la liste des processus)
+mongostat --uri &quot;mongodb://user@host:27017&quot;
+mongotop --uri &quot;mongodb://user@host:27017&quot; 10</code></pre>
+<pre><code class="lang-js">// Activer le profiler (level 2 = toutes les ops, 1 = slow queries)
 db.setProfilingLevel(1, { slowms: 100 })
 db.system.profile.find().sort({ ts: -1 }).limit(5).pretty()</code></pre>
 <h2>Garde-fous et anti-patterns</h2>
@@ -220,7 +219,7 @@ db.system.profile.find().sort({ ts: -1 }).limit(5).pretty()</code></pre>
 <li><strong>Tableaux non bornés</strong> : un champ <code>comments: []</code> qui grandit à l'infini fait exploser la taille du document et dégrade les performances de mise à jour. Utiliser le pattern Subset ou une collection séparée.</li>
 <li><strong>$lookup systématique</strong> : en MongoDB, <code>$lookup</code> n'est pas gratuit. Si vous faites des jointures sur toutes les requêtes, remettre en question le schéma (embed les données).</li>
 <li><strong>Index sur champ de faible cardinalité seul</strong> : un index <code>{ isDeleted: 1 }</code> sur un booléen est inutile ; le combiner : <code>{ isDeleted: 1, createdAt: -1 }</code>.</li>
-<li><strong>Pas de writeConcern sur données critiques</strong> : le défaut <code>w: 1</code> ne garantit pas la durabilité sur un replica set. Utiliser <code>w: &quot;majority&quot;</code> pour les transactions financières.</li>
+<li><strong>writeConcern abaissé à <code>w: 1</code> sur données critiques</strong> : une écriture confirmée peut être annulée après une bascule. Le défaut est <code>w: &quot;majority&quot;</code> sur la plupart des déploiements (vérifier avec <code>getDefaultRWConcern</code>, notamment avec un arbitre) ; l'écrire explicitement pour les transactions financières.</li>
 <li><strong>Transactions trop larges</strong> : les transactions multi-documents ont un timeout de 60 s par défaut et génèrent des conflits sous charge. Réduire le périmètre ou repenser le modèle.</li>
 <li><strong>$where et $function en production</strong> : évaluation JavaScript côté serveur, pas d'index, injection possible. Utiliser les opérateurs natifs.</li>
 <li><strong>Absence de schema validation</strong> : sans JSON Schema, des documents malformés s'insèrent silencieusement. Définir des règles minimales.</li>
@@ -242,7 +241,7 @@ db.createCollection(&quot;users&quot;, {
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>Atlas Search</strong> : préférer aux index <code>text</code> natifs pour la recherche full-text — meilleure pertinence, fuzzy search, facets, highlighting.</li>
-<li><strong>Queryable Encryption</strong> : chiffrement côté client avec possibilité de requêter sur données chiffrées (MongoDB 8+) pour conformité PCI/HIPAA.</li>
+<li><strong>Queryable Encryption</strong> : chiffrement côté client avec possibilité de requêter sur données chiffrées (égalité depuis 7.0, plages depuis 8.0, préfixe/suffixe/sous-chaîne depuis 9.0) ; aide à la conformité PCI/HIPAA.</li>
 <li><strong>Time Series Collections</strong> : utiliser <code>timeseries: { timeField, metaField, granularity }</code> pour les séries temporelles ; compression automatique et index optimisé.</li>
 <li><strong>Versioning de schéma</strong> : ajouter un champ <code>schemaVersion: 1</code> dans chaque document et gérer la migration lazy (à la lecture) plutôt que batch.</li>
 <li><strong>Connection pooling</strong> : configurer <code>maxPoolSize</code> selon le nombre de workers applicatifs ; ne jamais créer un nouveau <code>MongoClient</code> par requête.</li>

@@ -181,7 +181,7 @@ cp -r claude-skills-collection/skills/health-question-builder ~/.claude/skills/<
 <hr>
 <h2>Garde-fous</h2>
 <ul>
-<li>Si l'utilisateur décrit un symptôme urgent (douleur thoracique, difficulté à respirer, confusion, AVC suspected), interrompre le workflow et orienter vers les urgences (15, 15, 18 ou 112 selon le pays).</li>
+<li>Si l'utilisateur décrit un symptôme urgent (douleur thoracique, difficulté à respirer, confusion, suspicion d'AVC), interrompre le workflow et dire d'appeler les secours maintenant (15, 18 ou 112 en France ; sinon le numéro du pays).</li>
 <li>Si la situation semble très anxiogène ou que l'utilisateur semble en détresse, proposer aussi le skill <code>health-red-flag-checker</code> ou <code>psy-anxiety-debrief</code>.</li>
 <li>Ne jamais formuler de diagnostic, même partiel, même sous forme de question suggestive.</li>
 </ul>

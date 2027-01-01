@@ -31,7 +31,7 @@ kafka-topics.sh --bootstrap-server broker:9092 --describe --topic orders.created
 - Enregistrer dans Confluent Schema Registry avec compatibilité `BACKWARD` par défaut
 - Inclure les champs obligatoires : `event_id` (UUID), `event_type`, `occurred_at` (ISO-8601), `source`, `correlation_id`
 
-```json
+```jsonc
 // Avro schema — orders.created
 {
   "type": "record",
@@ -54,13 +54,16 @@ Choisir les garanties selon le besoin :
 | Cas | `acks` | `enable.idempotence` | `transactional.id` |
 |-----|--------|----------------------|--------------------|
 | Fire-and-forget (logs) | `0` | false | — |
-| At-least-once (défaut) | `all` | false | — |
+| At-least-once, sans doublon dû aux renvois du producer (défaut depuis Kafka 3.0) | `all` | true | — |
 | Exactly-once | `all` | true | `txn-{service}-{instance}` |
 
 ```java
 // Producer Java — exactly-once
 Properties props = new Properties();
 props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "broker:9092");
+props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, KafkaAvroSerializer.class);
+props.put("schema.registry.url", "http://schema-registry:8081");
 props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
 props.put(ProducerConfig.ACKS_CONFIG, "all");
 props.put(ProducerConfig.TRANSACTIONAL_ID_CONFIG, "txn-orders-1");
@@ -81,7 +84,7 @@ producer.commitTransaction();
 - Un consumer group par cas d'usage logique (pas par microservice)
 - Commit offset **après** traitement réussi, jamais avant
 - `max.poll.records` : réduire si le traitement par batch est lent (défaut 500)
-- `session.timeout.ms` > temps max de traitement d'un batch
+- `max.poll.interval.ms` (5 min par défaut) > temps max de traitement d'un batch ; `session.timeout.ms` ne surveille que les heartbeats, envoyés en arrière-plan
 
 ```java
 // Consumer Java — commit manuel
@@ -113,10 +116,11 @@ orders.created → payment-service → payments.processed → inventory-service 
 ```
 
 **CDC avec Debezium** — capturer les changements base de données :
-```json
-// connector config (Postgres)
+```jsonc
+// connector config (Postgres) — ajouter database.user et database.password (depuis un coffre)
 {
   "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+  "plugin.name": "pgoutput",
   "database.hostname": "postgres",
   "database.dbname": "mydb",
   "table.include.list": "public.orders",
@@ -134,18 +138,21 @@ orders.created → payment-service → payments.processed → inventory-service 
 ```java
 StreamsBuilder builder = new StreamsBuilder();
 
-// Comptage par client sur fenêtre de 1h (hopping)
+// Comptage par client sur fenêtre de 1h (tumbling : fenêtres fixes, sans chevauchement)
 KStream<String, OrderCreated> orders = builder.stream("orders.created");
-orders
-  .groupByKey()
+// Le topic a pour clé la commande : repasser au client avant de grouper ou de joindre
+KStream<String, OrderCreated> byCustomer =
+    orders.selectKey((orderId, order) -> order.getCustomerId());
+byCustomer
+  .groupByKey(Grouped.with(Serdes.String(), orderSerde))
   .windowedBy(TimeWindows.ofSizeWithNoGrace(Duration.ofHours(1)))
   .count(Materialized.as("orders-per-customer"))
-  .toStream()
-  .to("orders.count-per-customer-1h");
+  .toStream((window, count) -> window.key() + "@" + window.window().start())
+  .to("orders.count-per-customer-1h", Produced.with(Serdes.String(), Serdes.Long()));
 
 // Stream-Table join
 KTable<String, CustomerProfile> profiles = builder.table("customers.profiles");
-orders.join(profiles,
+byCustomer.join(profiles,
     (order, profile) -> enrich(order, profile),
     Joined.with(Serdes.String(), orderSerde, profileSerde))
   .to("orders.enriched");
@@ -171,8 +178,8 @@ Métriques critiques à surveiller :
 
 | Métrique | Outil | Seuil d'alerte |
 |----------|-------|----------------|
-| `kafka.consumer.lag` | JMX / Prometheus | > 10 000 msgs |
-| `under-replicated-partitions` | Kafka MBean | > 0 |
+| Lag du consumer (`records-lag-max`) | JMX / Prometheus | > 10 000 msgs |
+| `UnderReplicatedPartitions` | Kafka MBean | > 0 |
 | `records-error-rate` | Kafka MBean | > 0 |
 | Latence end-to-end | OpenTelemetry | > SLA défini |
 
@@ -181,7 +188,8 @@ Métriques critiques à surveiller :
 kafka-consumer-groups.sh --bootstrap-server broker:9092 \
   --describe --group orders-billing-service
 
-# Reset offset en cas d'incident (dry-run)
+# Reset offset en cas d'incident (dry-run) — consumers du groupe arrêtés ; avec --execute,
+# --to-earliest fait retraiter TOUS les messages conservés : vérifier l'idempotence avant
 kafka-consumer-groups.sh --bootstrap-server broker:9092 \
   --group orders-billing-service --topic orders.created \
   --reset-offsets --to-earliest --dry-run
@@ -206,7 +214,7 @@ kafka-consumer-groups.sh --bootstrap-server broker:9092 \
 - **Consumer group partagé entre envs** (dev/prod sur le même cluster) : les offsets se mélangent. Utiliser des clusters ou des `group.id` stricts par environnement.
 - **Pas de DLT** : un message poison bloque tout le consumer group indéfiniment. Toujours prévoir `topic.DLT`.
 - **Rebalancing fréquent** : souvent dû à `max.poll.interval.ms` trop court ou traitement trop lent. Augmenter `max.poll.interval.ms` ou réduire `max.poll.records`.
-- **Schema sans compatibilité** : un changement de schéma casse les consumers existants. Toujours tester avec `kafka-schema-registry-test-compatibility`.
+- **Schema sans compatibilité** : un changement de schéma casse les consumers existants. Toujours tester avant publication : `POST /compatibility/subjects/<sujet>-value/versions/latest` du Schema Registry, ou le but Maven `schema-registry:test-compatibility`.
 - **`acks=1` sur topics critiques** : perte de données si le leader crashe avant réplication. Utiliser `acks=all` + `min.insync.replicas=2`.
 
 

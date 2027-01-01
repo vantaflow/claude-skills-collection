@@ -194,6 +194,8 @@ class AgentPool:
 
 def fan_in(results: list[TaskResult], strategy: str = &quot;best_confidence&quot;) -&gt; TaskResult:
     valid = [r for r in results if isinstance(r, TaskResult) and r.status == &quot;success&quot;]
+    if not valid:
+        raise RuntimeError(&quot;Aucun sous-agent n'a réussi — escalader au parent&quot;)
     if strategy == &quot;best_confidence&quot;:
         return max(valid, key=lambda r: r.confidence)
     if strategy == &quot;merge&quot;:
@@ -212,18 +214,26 @@ def fan_in(results: list[TaskResult], strategy: str = &quot;best_confidence&quot
         result = task_result.data
     return task_result</code></pre>
 <h3>LangGraph — fan-out déclaratif</h3>
-<pre><code class="lang-python">from langgraph.graph import StateGraph, END
+<pre><code class="lang-python">import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class DelegationState(TypedDict):
+    objective: str
+    # Reducer obligatoire : research et write écrivent dans la même étape
+    # (sinon InvalidUpdateError). Chaque nœud renvoie {&quot;results&quot;: [son_resultat]}
+    results: Annotated[list, operator.add]
 
 def build_delegation_graph():
-    graph = StateGraph(dict)
+    graph = StateGraph(DelegationState)
     graph.add_node(&quot;dispatch&quot;,  dispatch_node)
     graph.add_node(&quot;research&quot;,  research_node)
     graph.add_node(&quot;write&quot;,     write_node)
     graph.add_node(&quot;aggregate&quot;, aggregate_node)
+    graph.add_edge(START,       &quot;dispatch&quot;)
     graph.add_edge(&quot;dispatch&quot;,  &quot;research&quot;)
     graph.add_edge(&quot;dispatch&quot;,  &quot;write&quot;)
-    graph.add_edge(&quot;research&quot;,  &quot;aggregate&quot;)
-    graph.add_edge(&quot;write&quot;,     &quot;aggregate&quot;)
+    graph.add_edge([&quot;research&quot;, &quot;write&quot;], &quot;aggregate&quot;)   # attend les deux branches
     graph.add_edge(&quot;aggregate&quot;, END)
     return graph.compile()</code></pre>
 <hr>
@@ -268,7 +278,7 @@ def reset_circuit(agent_id: str):
 </ul>
 <hr>
 <h2>6. Monitoring et heartbeat</h2>
-<pre><code class="lang-python">from datetime import datetime, timedelta
+<pre><code class="lang-python">from datetime import datetime, timedelta, timezone
 
 class AgentMonitor:
     def __init__(self, timeout_s: int = 30):
@@ -276,11 +286,11 @@ class AgentMonitor:
         self._threshold = timedelta(seconds=timeout_s)
 
     def heartbeat(self, agent_id: str):
-        self._last_seen[agent_id] = datetime.utcnow()
+        self._last_seen[agent_id] = datetime.now(timezone.utc)
 
     def is_alive(self, agent_id: str) -&gt; bool:
         last = self._last_seen.get(agent_id)
-        return bool(last and datetime.utcnow() - last &lt; self._threshold)
+        return bool(last and datetime.now(timezone.utc) - last &lt; self._threshold)
 
     def dead_agents(self) -&gt; list[str]:
         return [aid for aid in self._last_seen if not self.is_alive(aid)]</code></pre>

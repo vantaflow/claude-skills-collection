@@ -117,7 +117,9 @@ WHERE updated_at &gt; :last_run_ts
 ORDER BY updated_at;</code></pre>
 <p><strong>CDC (Change Data Capture)</strong> — Debezium sur PostgreSQL/MySQL/SQL Server, Oracle GoldenGate, AWS DMS. Capturer INSERT/UPDATE/DELETE sans polling. Nécessite que le WAL ou le binlog soit activé.</p>
 <p><strong>Extraction API paginée (Python)</strong> :</p>
-<pre><code class="lang-python">def extract_all_pages(url, headers, page_size=200):
+<pre><code class="lang-python">import requests
+
+def extract_all_pages(url, headers, page_size=200):
     results, cursor = [], None
     while True:
         params = {&quot;limit&quot;: page_size, **({&quot;cursor&quot;: cursor} if cursor else {})}
@@ -138,7 +140,7 @@ ORDER BY updated_at;</code></pre>
 <li><strong>Mapping de codes</strong> — table de correspondance versionnée en base ou fichier YAML.</li>
 <li><strong>Calcul de KPIs</strong> — uniquement en fin de chaîne, sur données propres.</li>
 </ol>
-<pre><code class="lang-sql">-- Déduplication avec window function
+<pre><code class="lang-sql">-- Déduplication avec window function (EXCLUDE : Snowflake, DuckDB ; EXCEPT (rn) sur BigQuery ; ailleurs, lister les colonnes)
 WITH ranked AS (
   SELECT *,
     ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC) AS rn
@@ -180,14 +182,15 @@ def reconcile(src_count: int, dst_count: int, tolerance_pct: float = 0.01):
 <pre><code class="lang-python"># Chargement bulk Snowflake via connector
 conn.cursor().execute(f&quot;&quot;&quot;
   COPY INTO {schema}.{table}
-  FROM @my_stage/{filename}.parquet.gz
+  FROM @my_stage/{filename}.parquet
   FILE_FORMAT = (TYPE=PARQUET)
+  MATCH_BY_COLUMN_NAME = CASE_INSENSITIVE  -- sinon tout le fichier arrive dans une seule colonne VARIANT
   PURGE = TRUE
 &quot;&quot;&quot;)</code></pre>
 <h3>8. Orchestration &amp; monitoring</h3>
 <p><strong>Outils</strong> : Apache Airflow (DAG Python), Dagster (assets), dbt Cloud (scheduling dbt), Prefect, SSIS (on-prem legacy).</p>
 <p><strong>DAG Airflow minimal</strong> :</p>
-<pre><code class="lang-python">from airflow.decorators import dag, task
+<pre><code class="lang-python">from airflow.sdk import dag, task  # Airflow 3 (Airflow 2 : airflow.decorators, plus maintenu depuis avril 2026)
 from pendulum import datetime
 
 @dag(schedule=&quot;0 3 * * *&quot;, start_date=datetime(2026, 1, 1), catchup=False)

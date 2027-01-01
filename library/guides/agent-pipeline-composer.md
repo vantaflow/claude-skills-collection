@@ -86,9 +86,9 @@ Règle : tout stage dont toutes les dépendances sont disponibles **doit** être
 ```python
 async def route(analysis_output: AnalysisOutput) -> str:
     if analysis_output.confidence > 0.8:
-        return "review"       # → stage review complet
+        return "fast_publish" # → confiance haute : publication directe
     else:
-        return "fast_publish" # → publication directe sans review
+        return "review"       # → confiance basse : stage review complet
 
 next_stage_id = await route(output)
 await run_stage(stages[next_stage_id], input=output)
@@ -127,7 +127,7 @@ import json
 from pathlib import Path
 
 class Checkpoint:
-    def __init__(self, run_id: str, path: str = "/tmp/pipeline"):
+    def __init__(self, run_id: str, path: str = "./checkpoints"):  # pas /tmp : vidé au redémarrage
         self.path = Path(path) / f"{run_id}.json"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.state: dict = json.loads(self.path.read_text()) if self.path.exists() else {}
@@ -137,7 +137,10 @@ class Checkpoint:
 
     def save(self, stage_id: str, output: dict):
         self.state[stage_id] = {"status": "done", "output": output}
-        self.path.write_text(json.dumps(self.state, indent=2, default=str))
+        # Écriture atomique : un crash en plein write ne laisse pas un JSON tronqué
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.state, indent=2, default=str))
+        tmp.replace(self.path)
 
     def get_output(self, stage_id: str) -> dict:
         return self.state[stage_id]["output"]
@@ -180,7 +183,7 @@ version = "v2" if random.random() < 0.2 else "v1"
 pipeline = PIPELINE_VERSIONS[version]()
 ```
 
-Toujours nommer les runs avec la version : `run_id = f"{pipeline_id}-{version}-{timestamp}`.
+Toujours nommer les runs avec la version : `run_id = f"{pipeline_id}-{version}-{timestamp}"`.
 
 ### 10. Monitoring et détection des goulots
 
@@ -213,7 +216,7 @@ Métriques clés à exposer : latence par stage, throughput global (items/s), ta
             ┌───────┴───────┐   ← conditional branch
             ▼               ▼
     [Stage E: Review]  [Stage F: FastPublish]
-    (confidence>0.8)   (confidence≤0.8)
+    (confidence≤0.8)   (confidence>0.8)
             │
     Checkpoint ──► JSON / Redis
             │
@@ -229,10 +232,10 @@ Métriques clés à exposer : latence par stage, throughput global (items/s), ta
 
 | Critère | LangGraph | CrewAI | Custom asyncio |
 |---|---|---|---|
-| DAG natif | Oui (StateGraph) | Non (séquentiel) | `asyncio.gather` |
-| Checkpoints | Oui (built-in) | Non | Manuel (JSON/Redis) |
-| Conditional branching | Oui (edges conditionnels) | Limité | Manuel |
-| Stream processing | Oui | Non | Générateurs async |
+| DAG natif | Oui (StateGraph) | Oui avec les Flows (`@listen`, `and_`, `or_`) ; un `Crew` seul est séquentiel ou hiérarchique | `asyncio.gather` |
+| Checkpoints | Oui (checkpointer) | Oui avec les Flows (`@persist`, SQLite par défaut) | Manuel (JSON/Redis) |
+| Conditional branching | Oui (edges conditionnels) | Oui avec les Flows (`@router`) | Manuel |
+| Stream processing | Oui | Oui (`stream=True`) | Générateurs async |
 | Overhead infra | Moyen | Faible | Nul |
 | Courbe d'apprentissage | Élevée | Faible | Nulle |
 | Pipeline versioning | Non | Non | Manuel |

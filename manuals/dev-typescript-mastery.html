@@ -98,7 +98,7 @@ cp -r claude-skills-collection/skills/dev-typescript-mastery ~/.claude/skills/</
 <h1>TypeScript Mastery</h1>
 <h2>1. Configuration — point de départ obligatoire</h2>
 <p><strong>tsconfig.json minimal recommandé (2026) :</strong></p>
-<pre><code class="lang-json">{
+<pre><code class="lang-jsonc">{
   &quot;compilerOptions&quot;: {
     &quot;strict&quot;: true,
     &quot;target&quot;: &quot;ES2022&quot;,
@@ -111,7 +111,7 @@ cp -r claude-skills-collection/skills/dev-typescript-mastery ~/.claude/skills/</
   }
 }</code></pre>
 <p><strong>Critères de choix <code>moduleResolution</code> :</strong></p>
-<table><thead><tr><th>Contexte</th><th>Valeur</th></tr></thead><tbody><tr><td>Vite, esbuild, webpack 5</td><td><code>bundler</code></td></tr><tr><td>Node 18+ natif (ESM)</td><td><code>node16</code> ou <code>nodenext</code></td></tr><tr><td>Lib publiée NPM</td><td><code>node16</code></td></tr><tr><td>Legacy CJS</td><td><code>node</code></td></tr></tbody></table>
+<table><thead><tr><th>Contexte</th><th>Valeur</th></tr></thead><tbody><tr><td>Vite, esbuild, webpack 5</td><td><code>bundler</code></td></tr><tr><td>Node natif (ESM)</td><td><code>node16</code> ou <code>nodenext</code></td></tr><tr><td>Lib publiée NPM</td><td><code>node16</code></td></tr><tr><td>Legacy CJS</td><td><code>node16</code> (<code>node</code>/<code>node10</code> : déprécié en TypeScript 6, supprimé en TypeScript 7)</td></tr></tbody></table>
 <p><strong>Monorepo :</strong> utiliser <code>references</code> + <code>composite: true</code> par package pour éviter que tsc recompile tout.</p>
 <hr>
 <h2>2. Types fondamentaux — choisir la bonne construction</h2>
@@ -136,7 +136,7 @@ function area(s: Shape): number {
   switch (s.kind) {
     case &quot;circle&quot;: return Math.PI * s.radius ** 2;
     case &quot;rect&quot;:   return s.w * s.h;
-    // TS erreur si un cas manque (avec noImplicitReturns)
+    // TS erreur si un cas manque (type de retour annoncé + strict)
   }
 }</code></pre>
 <p><strong><code>type</code> vs <code>interface</code> :</strong></p>
@@ -150,7 +150,7 @@ function area(s: Shape): number {
 type UnwrapPromise&lt;T&gt; = T extends Promise&lt;infer R&gt; ? R : T;
 // UnwrapPromise&lt;Promise&lt;User&gt;&gt; =&gt; User
 
-// Mapped type : rendre tous les champs optionnels et readonly
+// Mapped type récursif : rendre tous les champs readonly
 type DeepReadonly&lt;T&gt; = {
   readonly [K in keyof T]: T[K] extends object ? DeepReadonly&lt;T[K]&gt; : T[K];
 };
@@ -159,7 +159,7 @@ type DeepReadonly&lt;T&gt; = {
 type EventName&lt;T extends string&gt; = `on${Capitalize&lt;T&gt;}`;
 // EventName&lt;&quot;click&quot;&gt; =&gt; &quot;onClick&quot;
 
-// NoUndefined sur les clés optionnelles
+// Rendre obligatoires certaines clés seulement
 type RequiredFields&lt;T, K extends keyof T&gt; = Omit&lt;T, K&gt; &amp; Required&lt;Pick&lt;T, K&gt;&gt;;</code></pre>
 <hr>
 <h2>4. Utility types — référence rapide</h2>
@@ -203,8 +203,8 @@ async function fetchUser(id: UserId): Promise&lt;Result&lt;User&gt;&gt; {
 <pre><code class="lang-typescript">import { z } from &quot;zod&quot;;
 
 const UserSchema = z.object({
-  id: z.string().uuid(),
-  email: z.string().email(),
+  id: z.uuid(),       // Zod 4 ; z.string().uuid() y est déprécié
+  email: z.email(),
   role: z.enum([&quot;admin&quot;, &quot;user&quot;]),
 });
 type User = z.infer&lt;typeof UserSchema&gt;; // source de vérité unique
@@ -248,12 +248,12 @@ import { expectType, expectError } from &quot;tsd&quot;;
 expectType&lt;User&gt;(parseUser(raw));
 expectError(parseUser(123));
 
-// @ts-expect-error — documenter une erreur intentionnelle
+// Documenter une erreur intentionnelle (et être averti quand elle disparaît)
 // @ts-expect-error — version legacy de l'API
 legacyCall();</code></pre>
 <hr>
 <h2>9. Anti-patterns et pièges</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Remède</th></tr></thead><tbody><tr><td><code>any</code> partout</td><td>Désactive le type checker</td><td><code>unknown</code> + narrowing</td></tr><tr><td><code>as Type</code> sans validation</td><td>Cast dangereux silencieux</td><td>Zod parse ou type guard</td></tr><tr><td><code>!</code> non-null assertion</td><td>Exception runtime non détectée</td><td><code>assertDefined()</code> ou <code>?.</code></td></tr><tr><td><code>enum</code> standard</td><td>Génère du JS runtime, tree-shaking difficile</td><td><code>const enum</code> ou union de literals</td></tr><tr><td>Types écrits manuellement dupliquant le schéma DB/API</td><td>Désynchronisation garantie</td><td>Générer depuis OpenAPI / Prisma / Zod</td></tr><tr><td><code>noUncheckedIndexedAccess: false</code></td><td><code>arr[0]</code> peut être <code>undefined</code> sans avertissement</td><td>Activer et gérer le `T \</td><td>undefined`</td></tr><tr><td>Ignorer <code>exactOptionalPropertyTypes</code></td><td><code>{ a?: string }</code> accepte <code>{ a: undefined }</code></td><td>Activer pour distinguer absent vs undefined</td></tr><tr><td><code>Object</code> ou <code>{}</code> comme type générique</td><td>Trop permissif, accepte tout</td><td><code>object</code>, <code>Record&lt;string, unknown&gt;</code></td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Remède</th></tr></thead><tbody><tr><td><code>any</code> partout</td><td>Désactive le type checker</td><td><code>unknown</code> + narrowing</td></tr><tr><td><code>as Type</code> sans validation</td><td>Cast dangereux silencieux</td><td>Zod parse ou type guard</td></tr><tr><td><code>!</code> non-null assertion</td><td>Exception runtime non détectée</td><td><code>assertDefined()</code> ou <code>?.</code></td></tr><tr><td><code>enum</code> standard</td><td>Génère du JS runtime, tree-shaking difficile</td><td>Union de literals ou objet <code>as const</code></td></tr><tr><td>Types écrits manuellement dupliquant le schéma DB/API</td><td>Désynchronisation garantie</td><td>Générer depuis OpenAPI / Prisma / Zod</td></tr><tr><td><code>noUncheckedIndexedAccess: false</code></td><td><code>arr[0]</code> peut être <code>undefined</code> sans avertissement</td><td>Activer et gérer le `T \</td><td>undefined`</td></tr><tr><td>Ignorer <code>exactOptionalPropertyTypes</code></td><td><code>{ a?: string }</code> accepte <code>{ a: undefined }</code></td><td>Activer pour distinguer absent vs undefined</td></tr><tr><td><code>Object</code> ou <code>{}</code> comme type générique</td><td>Trop permissif, accepte tout</td><td><code>object</code>, <code>Record&lt;string, unknown&gt;</code></td></tr></tbody></table>
 <hr>
 <h2>10. Bonnes pratiques 2026</h2>
 <ul>
@@ -261,8 +261,8 @@ legacyCall();</code></pre>
 <li><strong><code>satisfies</code></strong> plutôt que <code>: Type</code> quand on veut garder le type inféré précis tout en le validant.</li>
 <li><strong><code>verbatimModuleSyntax</code></strong> obligatoire : sépare clairement <code>import type</code> (zéro runtime) de <code>import</code> (runtime).</li>
 <li><strong>Commenter avec JSDoc</strong> (<code>/** */</code>) les types publics : les IDE affichent le commentaire au hover, indispensable pour les libs internes.</li>
-<li><strong><code>tsd</code></strong> ou <code>@vitest/expect-type</code> pour les tests de types dans la CI : évite les régressions silencieuses.</li>
-<li><strong><code>ts-reset</code></strong> (Matt Pocock) pour corriger les types stdlib surprenants (<code>JSON.parse</code> → <code>unknown</code>, <code>Array.isArray</code> correct, etc.).</li>
+<li><strong><code>tsd</code></strong> ou <code>expectTypeOf</code> de Vitest (<code>vitest --typecheck</code>) pour les tests de types dans la CI : évite les régressions silencieuses.</li>
+<li><strong><code>@total-typescript/ts-reset</code></strong> (Matt Pocock) pour corriger les types stdlib surprenants (<code>JSON.parse</code> → <code>unknown</code>, <code>Array.isArray</code> correct, etc.).</li>
 </ul>
 </article>
 </main>

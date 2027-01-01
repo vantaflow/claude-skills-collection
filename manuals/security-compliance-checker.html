@@ -98,7 +98,7 @@ cp -r claude-skills-collection/skills/security-compliance-checker ~/.claude/skil
 <h1>Compliance Checker</h1>
 <h2>1. Identifier les frameworks applicables</h2>
 <p>Critères de sélection rapide :</p>
-<table><thead><tr><th>Contexte</th><th>Framework prioritaire</th></tr></thead><tbody><tr><td>SaaS / service cloud B2B</td><td>SOC 2 Type II</td></tr><tr><td>Données de santé (US)</td><td>HIPAA</td></tr><tr><td>Paiement par carte</td><td>PCI DSS v4.0</td></tr><tr><td>Données personnelles EU</td><td>RGPD + ISO 27001</td></tr><tr><td>Administration / défense US</td><td>NIST CSF 2.0 / CMMC</td></tr><tr><td>Certification universelle</td><td>ISO 27001:2022</td></tr></tbody></table>
+<table><thead><tr><th>Contexte</th><th>Framework prioritaire</th></tr></thead><tbody><tr><td>SaaS / service cloud B2B</td><td>SOC 2 Type II</td></tr><tr><td>Données de santé (US)</td><td>HIPAA</td></tr><tr><td>Paiement par carte</td><td>PCI DSS v4.0.1</td></tr><tr><td>Données personnelles EU</td><td>RGPD + ISO 27001</td></tr><tr><td>Administration / défense US</td><td>NIST CSF 2.0 / CMMC</td></tr><tr><td>Certification universelle</td><td>ISO 27001:2022</td></tr></tbody></table>
 <p>Mappings communs à exploiter : ISO 27001 ↔ SOC 2 partagent ~70 % des contrôles. Éviter de dupliquer le travail avec une matrice unique.</p>
 <h2>2. Construire la matrice de contrôles (Gap Analysis)</h2>
 <p>Créer un fichier <code>compliance-matrix.csv</code> avec les colonnes :</p>
@@ -109,20 +109,22 @@ cp -r claude-skills-collection/skills/security-compliance-checker ~/.claude/skil
 <ul>
 <li>AWS : <code>aws securityhub get-findings --filters '{&quot;ComplianceStatus&quot;:[{&quot;Value&quot;:&quot;FAILED&quot;,&quot;Comparison&quot;:&quot;EQUALS&quot;}]}'</code></li>
 <li>Azure : <code>az security assessment list --query &quot;[?status.code=='Unhealthy']&quot;</code></li>
-<li>GCP : <code>gcloud scc findings list --filter=&quot;state=ACTIVE AND category=VULNERABILITY&quot;</code></li>
+<li>GCP : <code>gcloud scc findings list &lt;ID_ORGANISATION&gt; --filter=&quot;state=\&quot;ACTIVE\&quot;&quot; --field-mask=&quot;finding.category,finding.resource_name&quot;</code></li>
 </ul>
 <h2>3. Analyse de risques formelle</h2>
-<p>Méthode ISO 27005 / NIST RMF en 4 calculs :</p>
+<p>Méthode ISO 27005 / NIST RMF en 2 calculs :</p>
 <pre><code>Risque brut    = Probabilité × Impact
 Risque résiduel = Risque brut × (1 - Efficacité du contrôle)</code></pre>
 <p>Grille de priorisation (agir immédiatement si Risque résiduel ≥ 12/25) :</p>
 <table><thead><tr><th>Probabilité ↓ / Impact →</th><th>Faible (1)</th><th>Moyen (3)</th><th>Élevé (5)</th></tr></thead><tbody><tr><td>Rare (1)</td><td>1</td><td>3</td><td>5</td></tr><tr><td>Probable (3)</td><td>3</td><td>9</td><td><strong>15</strong></td></tr><tr><td>Quasi-certain (5)</td><td>5</td><td><strong>15</strong></td><td><strong>25</strong></td></tr></tbody></table>
 <h2>4. Déployer les contrôles manquants</h2>
 <h3>Contrôles techniques essentiels (copiables)</h3>
-<p><strong>MFA obligatoire (AWS IAM) :</strong></p>
+<p><strong>Politique de mots de passe (AWS IAM) :</strong></p>
+<p>Elle n'impose pas la MFA. Celle-ci s'exige à part : politique IAM ou SCP qui refuse les actions quand <code>aws:MultiFactorAuthPresent</code> est faux, ou réglage d'IAM Identity Center.</p>
 <pre><code class="lang-hcl">resource &quot;aws_iam_account_password_policy&quot; &quot;strict&quot; {
   require_uppercase_characters   = true
   require_lowercase_characters   = true
+  require_numbers                = true
   minimum_password_length        = 14
   require_symbols                = true
   max_password_age               = 90
@@ -138,35 +140,44 @@ Risque résiduel = Risque brut × (1 - Efficacité du contrôle)</code></pre>
   }
 }</code></pre>
 <p><strong>OPA — policy no-public-S3 (compliance-as-code) :</strong></p>
-<pre><code class="lang-rego">deny[msg] {
-  input.resource.type == &quot;aws_s3_bucket&quot;
-  input.resource.config.acl == &quot;public-read&quot;
+<pre><code class="lang-rego">package conformite
+
+# Syntaxe OPA 1.x (`contains` et `if` obligatoires)
+deny contains msg if {
+  input.resource.type == &quot;aws_s3_bucket_acl&quot;
+  input.resource.config.acl in {&quot;public-read&quot;, &quot;public-read-write&quot;}
   msg := sprintf(&quot;Bucket %v est public : non conforme SOC 2 CC6.1&quot;, [input.resource.name])
 }</code></pre>
-<p><strong>Azure Policy — TLS minimum 1.2 :</strong></p>
-<pre><code class="lang-bash">az policy assignment create \
-  --name &quot;enforce-tls12&quot; \
-  --policy &quot;/providers/Microsoft.Authorization/policyDefinitions/fa298e57-...&quot; \
+<p><strong>Azure Policy — TLS minimum sur les comptes de stockage (une politique par type de service) :</strong></p>
+<pre><code class="lang-bash"># « Storage accounts should have the specified minimum TLS version » (effet Audit par défaut ; Deny pour bloquer)
+az policy assignment create \
+  --name &quot;storage-min-tls&quot; \
+  --policy &quot;fe83a0eb-a853-422d-aac2-1bffd182c5d0&quot; \
   --scope &quot;/subscriptions/&lt;sub-id&gt;&quot;</code></pre>
 <h2>5. Configurer l'audit trail</h2>
 <p>Durées de rétention réglementaires :</p>
-<table><thead><tr><th>Framework</th><th>Rétention minimale</th></tr></thead><tbody><tr><td>ISO 27001</td><td>12 mois (recommandé 3 ans)</td></tr><tr><td>HIPAA</td><td>6 ans</td></tr><tr><td>PCI DSS</td><td>12 mois online + 12 mois archivé</td></tr><tr><td>SOC 2</td><td>Selon période d'audit (12 mois)</td></tr><tr><td>RGPD</td><td>Durée de traitement + délai légal</td></tr></tbody></table>
+<table><thead><tr><th>Framework</th><th>Rétention minimale</th></tr></thead><tbody><tr><td>ISO 27001</td><td>Aucune durée imposée : à définir et justifier (A.5.33, A.8.15) ; 12 mois est courant</td></tr><tr><td>HIPAA</td><td>6 ans pour la documentation exigée (45 CFR 164.316)</td></tr><tr><td>PCI DSS</td><td>12 mois, dont les 3 derniers immédiatement consultables (req. 10.5.1)</td></tr><tr><td>SOC 2</td><td>Aucune durée imposée : couvrir au moins la période d'audit</td></tr><tr><td>RGPD</td><td>Durée de traitement + délai légal</td></tr></tbody></table>
 <p>Activer les logs critiques (AWS CloudTrail) :</p>
 <pre><code class="lang-bash">aws cloudtrail create-trail \
   --name org-compliance-trail \
   --s3-bucket-name audit-logs-immutable \
   --include-global-service-events \
   --is-multi-region-trail \
-  --enable-log-file-validation   # chaînage SHA-256 des fichiers log</code></pre>
+  --enable-log-file-validation   # chaînage SHA-256 des fichiers log
+
+# Sans cette commande, le trail créé en CLI n'enregistre rien
+aws cloudtrail start-logging --name org-compliance-trail</code></pre>
 <p>Stockage WORM sur Azure Blob :</p>
 <pre><code class="lang-bash">az storage container immutability-policy create \
   --account-name auditstore \
   --container-name compliance-logs \
-  --period 365   # jours — non modifiable après lock</code></pre>
+  --period 365   # jours
+# Tant qu'elle n'est pas verrouillée, la politique peut être supprimée : `immutability-policy lock`
+# (irréversible : la durée peut ensuite être allongée, jamais réduite)</code></pre>
 <h2>6. Automatiser les vérifications continues</h2>
 <p>Outils de scan par cloud :</p>
 <pre><code class="lang-bash"># Prowler (multi-cloud, CIS/ISO/SOC2/HIPAA)
-prowler aws --compliance iso27001_2013_aws -M json -o ./reports/
+prowler aws --compliance iso27001_2022_aws -M csv json-ocsf -o ./reports/
 
 # Checkov (IaC — Terraform, CloudFormation, Kubernetes)
 checkov -d ./infra --framework terraform --check CKV_AWS_19,CKV_AWS_21
@@ -176,7 +187,7 @@ trivy config ./infra --severity HIGH,CRITICAL</code></pre>
 <p>Pipeline CI/CD — bloquer sur non-conformité critique :</p>
 <pre><code class="lang-yaml"># .github/workflows/compliance.yml
 - name: Checkov scan
-  uses: bridgecrewio/checkov-action@v12
+  uses: bridgecrewio/checkov-action@fdf85bc60e61da6ec67adebb33609976e3ad7c31 # v12.3156.0
   with:
     directory: infra/
     framework: terraform
@@ -189,7 +200,7 @@ trivy config ./infra --severity HIGH,CRITICAL</code></pre>
     screenshot_kms_enabled.png
     terraform_plan_output.txt
     policy_encryption.pdf
-  A.9.4-mfa/
+  A.8.5-mfa/
     iam_policy_export.json
     mfa_enforcement_report.csv</code></pre>
 <p>Script de collecte automatique (AWS) :</p>
@@ -219,8 +230,8 @@ aws iam get-account-summary &gt; evidence/iam-account-summary.json</code></pre>
 <ul>
 <li>SOC 2 Type I ≠ Type II : Type I = photo instantanée, Type II = audit sur 6-12 mois. Les clients enterprise exigent Type II.</li>
 <li>RGPD : la conformité ISO 27001 ne couvre pas automatiquement le RGPD (droits des personnes, DPO, registre des traitements sont spécifiques).</li>
-<li>PCI DSS v4.0 (depuis mars 2024) : nouvelles exigences sur les scripts de page de paiement (req. 6.4.3) et l'authentification (req. 8.4.2).</li>
-<li>Les logs CloudTrail de management events sont gratuits ; les data events (S3, Lambda) sont payants — bien scopper.</li>
+<li>PCI DSS v4.0.1 : les exigences différées sont obligatoires depuis le 31 mars 2025, dont les scripts de page de paiement (req. 6.4.3) et la MFA pour tout accès à l'environnement des données de carte (req. 8.4.2).</li>
+<li>Les logs CloudTrail de management events sont gratuits (première copie ; le stockage S3 reste facturé) ; les data events (S3, Lambda) sont payants — bien scopper.</li>
 <li>Un SIEM sans alertes actives ne remplace pas un vrai audit trail surveillé.</li>
 </ul>
 </article>

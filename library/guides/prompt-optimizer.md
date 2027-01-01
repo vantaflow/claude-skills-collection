@@ -9,7 +9,7 @@ description: Diagnostic et amélioration d'un prompt existant qui ne donne pas l
 
 Avant d'analyser, vérifie que tu as :
 - **Le prompt brut** à optimiser (obligatoire).
-- **Le LLM cible** : GPT-4o, Claude, Gemini, Llama 3, Mistral… (influence les délimiteurs et la longueur optimale).
+- **Le LLM cible** : GPT, Claude, Gemini, Llama, Mistral… (influence les délimiteurs et la longueur optimale).
 - **Le problème observé** : sortie trop vague, format non respecté, hallucinations, trop longue, hors-sujet.
 - **L'usage** : system prompt, one-shot, few-shot, chain, RAG, agent.
 
@@ -64,6 +64,7 @@ Sortie :
 Avant de répondre, raisonne étape par étape dans un bloc <thinking>…</thinking>.
 Fournis uniquement la réponse finale hors de ce bloc.
 ```
+> Réservé aux modèles **sans** raisonnement intégré. Claude actuels, GPT récents, Gemini 3+ : retirer cette consigne et régler l'effort de raisonnement par l'API (chez Claude, elle peut même déclencher un refus).
 
 ### Contraintes négatives
 ```
@@ -94,7 +95,7 @@ Utilise un prompt de coordination si c'est un agent.
 
 ## Étape 4 — Prompt optimisé
 
-Produis le prompt réécrit **en bloc de code copiable**, puis annote chaque section avec `// → raison`.
+Produis le prompt réécrit **en bloc de code copiable, sans annotation**, puis une seconde version annotée avec `// → raison` pour l'explication (les annotations collées dans le prompt seraient lues par le modèle).
 
 Exemple de structure annotée :
 ```
@@ -152,7 +153,7 @@ Indique le comportement attendu pour chacun.
 | Format implicite | Le LLM choisit markdown ou prose aléatoirement | Toujours déclarer le format de sortie attendu |
 | Few-shot biaisé | Tous les exemples sont du même type | Diversifier (cas limites inclus) |
 | Contraintes en double négatif | "Ne pas ne pas faire X" | Reformuler en positif clair |
-| Température ignorée | Créativité vs déterminisme non contrôlée | Mentionner `temperature=0` pour tâches déterministes |
+| Paramètres d'API ignorés | Créativité, profondeur ou longueur non contrôlées | Effort de raisonnement et sortie structurée ; `temperature=0` seulement si le modèle l'accepte (refusée par les Claude actuels) |
 | Variables non balisées | `{input}` confondu avec texte littéral | Utiliser `{{double_accolades}}` ou balises XML |
 
 ---
@@ -160,8 +161,8 @@ Indique le comportement attendu pour chacun.
 ## Bonnes pratiques 2026
 
 - **Claude Sonnet / Opus** : préférer les balises XML aux triples backticks pour délimiter les blocs de données.
-- **GPT-4o** : les instructions system + user séparées surpassent un prompt unique long.
-- **Llama 3 / Mistral** : éviter les instructions imbriquées profondes ; privilégier les listes numérotées.
+- **GPT** : les instructions system + user séparées surpassent un prompt unique long ; titres Markdown et balises XML conviennent tous les deux.
+- **Llama / Mistral** : éviter les instructions imbriquées profondes ; privilégier les listes numérotées.
 - **RAG** : toujours isoler le contexte récupéré dans une balise dédiée (`<retrieved_context>`) pour éviter la contamination du raisonnement.
 - **Agents** : chaque tool call doit avoir une instruction de fallback explicite en cas d'échec.
 - **Coût** : un prompt few-shot bien construit réduit souvent les tokens de sortie de 30-50 % (moins de reformulations inutiles).

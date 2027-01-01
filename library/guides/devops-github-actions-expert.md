@@ -34,10 +34,10 @@ description: Maîtrise de GitHub Actions — workflows CI/CD, actions custom, ma
        permissions:
          contents: read
        steps:
-         - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
-         - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+         - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
            with:
-             node-version: '22'
+             node-version: '24'
              cache: 'npm'
          - run: npm ci
          - run: npm run build
@@ -45,7 +45,7 @@ description: Maîtrise de GitHub Actions — workflows CI/CD, actions custom, ma
        needs: build
        runs-on: ubuntu-latest
        steps:
-         - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
          - run: npm ci && npm test
    ```
 
@@ -55,14 +55,14 @@ description: Maîtrise de GitHub Actions — workflows CI/CD, actions custom, ma
    strategy:
      fail-fast: false        # Ne pas annuler les autres axes si un échoue
      matrix:
-       node: ['20', '22']
+       node: ['22', '24']
        os: [ubuntu-latest, windows-latest]
        include:
-         - node: '22'
+         - node: '24'
            os: ubuntu-latest
            coverage: true     # Variable custom pour un axe précis
        exclude:
-         - node: '20'
+         - node: '22'
            os: windows-latest
    runs-on: ${{ matrix.os }}
    steps:
@@ -70,11 +70,11 @@ description: Maîtrise de GitHub Actions — workflows CI/CD, actions custom, ma
        run: npm run test:coverage
    ```
 
-4. **Gérer les secrets et variables** — Hiérarchie : Organization > Repository > Environment.
+4. **Gérer les secrets et variables** — À nom égal, le niveau le plus précis l'emporte : Environment, puis Repository, puis Organization.
 
    ```yaml
    env:
-     DATABASE_URL: ${{ vars.DATABASE_URL }}      # Variable non-sensible
+     API_BASE_URL: ${{ vars.API_BASE_URL }}      # Variable non-sensible (jamais une URL avec mot de passe)
    steps:
      - name: Deploy
        env:
@@ -88,7 +88,7 @@ description: Maîtrise de GitHub Actions — workflows CI/CD, actions custom, ma
      id-token: write
      contents: read
    steps:
-     - uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502  # v4
+     - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739  # v6.3.3
        with:
          role-to-assume: arn:aws:iam::123456789012:role/GitHubActions
          aws-region: eu-west-1
@@ -97,12 +97,12 @@ description: Maîtrise de GitHub Actions — workflows CI/CD, actions custom, ma
 5. **Cacher les dépendances** — Impact direct sur la durée du pipeline.
 
    ```yaml
-   - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+   - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
      with:
-       node-version: '22'
+       node-version: '24'
        cache: 'npm'           # Gère le cache automatiquement (préférer cette option)
    # Ou cache manuel pour des cas custom :
-   - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684  # v4
+   - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
      with:
        path: ~/.m2/repository
        key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
@@ -145,24 +145,27 @@ description: Maîtrise de GitHub Actions — workflows CI/CD, actions custom, ma
 7. **Sécuriser le pipeline** — Checklist obligatoire.
 
    ```yaml
-   # Épingler sur SHA (jamais sur tag mutable)
-   - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
-
-   # Attester la provenance du build
-   permissions:
-     id-token: write
-     attestations: write
-   steps:
-     - uses: actions/attest-build-provenance@v4
-       with:
-         subject-path: dist/app.tar.gz
+   jobs:
+     build:
+       runs-on: ubuntu-latest
+       permissions:            # Nécessaires pour attester la provenance du build
+         contents: read
+         id-token: write
+         attestations: write
+       steps:
+         # Épingler sur SHA (jamais sur tag mutable)
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+         - run: ./build.sh     # produit dist/app.tar.gz
+         - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+           with:
+             subject-path: dist/app.tar.gz
    ```
 
 8. **Optimiser les temps d'exécution** — Techniques d'accélération.
 
    ```yaml
    # Skip jobs si les fichiers concernés n'ont pas changé
-   - uses: dorny/paths-filter@de90cc6fb38fc0963ad72b210f1f284cd68cea36  # v3
+   - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
      id: changes
      with:
        filters: |
@@ -172,7 +175,7 @@ description: Maîtrise de GitHub Actions — workflows CI/CD, actions custom, ma
      run: npm run test:backend
 
    # Partager des artifacts entre jobs
-   - uses: actions/upload-artifact@v7
+   - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
      with:
        name: dist
        path: dist/
@@ -189,19 +192,20 @@ description: Maîtrise de GitHub Actions — workflows CI/CD, actions custom, ma
 | `continue-on-error: true` sans logging | Masquer des défaillances silencieuses | Utiliser avec un step de reporting explicite |
 | Pas de `timeout-minutes` | Job bloqué indéfiniment = facture | Toujours fixer un timeout (par défaut GitHub : 6h) |
 | Stocker des credentials dans les variables (vars) | Exposition accidentelle | Vars = config publique, secrets = credentials |
-| Concurrence non gérée sur déploiements | Double déploiement | Utiliser `concurrency` avec `cancel-in-progress: true` |
+| Concurrence non gérée sur déploiements | Double déploiement | Utiliser `concurrency` avec `cancel-in-progress: false` (un déploiement interrompu laisse un état partiel ; `true` convient à la CI) |
 
 ```yaml
 # Gestion de la concurrence pour les déploiements
 concurrency:
-  group: deploy-${{ github.ref }}
-  cancel-in-progress: true
+  group: deploy-production       # un seul déploiement à la fois, quelle que soit la branche
+  cancel-in-progress: false      # laisser finir celui en cours
 ```
 
 ## Bonnes pratiques 2026
 
 - **Dependabot pour les actions** — Ajouter `.github/dependabot.yml` pour maintenir les SHA à jour automatiquement :
   ```yaml
+  version: 2
   updates:
     - package-ecosystem: "github-actions"
       directory: "/"
@@ -210,7 +214,7 @@ concurrency:
   ```
 - **Required status checks** — Protéger `main` : activer les branch protection rules avec au moins un check CI obligatoire et `Require branches to be up to date`.
 - **Environments de déploiement** — Toujours utiliser un Environment GitHub (`Settings > Environments`) avec reviewers pour la production ; les secrets d'environnement écrasent les secrets repo.
-- **Self-hosted runners** — Isoler dans des VMs éphémères (ou containers) ; ne jamais utiliser sur des repos publics sans `if: github.event.pull_request.head.repo.full_name == github.repository` pour bloquer les forks.
+- **Self-hosted runners** — Isoler dans des VMs éphémères (ou containers) ; ne pas les utiliser sur des repos publics : n'importe qui peut ouvrir une PR depuis un fork, et une condition `if` dans le workflow ne protège pas, la PR peut la retirer.
 - **Audit des logs** — Activer `ACTIONS_STEP_DEBUG` et `ACTIONS_RUNNER_DEBUG` en secrets (valeur `true`) pour le debugging ; les désactiver en production.
 
 

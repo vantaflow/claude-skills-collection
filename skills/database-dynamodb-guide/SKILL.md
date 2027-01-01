@@ -74,8 +74,7 @@ aws dynamodb update-table \
         {"AttributeName":"GSI1PK","KeyType":"HASH"},
         {"AttributeName":"GSI1SK","KeyType":"RANGE"}
       ],
-      "Projection": {"ProjectionType":"ALL"},
-      "BillingMode": "PAY_PER_REQUEST"
+      "Projection": {"ProjectionType":"ALL"}
     }
   }]'
 ```
@@ -105,7 +104,11 @@ Limite : max 20 GSI par table, max 5 LSI par table.
 | Contrôle budgétaire strict | difficile | ✅ |
 
 ```bash
-# Passer en provisioned avec auto-scaling (target 70%)
+# 1. Passer la table en provisioned
+aws dynamodb update-table --table-name MyApp --billing-mode PROVISIONED \
+  --provisioned-throughput ReadCapacityUnits=5,WriteCapacityUnits=5
+
+# 2. Auto-scaling des lectures (target 70%) — à refaire pour WriteCapacityUnits et pour chaque GSI
 aws application-autoscaling register-scalable-target \
   --service-namespace dynamodb \
   --resource-id "table/MyApp" \
@@ -127,6 +130,8 @@ aws application-autoscaling put-scaling-policy \
 ## 5. Implémenter les opérations CRUD
 
 ```python
+from decimal import Decimal
+
 import boto3
 from boto3.dynamodb.conditions import Key, Attr
 
@@ -138,24 +143,24 @@ resp = table.query(
     KeyConditionExpression=Key("PK").eq(f"USER#{user_id}") & Key("SK").begins_with("ORDER#"),
     ScanIndexForward=False,   # tri DESC
     Limit=20,
-    ExclusiveStartKey=last_key,  # pagination
+    **({"ExclusiveStartKey": last_key} if last_key else {}),  # pagination (None est refusé)
 )
 items, next_key = resp["Items"], resp.get("LastEvaluatedKey")
 
 # Query sur GSI
 resp = table.query(
     IndexName="GSI1",
-    KeyConditionExpression=Key("GSI1PK").eq(f"STATUS#PENDING"),
+    KeyConditionExpression=Key("GSI1PK").eq("STATUS#PENDING"),
 )
 
-# Écriture conditionnelle (optimistic locking)
+# Écriture conditionnelle (ne jamais écraser un item existant)
 table.put_item(
     Item={...},
     ConditionExpression=Attr("PK").not_exists(),  # insert only
 )
 
 # Transaction atomique (jusqu'à 100 items, 4 MB)
-dynamodb.meta.client.transact_write(Items=[
+dynamodb.meta.client.transact_write_items(TransactItems=[
     {"Put": {"TableName": "MyApp", "Item": {...}}},
     {"Update": {"TableName": "MyApp", "Key": {...},
                 "UpdateExpression": "SET balance = balance - :amount",
@@ -189,16 +194,18 @@ View types : `KEYS_ONLY` (minimal) | `NEW_IMAGE` | `OLD_IMAGE` | `NEW_AND_OLD_IM
 
 ```python
 # DAX (DynamoDB Accelerator) — microseconde latency, drop-in replacement
-import amazondax
-dax = amazondax.AmazonDaxClient(endpoints=["my-dax.xxx.dax-clusters.amazonaws.com:8111"])
+import time
+
+import amazondax  # pip install amazon-dax-client
+dax = amazondax.AmazonDaxClient.resource(
+    endpoint_url="daxs://my-dax.xxx.dax-clusters.eu-west-3.amazonaws.com")
 table = dax.Table("MyApp")
 
 # TTL — expiration automatique (epoch unix)
 table.put_item(Item={
     "PK": f"SESSION#{session_id}",
     "SK": "#DATA",
-    "ttl": int(time.time()) + 3600,  # expire dans 1h
-    ...
+    "ttl": int(time.time()) + 3600,  # expire dans 1h (suppression effective sous quelques jours)
 })
 ```
 
@@ -213,14 +220,15 @@ Autres leviers :
 
 ```bash
 # DynamoDB Local (Docker)
-docker run -p 8000:8000 amazon/dynamodb-local
+docker run -p 127.0.0.1:8000:8000 amazon/dynamodb-local
+```
 
+```python
 # Pointer boto3 sur local
 boto3.resource("dynamodb", endpoint_url="http://localhost:8000")
-
-# NoSQL Workbench — visualiser le modèle et simuler les queries (GUI)
-# Téléchargement : https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/workbench.settingup.html
 ```
+
+NoSQL Workbench (GUI) — visualiser le modèle et simuler les queries : <https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/workbench.settingup.html>
 
 Checklist de validation :
 - [ ] Chaque access pattern résolu par `Query` (pas `Scan`)
@@ -237,7 +245,7 @@ Checklist de validation :
 | `Scan` en production | Full table read, coûts explosifs | Remodéliser avec GSI |
 | PK à faible cardinalité (ex: `status`) | Hot partition, throttling | Ajouter un suffixe de sharding `STATUS#<hash%10>` |
 | Modéliser comme une BDD relationnelle | Jointures impossibles, Scans | Partir des access patterns |
-| Item > 400 KB | Erreur `ItemSizeTooLarge` | Externaliser vers S3 |
+| Item > 400 KB | Erreur `ValidationException` | Externaliser vers S3 |
 | Trop de GSI (> 5-6) | Coûts WCU doublés, complexité | Fusionner via attributs surchargés |
 | Lectures fortement cohérentes partout | 2x le coût en RCU | Utiliser eventual consistency sauf besoin strict |
 | Ignorer `LastEvaluatedKey` | Résultats tronqués silencieux | Toujours paginer jusqu'à `null` |
@@ -249,8 +257,8 @@ Checklist de validation :
 
 - **Single-table design par défaut** sauf si équipes séparées ou domaines totalement indépendants.
 - **`entity_type` attribute** sur chaque item : facilite le filtering, les projections Lambda, et le debugging.
-- **Zero-ETL integration** : DynamoDB → Aurora/Redshift zero-ETL disponible dans la plupart des régions, éviter les pipelines custom.
-- **DynamoDB import/export S3** : utiliser pour les migrations et les seeds de données en masse (pas de WCU consommées pour l'import).
+- **Zero-ETL integration** : DynamoDB → Redshift (et OpenSearch), pour éviter les pipelines custom.
+- **DynamoDB import/export S3** : utiliser pour les migrations et les seeds de données en masse (pas de WCU consommées, mais l'import crée toujours une **nouvelle** table : impossible vers une table existante).
 - **Resource-based policies** (2024+) : préférer aux VPC endpoints seuls pour le contrôle d'accès inter-comptes.
 - **PartiQL** : acceptable pour les requêtes ad-hoc et migrations, pas pour le code applicatif critique (moins performant que l'API native).
 

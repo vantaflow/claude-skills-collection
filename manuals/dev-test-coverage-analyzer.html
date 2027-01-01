@@ -120,7 +120,7 @@ pytest --cov=src --cov-report=html --cov-report=term-missing</code></pre>
 &lt;plugin&gt;
   &lt;groupId&gt;org.jacoco&lt;/groupId&gt;
   &lt;artifactId&gt;jacoco-maven-plugin&lt;/artifactId&gt;
-  &lt;version&gt;0.8.12&lt;/version&gt;
+  &lt;version&gt;0.8.16&lt;/version&gt; &lt;!-- au 01/01/2027 ; une version trop ancienne échoue sur un JDK récent --&gt;
   &lt;executions&gt;
     &lt;execution&gt;&lt;goals&gt;&lt;goal&gt;prepare-agent&lt;/goal&gt;&lt;/goals&gt;&lt;/execution&gt;
     &lt;execution&gt;
@@ -211,13 +211,14 @@ it('rethrows AppError when db throws', async () =&gt; {
 dotnet tool install -g dotnet-stryker
 dotnet stryker
 
-# JavaScript/TypeScript
+# JavaScript/TypeScript (init installe @stryker-mutator/core ; le paquet « stryker » est abandonné)
+npm init stryker@latest
 npx stryker run</code></pre>
 <p><strong>mutmut (Python)</strong></p>
 <pre><code class="lang-bash">pip install mutmut
 mutmut run
 mutmut results
-mutmut show &lt;id&gt;   # voir le mutant survivant</code></pre>
+mutmut show &quot;&lt;nom-du-mutant&gt;&quot;   # nom donné par « mutmut results »</code></pre>
 <p><strong>PITest (Java)</strong></p>
 <pre><code class="lang-bash">mvn org.pitest:pitest-maven:mutationCoverage
 # rapport dans target/pit-reports/</code></pre>
@@ -232,10 +233,12 @@ mutmut show &lt;id&gt;   # voir le mutant survivant</code></pre>
 <h3>7. Configurer les seuils CI/CD</h3>
 <p><strong>GitHub Actions — Jest / c8</strong></p>
 <pre><code class="lang-yaml">- name: Test with coverage
-  run: npx c8 --lines 80 --branches 70 --functions 90 npm test
+  run: npx c8 --check-coverage --lines 80 --branches 70 --functions 90 npm test
   # Retourne exit code 1 si seuil non atteint</code></pre>
 <p><strong>.NET — coverlet avec seuil bloquant</strong></p>
-<pre><code class="lang-bash">dotnet test /p:CollectCoverage=true \
+<pre><code class="lang-bash"># Ces options /p: viennent de coverlet.msbuild, à installer à la place de coverlet.collector
+dotnet add package coverlet.msbuild
+dotnet test /p:CollectCoverage=true \
   /p:CoverletOutputFormat=cobertura \
   /p:Threshold=80 \
   /p:ThresholdType=line</code></pre>
@@ -251,7 +254,7 @@ diff-cover coverage.xml --compare-branch=origin/main --fail-under=90</code></pre
 <ul>
 <li><strong>Codecov</strong> : intégration GitHub/GitLab, badge de couverture, commentaires PR automatiques.</li>
 <li><strong>Coveralls</strong> : alternative légère pour projets open source.</li>
-<li><strong>SonarQube / SonarCloud</strong> : coverage + code smells + duplication dans un seul dashboard.</li>
+<li><strong>SonarQube Server / SonarQube Cloud</strong> (ex-SonarCloud) : coverage + code smells + duplication dans un seul dashboard.</li>
 <li><strong>ReportGenerator</strong> (.NET) : rapport HTML local multi-projets avec tendances.</li>
 </ul>
 <p>Configuration Codecov minimale (<code>.codecov.yml</code>) :</p>

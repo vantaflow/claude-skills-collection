@@ -128,16 +128,17 @@ version: 2
 sources:
   - name: raw_crm
     schema: raw
-    freshness:
-      warn_after: {count: 12, period: hour}
-      error_after: {count: 24, period: hour}
-    loaded_at_field: _loaded_at
+    config:                 # dbt 1.10+ ; avant : directement sous la source
+      freshness:
+        warn_after: {count: 12, period: hour}
+        error_after: {count: 24, period: hour}
+      loaded_at_field: _loaded_at
     tables:
       - name: orders
         description: &quot;Commandes brutes issues du CRM&quot;
         columns:
           - name: order_id
-            tests: [unique, not_null]</code></pre>
+            data_tests: [unique, not_null]</code></pre>
 <p>Référencer dans un modèle :</p>
 <pre><code class="lang-sql">select * from {{ source('raw_crm', 'orders') }}</code></pre>
 <p>Tester la fraîcheur :</p>
@@ -154,7 +155,8 @@ renamed as (
         order_id::varchar      as order_id,
         customer_id::int       as customer_id,
         created_at::timestamp  as created_at,
-        status::varchar        as status
+        status::varchar        as status,
+        amount::numeric(14,2)  as amount
     from source
 )
 select * from renamed</code></pre>
@@ -168,9 +170,11 @@ customers as (
 )
 select
     o.order_id,
+    o.customer_id,
     o.created_at,
     c.customer_name,
-    o.status
+    o.status,
+    o.amount
 from orders o
 left join customers c on o.customer_id = c.customer_id</code></pre>
 <p><strong>Critères de choix de materialisation :</strong></p>
@@ -194,16 +198,19 @@ models:
     description: &quot;Faits commandes enrichis&quot;
     columns:
       - name: order_id
-        tests: [unique, not_null]
+        data_tests: [unique, not_null]
       - name: status
-        tests:
+        data_tests:
           - accepted_values:
-              values: ['pending', 'confirmed', 'shipped', 'cancelled']
+              arguments:
+                values: ['pending', 'confirmed', 'shipped', 'cancelled']
       - name: customer_id
-        tests:
+        data_tests:
           - relationships:
-              to: ref('stg_customers')
-              field: customer_id</code></pre>
+              arguments:
+                to: ref('stg_customers')
+                field: customer_id</code></pre>
+<p><code>data_tests:</code> remplace <code>tests:</code> depuis dbt 1.8 ; le niveau <code>arguments:</code> existe depuis la 1.10.5 (avant : paramètres directement sous le test).</p>
 <p>Test custom SQL dans <code>tests/</code> :</p>
 <pre><code class="lang-sql">-- tests/assert_no_negative_amount.sql
 select order_id
@@ -245,45 +252,54 @@ from {{ ref('stg_orders') }}</code></pre>
 dbt docs serve      # ouvre le site sur localhost:8080</code></pre>
 <hr>
 <h3>7. CI/CD et environnements</h3>
-<p><code>profiles.yml</code> — deux targets :</p>
+<p><code>profiles.yml</code> — un target par environnement :</p>
 <pre><code class="lang-yaml">mon_projet:
   target: dev
   outputs:
     dev:
       type: snowflake
       schema: &quot;dbt_{{ env_var('DBT_USER', 'dev') }}&quot;
-      ...
+      # account, user, role, warehouse…
+    ci:
+      type: snowflake
+      schema: &quot;ci_pr_{{ env_var('PR_NUMBER', 'local') }}&quot;   # schéma jetable
+      # account, user, role, warehouse…
     prod:
       type: snowflake
       schema: marts
-      ...</code></pre>
+      # account, user, role, warehouse…</code></pre>
 <p>Pipeline CI (GitHub Actions) :</p>
-<pre><code class="lang-yaml">- run: dbt build --target prod --select state:modified+  # uniquement les modèles modifiés et leurs dépendants
-- run: dbt test  --target prod --select state:modified+</code></pre>
+<pre><code class="lang-yaml"># Jamais --target prod sur une PR : du code non relu écraserait les tables de production
+# ./prod-artifacts : manifest.json du dernier run de production, téléchargé à l'étape précédente
+- run: dbt build --target ci --select state:modified+ --defer --state ./prod-artifacts</code></pre>
 <pre><code class="lang-bash">dbt build           # compile + run + test en une commande
 dbt build --select +fct_orders   # modèle + tous ses ancêtres
 dbt run --exclude tag:slow       # exclure les modèles lourds</code></pre>
 <hr>
 <h2>Anti-patterns / Pièges</h2>
-<table><thead><tr><th>Piège</th><th>Correction</th></tr></thead><tbody><tr><td><code>select *</code> en mart sans liste explicite</td><td>Lister les colonnes exposées, ça évite les régressions silencieuses</td></tr><tr><td>Table en dur dans un modèle SQL</td><td>Toujours <code>{{ ref() }}</code> ou <code>{{ source() }}</code></td></tr><tr><td>Pas de <code>unique_key</code> sur un incrémental</td><td>Crée des doublons à chaque run ; définir <code>unique_key</code> obligatoirement</td></tr><tr><td>Tests YAML uniquement sur la PK</td><td>Tester aussi les FK (<code>relationships</code>), les valeurs acceptées et les colonnes NOT NULL métier</td></tr><tr><td>Incrémental sans stratégie full refresh</td><td>Ajouter <code>+full_refresh: false</code> en dev seulement ; prévoir <code>dbt run --full-refresh</code> planifié</td></tr><tr><td>Modèles staging qui joinent plusieurs sources</td><td>Un modèle staging = une source ; les jointures vont en <code>intermediate/</code></td></tr><tr><td>Documentation rédigée après-coup</td><td>Écrire description + tests en même temps que le modèle, sinon jamais fait</td></tr><tr><td><code>dbt run</code> en prod sans <code>dbt test</code></td><td>Utiliser <code>dbt build</code> qui enchaîne les deux et stoppe à la première erreur</td></tr></tbody></table>
+<table><thead><tr><th>Piège</th><th>Correction</th></tr></thead><tbody><tr><td><code>select *</code> en mart sans liste explicite</td><td>Lister les colonnes exposées, ça évite les régressions silencieuses</td></tr><tr><td>Table en dur dans un modèle SQL</td><td>Toujours <code>{{ ref() }}</code> ou <code>{{ source() }}</code></td></tr><tr><td>Pas de <code>unique_key</code> sur un incrémental</td><td>Crée des doublons à chaque run ; définir <code>unique_key</code> obligatoirement</td></tr><tr><td>Tests YAML uniquement sur la PK</td><td>Tester aussi les FK (<code>relationships</code>), les valeurs acceptées et les colonnes NOT NULL métier</td></tr><tr><td>Incrémental sans stratégie full refresh</td><td>Prévoir un <code>dbt run --full-refresh</code> planifié ; <code>+full_refresh: false</code> sur les très grosses tables, pour qu'un <code>--full-refresh</code> lancé par erreur ne les recrée pas</td></tr><tr><td>Modèles staging qui joinent plusieurs sources</td><td>Un modèle staging = une source ; les jointures vont en <code>intermediate/</code></td></tr><tr><td>Documentation rédigée après-coup</td><td>Écrire description + tests en même temps que le modèle, sinon jamais fait</td></tr><tr><td><code>dbt run</code> en prod sans <code>dbt test</code></td><td>Utiliser <code>dbt build</code> qui enchaîne les deux et ne construit pas les modèles en aval d'un test en échec</td></tr></tbody></table>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>dbt Core ≥ 1.8</strong> : utiliser <code>dbt_project.yml</code> v10 et les groupes de modèles pour les accès (<code>access: private/protected/public</code>).</li>
+<li><strong>Version maintenue</strong> : dbt Core 1.12 ou 2.x (au 01/01/2027 — voir docs.getdbt.com) ; utiliser les groupes de modèles pour les accès (<code>access: private/protected/public</code>).</li>
 <li><strong>Contrats de modèle</strong> (<code>contract: {enforced: true}</code>) sur les marts exposés — casse le build si le schéma dévie.</li>
 <li><strong>Unit tests dbt</strong> (natif depuis 1.8) pour tester la logique SQL sans données réelles :</li>
 </ul>
 <p>  ```yaml   unit_tests:</p>
 <ul>
-<li>name: test_order_total</li>
+<li>name: test_order_sans_client</li>
 </ul>
-<p>      model: fct_orders       given:</p>
+<p>      model: fct_orders       given:                 # une entrée par ref()/source() du modèle</p>
 <ul>
 <li>input: ref('stg_orders')</li>
 </ul>
-<p>          rows: [{order_id: 1, amount: 100}, {order_id: 2, amount: 0}]       expect:         rows: [{order_id: 1, total: 100}]   ```</p>
+<p>          rows: [{order_id: '1', customer_id: 10}, {order_id: '2', customer_id: 99}]</p>
 <ul>
-<li><strong>dbt-utils</strong> et <strong>dbt-expectations</strong> : packages standards pour tests avancés (<code>expect_column_values_to_be_between</code>, <code>expression_is_true</code>, etc.).</li>
+<li>input: ref('stg_customers')</li>
+</ul>
+<p>          rows: [{customer_id: 10, customer_name: Alice}]       expect:         rows: [{order_id: '1', customer_name: Alice}, {order_id: '2', customer_name: null}]   ```</p>
+<ul>
+<li><strong>dbt-utils</strong> et <strong>dbt-expectations</strong> (fork maintenu : <code>metaplane/dbt_expectations</code>) : packages standards pour tests avancés (<code>expect_column_values_to_be_between</code>, <code>expression_is_true</code>, etc.).</li>
 <li><strong>Semantic Layer dbt</strong> : définir les métriques dans <code>metrics:</code> pour exposer des KPIs cohérents aux outils BI.</li>
 <li><strong>Sélecteur <code>state:modified+</code></strong> en CI : ne rebuilder que ce qui a changé, réduit les coûts warehouse jusqu'à 80 %.</li>
 </ul>

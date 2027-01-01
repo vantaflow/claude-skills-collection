@@ -100,7 +100,7 @@ cp -r claude-skills-collection/skills/dev-accessibility-checker ~/.claude/skills
 <h3>1. Audit automatisé — base de départ</h3>
 <p>Lancer les outils automatisés pour couvrir ~30-40 % des problèmes détectables :</p>
 <pre><code class="lang-bash"># axe-core CLI (Node)
-npx axe http://localhost:3000 --tags wcag2aa --reporter json &gt; axe-report.json
+npx @axe-core/cli http://localhost:3000 --tags wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa --stdout &gt; axe-report.json
 
 # pa11y (CI-friendly)
 npx pa11y http://localhost:3000 --standard WCAG2AA --reporter json
@@ -134,7 +134,7 @@ npx lighthouse http://localhost:3000 --only-categories=accessibility --output js
 &lt;footer role=&quot;contentinfo&quot;&gt;…&lt;/footer&gt;</code></pre>
 <p>Pièges fréquents :</p>
 <ul>
-<li>Sauts de niveau de titre (<code>h1</code> → <code>h3</code>) : interdit</li>
+<li>Sauts de niveau de titre (<code>h1</code> → <code>h3</code>) : à éviter (bonne pratique, pas un échec WCAG en soi)</li>
 <li>Plusieurs <code>&lt;main&gt;</code> sans <code>hidden</code> sur les inactifs</li>
 <li><code>&lt;div&gt;</code> et <code>&lt;span&gt;</code> cliquables sans <code>role</code> ni <code>tabindex</code></li>
 </ul>
@@ -156,13 +156,13 @@ npx lighthouse http://localhost:3000 --only-categories=accessibility --output js
 &lt;/div&gt;</code></pre>
 <h3>5. Contraste et couleurs</h3>
 <p>Ratios WCAG 2.1 AA :</p>
-<table><thead><tr><th>Contexte</th><th>Ratio minimum</th></tr></thead><tbody><tr><td>Texte normal (&lt; 18px / &lt; 14px bold)</td><td><strong>4.5:1</strong></td></tr><tr><td>Grand texte (≥ 18px ou ≥ 14px bold)</td><td><strong>3:1</strong></td></tr><tr><td>Composants UI, bordures de champs</td><td><strong>3:1</strong></td></tr><tr><td>Texte décoratif / logo</td><td>exempt</td></tr></tbody></table>
+<table><thead><tr><th>Contexte</th><th>Ratio minimum</th></tr></thead><tbody><tr><td>Texte normal (&lt; 24px, ou &lt; 18,66px en gras)</td><td><strong>4.5:1</strong></td></tr><tr><td>Grand texte (≥ 24px = 18pt, ou ≥ 18,66px = 14pt en gras)</td><td><strong>3:1</strong></td></tr><tr><td>Composants UI, bordures de champs</td><td><strong>3:1</strong></td></tr><tr><td>Texte décoratif / logo</td><td>exempt</td></tr></tbody></table>
 <p>Outils rapides :</p>
-<pre><code class="lang-bash"># Vérification couleur via CLI
-npx color-contrast-checker &quot;#ffffff&quot; &quot;#767676&quot;  # retourne le ratio
-
-# Extension VS Code : axe Accessibility Linter
-# Extension Chrome : Colour Contrast Analyser</code></pre>
+<ul>
+<li>En ligne : https://webaim.org/resources/contrastchecker/ (le paquet npm <code>color-contrast-checker</code> est une bibliothèque, sans commande)</li>
+<li>Extension VS Code : axe Accessibility Linter</li>
+<li>Application de bureau Windows/macOS : Colour Contrast Analyser (TPGi)</li>
+</ul>
 <p>Anti-pattern : transmettre une information uniquement par la couleur (ex. champ en erreur affiché uniquement en rouge sans icône ni texte).</p>
 <h3>6. Images et médias</h3>
 <pre><code class="lang-html">&lt;!-- Image porteuse de sens --&gt;
@@ -206,12 +206,14 @@ npx color-contrast-checker &quot;#ffffff&quot; &quot;#767676&quot;  # retourne l
   run: |
     npx pa11y-ci --sitemap http://localhost:3000/sitemap.xml \
       --config .pa11yci.json</code></pre>
-<pre><code class="lang-json">// .pa11yci.json
-{
-  &quot;standard&quot;: &quot;WCAG2AA&quot;,
-  &quot;timeout&quot;: 30000,
-  &quot;ignore&quot;: [],
-  &quot;runners&quot;: [&quot;axe&quot;]
+<p><code>.pa11yci.json</code> (hors de <code>defaults</code>, ces réglages sont ignorés) :</p>
+<pre><code class="lang-json">{
+  &quot;defaults&quot;: {
+    &quot;standard&quot;: &quot;WCAG2AA&quot;,
+    &quot;timeout&quot;: 30000,
+    &quot;ignore&quot;: [],
+    &quot;runners&quot;: [&quot;axe&quot;]
+  }
 }</code></pre>
 <h3>9. Tests avec lecteurs d'écran (manuel)</h3>
 <table><thead><tr><th>OS</th><th>Lecteur</th><th>Raccourci navigation</th></tr></thead><tbody><tr><td>Windows</td><td>NVDA (gratuit)</td><td><code>H</code> = titres, <code>F</code> = formulaires, <code>B</code> = boutons</td></tr><tr><td>macOS/iOS</td><td>VoiceOver</td><td><code>VO+U</code> = rotor, <code>VO+Cmd+H</code> = titres</td></tr><tr><td>Android</td><td>TalkBack</td><td>Swipe droite = élément suivant</td></tr></tbody></table>
@@ -219,7 +221,7 @@ npx color-contrast-checker &quot;#ffffff&quot; &quot;#767676&quot;  # retourne l
 <h2>Garde-fous et anti-patterns</h2>
 <table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td><code>outline: none</code> sans alternative</td><td>focus invisible</td><td>utiliser <code>:focus-visible</code> avec style custom</td></tr><tr><td><code>&lt;div onclick&gt;</code> sans <code>role</code>/<code>tabindex</code></td><td>inaccessible au clavier</td><td>remplacer par <code>&lt;button&gt;</code></td></tr><tr><td><code>aria-label</code> dupliquant le texte visible</td><td>redondance verbale</td><td>supprimer l'attribut</td></tr><tr><td>Placeholder comme seul label</td><td>disparaît à la saisie</td><td>ajouter un vrai <code>&lt;label&gt;</code></td></tr><tr><td><code>tabindex &gt; 0</code></td><td>ordre de focus imprévisible</td><td>utiliser uniquement <code>tabindex=&quot;0&quot;</code> ou <code>-1</code></td></tr><tr><td>Alt text = nom du fichier</td><td>inutile pour les AT</td><td>décrire le sens de l'image</td></tr><tr><td>Contraste validé en light mode seulement</td><td>échec en dark mode</td><td>tester les deux thèmes</td></tr></tbody></table>
 <h2>Référence critères WCAG</h2>
-<p>Critères AA les plus souvent violés en pratique :</p>
+<p>Critères A et AA les plus souvent violés en pratique :</p>
 <ul>
 <li><strong>1.1.1</strong> Alternatives textuelles (alt, aria-label)</li>
 <li><strong>1.3.1</strong> Info et relations (sémantique HTML)</li>

@@ -122,16 +122,21 @@ cp -r claude-skills-collection/skills/health-red-flag-checker ~/.claude/skills/<
 <p>Un signal d'alerte majeur ou plusieurs signaux combinés.</p>
 <p><strong>Exemples concrets de situations Niveau 3 :</strong></p>
 <ul>
-<li>Douleur thoracique avec essoufflement ou irradiation dans le bras gauche/mâchoire</li>
+<li>Douleur ou oppression thoracique inhabituelle, même sans irradiation ; encore plus si essoufflement, sueurs, nausées, malaise ou irradiation (bras, mâchoire, dos). Chez la femme, les signes sont souvent moins typiques</li>
 <li>Céphalée brutale &quot;en coup de tonnerre&quot;</li>
 <li>Déficit neurologique soudain (paralysie, trouble de la parole, vision double)</li>
-<li>Fièvre &gt; 40°C avec raideur de nuque et photophobie</li>
+<li>Fièvre (quel que soit son niveau) avec raideur de nuque, maux de tête violents, photophobie ou somnolence inhabituelle</li>
+<li>Fièvre avec taches rouges ou violettes qui ne s'effacent pas quand on appuie dessus avec un verre (purpura)</li>
 <li>Détresse respiratoire (lèvres bleues, incapacité à finir une phrase)</li>
 <li>Perte de connaissance, convulsion</li>
 <li>Saignement abondant incontrôlable</li>
+<li>Réaction allergique avec gonflement du visage ou de la gorge, gêne respiratoire ou malaise : adrénaline auto-injectable tout de suite si elle est prescrite, puis appel</li>
+<li>Intoxication ou surdose (médicament, produit, monoxyde de carbone)</li>
+<li>Grossesse : saignement, douleur abdominale intense, ou maux de tête intenses avec troubles visuels</li>
+<li>Idées suicidaires : 3114 (France, 24h/24) ; danger immédiat : 15 ou 112</li>
 <li>Suspicion d'AVC (test FAST : Face-Arms-Speech-Time)</li>
 </ul>
-<p><strong>Action :</strong> appeler le 15 (SAMU), le 18 (pompiers) ou le 112. Ne pas conduire soi-même si état grave.</p>
+<p><strong>Action :</strong> appeler le 15 (SAMU), le 18 (pompiers) ou le 112. Ne pas conduire soi-même. Personne sourde ou qui ne peut pas parler : 114 par SMS.</p>
 <hr>
 <h2>Étape 4 — Justification factuelle</h2>
 <p>Explique en 2-3 phrases pourquoi tu as choisi ce niveau. Base-toi uniquement sur ce que l'utilisateur a décrit. Ne projette pas de causes non mentionnées.</p>
@@ -141,7 +146,7 @@ cp -r claude-skills-collection/skills/health-red-flag-checker ~/.claude/skills/<
 <h2>Étape 5 — Recommandation d'action claire</h2>
 <ul>
 <li>Indique le niveau (1, 2 ou 3) et l'action concrète.</li>
-<li>En Niveau 3 : donne les numéros d'urgence adaptés au contexte de l'utilisateur si connu (France : 15/18/112 ; Tunisie : 190 SAMU / 198 protection civile ; Maroc : 141 SAMU / 150 pompiers).</li>
+<li>En Niveau 3 : donne les numéros d'urgence adaptés au contexte de l'utilisateur si connu (France : 15/18/112 ; Tunisie : 190 SAMU / 198 protection civile ; Maroc : 141 SAMU, 15 pompiers et ambulances — 150 encore cité par certaines sources ; ailleurs dans l'UE : 112).</li>
 <li>Propose toujours de réévaluer si l'état évolue.</li>
 <li>Si l'utilisateur parle d'un enfant ou d'une personne âgée, augmente d'un cran la vigilance.</li>
 </ul>
@@ -160,7 +165,7 @@ cp -r claude-skills-collection/skills/health-red-flag-checker ~/.claude/skills/<
 <li>L'utilisateur banalise lui-même ses symptômes (&quot;c'est sûrement rien mais...&quot;) — ne pas se laisser influencer par cette minimisation</li>
 <li>Symptômes vagues chez un immunodéprimé ou un diabétique : seuil d'alerte plus bas</li>
 <li>Douleur abdominale chez la femme en âge de procréer : toujours évoquer grossesse extra-utérine si douleur latéralisée</li>
-<li>Enfant de moins de 3 mois avec fièvre &gt; 38°C : toujours Niveau 3</li>
+<li>Enfant de moins de 3 mois avec fièvre ≥ 38°C : toujours Niveau 3</li>
 </ul>
 <hr>
 <h2>Rappel systématique en fin de réponse</h2>

@@ -131,6 +131,7 @@ spec:
       labels:
         app: my-app
     spec:
+      serviceAccountName: my-app-sa   # à créer (kubectl create serviceaccount), voir section 6
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -170,6 +171,7 @@ spec:
 kind: HorizontalPodAutoscaler
 metadata:
   name: my-app-hpa
+  namespace: my-ns
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
@@ -189,22 +191,39 @@ spec:
 kind: PodDisruptionBudget
 metadata:
   name: my-app-pdb
+  namespace: my-ns
 spec:
   minAvailable: 1
   selector:
     matchLabels:
       app: my-app</code></pre>
 <h3>5. Networking</h3>
-<table><thead><tr><th>Besoin</th><th>Type Service</th></tr></thead><tbody><tr><td>Interne cluster</td><td>ClusterIP</td></tr><tr><td>Debug local</td><td>NodePort (temp)</td></tr><tr><td>Exposition externe</td><td>LoadBalancer ou Ingress</td></tr></tbody></table>
-<p><strong>Ingress NGINX minimal</strong></p>
+<table><thead><tr><th>Besoin</th><th>Type Service</th></tr></thead><tbody><tr><td>Interne cluster</td><td>ClusterIP</td></tr><tr><td>Debug local</td><td>NodePort (temp)</td></tr><tr><td>Exposition externe</td><td>LoadBalancer, Gateway API ou Ingress</td></tr></tbody></table>
+<p><strong>Ne plus installer <code>ingress-nginx</code></strong> (<code>kubernetes/ingress-nginx</code>) : projet arrêté en mars 2026, dépôt archivé, <strong>aucun correctif de sécurité</strong> depuis. Un cluster qui l'utilise encore doit migrer : <code>kubectl get pods -A --selector app.kubernetes.io/name=ingress-nginx</code> pour le repérer. Pour un nouveau projet, préférer la <strong>Gateway API</strong> avec un contrôleur maintenu (Envoy Gateway, Cilium, Istio, Traefik, NGINX Gateway Fabric, ou celui du cloud) :</p>
+<pre><code class="lang-yaml">apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: my-app-route
+  namespace: my-ns
+spec:
+  parentRefs:
+    - name: my-gateway          # Gateway qui porte le certificat TLS
+      namespace: infra
+  hostnames: [&quot;app.example.com&quot;]
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: / }
+      backendRefs:
+        - name: my-app
+          port: 80</code></pre>
+<p><strong>Ingress minimal</strong> (l'API Ingress reste prise en charge ; remplacer la classe par celle de votre contrôleur)</p>
 <pre><code class="lang-yaml">apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: my-app-ingress
-  annotations:
-    nginx.ingress.kubernetes.io/ssl-redirect: &quot;true&quot;
+  namespace: my-ns
 spec:
-  ingressClassName: nginx
+  ingressClassName: traefik
   rules:
     - host: app.example.com
       http:
@@ -276,15 +295,15 @@ helm upgrade --install my-app ./my-app \
   --set image.tag=1.2.3
 
 # Diff avant apply (plugin helm-diff)
-helm diff upgrade my-app ./my-app -f values-prod.yaml</code></pre>
+helm diff upgrade my-app ./my-app -n my-ns -f values-prod.yaml --set image.tag=1.2.3</code></pre>
 <hr>
 <h2>Garde-fous et anti-patterns</h2>
 <table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Correctif</th></tr></thead><tbody><tr><td><code>image: latest</code></td><td>rollouts non déterministes</td><td>Tag fixe ou digest SHA</td></tr><tr><td>Pas de <code>resources.limits</code></td><td>node starvation</td><td>Toujours définir requests + limits</td></tr><tr><td>Pas de probes</td><td>trafic vers pod non prêt</td><td>readiness + liveness sur chaque container</td></tr><tr><td>Secrets en clair dans le YAML</td><td>fuite dans git</td><td>ExternalSecrets ou SealedSecrets</td></tr><tr><td><code>privileged: true</code></td><td>escalade de privilèges</td><td><code>runAsNonRoot: true</code> + drop ALL capabilities</td></tr><tr><td>1 seul replica en prod</td><td>SPOF</td><td>min 2 replicas + PDB</td></tr><tr><td>NetworkPolicy absente</td><td>mouvement latéral</td><td>default-deny + allow explicite</td></tr><tr><td><code>kubectl apply</code> manuel en prod</td><td>désynchronisation</td><td>GitOps : ArgoCD ou Flux</td></tr></tbody></table>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>Kustomize</strong> pour la gestion multi-environnements (overlays dev/staging/prod), intégré nativement à kubectl</li>
-<li><strong>Server-Side Apply</strong> (<code>kubectl apply --server-side</code>) pour éviter les conflits de field managers</li>
-<li><strong>OPA Gatekeeper / Kyverno</strong> pour les politiques d'admission (remplace PodSecurityPolicy déprécié)</li>
+<li><strong>Server-Side Apply</strong> (<code>kubectl apply --server-side</code>) pour détecter les conflits entre outils qui modifient le même champ</li>
+<li><strong>OPA Gatekeeper / Kyverno</strong> pour les politiques d'admission, en complément de Pod Security Admission, intégré à Kubernetes (PodSecurityPolicy a été supprimé en 1.25)</li>
 <li><strong>KEDA</strong> pour le scaling event-driven (files de messages, métriques custom) en complément de HPA</li>
 <li><strong>Cilium</strong> comme CNI pour des NetworkPolicies L7 et l'eBPF observability sans sidecar</li>
 <li><strong>Cosign + policy-controller</strong> pour la vérification des signatures d'images en cluster</li>

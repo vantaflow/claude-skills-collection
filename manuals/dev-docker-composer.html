@@ -100,33 +100,40 @@ cp -r claude-skills-collection/skills/dev-docker-composer ~/.claude/skills/</div
 <h3>1. Analyser le contexte</h3>
 <p>Identifier avant d'écrire une seule ligne :</p>
 <ul>
-<li><strong>Runtime</strong> : Node 22 / Python 3.12 / Java 21 / Go 1.22 / .NET 9 ?</li>
+<li><strong>Runtime</strong> : Node 24 / Python 3.14 / Java 25 / Go 1.27 / .NET 10 ? (versions maintenues au 01/01/2027 — à revérifier sur https://endoflife.date)</li>
 <li><strong>Services</strong> : DB (Postgres, Redis, MongoDB ?), broker (RabbitMQ, Kafka ?), reverse proxy ?</li>
 <li><strong>Usage cible</strong> : dev local avec hot-reload / CI / image de prod déployée ?</li>
 <li><strong>Contraintes</strong> : taille d'image, rootless obligatoire, registry cible ?</li>
 </ul>
 <h3>2. Choisir la base image</h3>
-<table><thead><tr><th>Besoin</th><th>Base recommandée</th><th>Remarque</th></tr></thead><tbody><tr><td>Prod légère</td><td><code>node:22-alpine</code> / <code>python:3.12-slim</code></td><td>~50–80 Mo</td></tr><tr><td>Prod ultra-sécurisée</td><td><code>gcr.io/distroless/nodejs22-debian12</code></td><td>Pas de shell</td></tr><tr><td>Build seulement</td><td><code>node:22-bookworm</code> / <code>maven:3.9-eclipse-temurin-21</code></td><td>Jamais en prod</td></tr><tr><td>Go / Rust</td><td><code>scratch</code> ou <code>distroless/static</code></td><td>Binaire statique</td></tr></tbody></table>
+<table><thead><tr><th>Besoin</th><th>Base recommandée</th><th>Remarque</th></tr></thead><tbody><tr><td>Prod légère</td><td><code>node:24-alpine</code> / <code>python:3.14-slim</code></td><td>~50–80 Mo</td></tr><tr><td>Prod ultra-sécurisée</td><td><code>gcr.io/distroless/nodejs24-debian13</code></td><td>Pas de shell</td></tr><tr><td>Build seulement</td><td><code>node:24-bookworm</code> / <code>maven:3.9-eclipse-temurin-21</code></td><td>Jamais en prod</td></tr><tr><td>Go / Rust</td><td><code>scratch</code> ou <code>distroless/static</code></td><td>Binaire statique</td></tr></tbody></table>
 <p><strong>Règle</strong> : jamais utiliser <code>latest</code> en prod. Épingler le digest ou le tag mineur.</p>
 <h3>3. Rédiger le Dockerfile (multi-stage)</h3>
 <p>Pattern canonique Node.js :</p>
 <pre><code class="lang-dockerfile"># ── Build stage ──────────────────────────────────────────
-FROM node:22-alpine AS builder
+FROM node:24-alpine AS builder
 WORKDIR /app
 # Copier UNIQUEMENT les manifestes avant le code → cache layer npm install
 COPY package*.json ./
-RUN npm ci --omit=dev
+# Avec les devDependencies : le build en a besoin (tsc, bundler…)
+RUN npm ci
 COPY . .
 RUN npm run build
 
+# ── Dépendances de production seules ──────────────────────
+FROM node:24-alpine AS prod-deps
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+
 # ── Runtime stage ─────────────────────────────────────────
-FROM node:22-alpine AS runtime
+FROM node:24-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 # User non-root AVANT de copier les fichiers
 RUN addgroup -S appgroup &amp;&amp; adduser -S appuser -G appgroup
 COPY --from=builder --chown=appuser:appgroup /app/dist ./dist
-COPY --from=builder --chown=appuser:appgroup /app/node_modules ./node_modules
+COPY --from=prod-deps --chown=appuser:appgroup /app/node_modules ./node_modules
 USER appuser
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
@@ -170,6 +177,7 @@ README.md</code></pre>
       context: .
       dockerfile: Dockerfile
       target: builder          # Stage dev avec devDeps
+    command: npm run dev       # Ce stage n'a pas de CMD
     volumes:
       - .:/app                 # Bind mount pour hot-reload
       - /app/node_modules      # Volume anonyme isole node_modules
@@ -213,7 +221,11 @@ volumes:
   api:
     build:
       target: runtime          # Stage prod minimal
-    volumes: []                # Pas de bind mount
+    # Compose ajoute les listes au lieu de les remplacer : sans !reset (Compose 2.24+), le bind mount resterait
+    volumes: !reset []
+    command: !reset null       # Reprend le CMD de l'image, pas « npm run dev »
+    environment:
+      NODE_ENV: production
     read_only: true            # FS en lecture seule
     tmpfs:
       - /tmp                   # Seul répertoire inscriptible
@@ -229,10 +241,9 @@ volumes:
 <p>Lancer en prod :</p>
 <pre><code class="lang-bash">docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d</code></pre>
 <h3>6. Gérer les secrets</h3>
-<pre><code class="lang-bash"># .env.local → jamais commité (dans .gitignore)
-DB_PASSWORD=supersecret
-
-# Docker Secrets (swarm / compose v3.9+)
+<pre><code class="lang-ini"># .env.local → jamais commité (dans .gitignore)
+DB_PASSWORD=supersecret</code></pre>
+<pre><code class="lang-yaml"># Docker Secrets (Swarm, ou Compose avec un fichier)
 secrets:
   db_password:
     file: ./secrets/db_password.txt
@@ -243,23 +254,21 @@ services:
     secrets:
       - db_password</code></pre>
 <p>Ne jamais passer de secret via <code>ARG</code> (il apparaît dans <code>docker history</code>).</p>
-<h3>7. Activer BuildKit et optimiser le cache</h3>
-<pre><code class="lang-bash"># Toujours activer BuildKit
-export DOCKER_BUILDKIT=1
-# Ou dans docker-compose
-export COMPOSE_DOCKER_CLI_BUILD=1
-
-# Cache registry (CI GitHub Actions / GitLab)
-docker build \
+<h3>7. Optimiser le cache avec BuildKit</h3>
+<p>BuildKit est le moteur de build par défaut : ni <code>DOCKER_BUILDKIT</code> ni <code>COMPOSE_DOCKER_CLI_BUILD</code> ne sont à définir.</p>
+<pre><code class="lang-bash"># Cache registry (CI GitHub Actions / GitLab) : le pilote « docker » par défaut ne l'accepte
+# qu'avec le stockage d'images containerd, d'où le builder dédié
+docker buildx create --use
+docker buildx build \
   --cache-from type=registry,ref=ghcr.io/org/app:cache \
   --cache-to   type=registry,ref=ghcr.io/org/app:cache,mode=max \
-  -t ghcr.io/org/app:latest .</code></pre>
+  -t ghcr.io/org/app:1.4.2 --push .</code></pre>
 <h3>8. Scanner l'image avant déploiement</h3>
 <pre><code class="lang-bash"># Trivy (open-source, rapide)
-trivy image --exit-code 1 --severity HIGH,CRITICAL ghcr.io/org/app:latest
+trivy image --exit-code 1 --severity HIGH,CRITICAL ghcr.io/org/app:1.4.2
 
 # Docker Scout (intégré Docker Desktop)
-docker scout cves ghcr.io/org/app:latest</code></pre>
+docker scout cves ghcr.io/org/app:1.4.2</code></pre>
 <hr>
 <h2>Critères de décision</h2>
 <table><thead><tr><th>Question</th><th>Si oui →</th></tr></thead><tbody><tr><td>Image &lt; 100 Mo nécessaire ?</td><td>Alpine ou distroless</td></tr><tr><td>Debug en prod parfois requis ?</td><td>slim (a un shell), pas distroless</td></tr><tr><td>Plusieurs environnements (dev/staging/prod) ?</td><td>Compose override files</td></tr><tr><td>Secrets sensibles ?</td><td>Docker Secrets ou vault externe (HashiCorp, Azure KV)</td></tr><tr><td>Monorepo multi-services ?</td><td><code>build.context</code> + <code>build.dockerfile</code> distincts par service</td></tr></tbody></table>
@@ -271,7 +280,7 @@ docker scout cves ghcr.io/org/app:latest</code></pre>
 <li><strong><code>USER root</code> en prod</strong> : vecteur d'escalade de privilèges. Toujours créer et basculer sur un user dédié.</li>
 <li><strong>Secrets dans <code>ENV</code> ou <code>ARG</code></strong> : visibles dans les métadonnées de l'image (<code>docker inspect</code>). Utiliser des fichiers montés ou Docker Secrets.</li>
 <li><strong>Pas de healthcheck</strong> : <code>depends_on</code> sans <code>condition: service_healthy</code> démarre les services sans attendre qu'ils soient prêts.</li>
-<li><strong>Image <code>latest</code> en prod</strong> : non reproductible. Toujours épingler (<code>node:22.4.0-alpine</code> ou <code>sha256:...</code>).</li>
+<li><strong>Image <code>latest</code> en prod</strong> : non reproductible. Toujours épingler (<code>node:24.24.0-alpine</code> ou <code>sha256:...</code>).</li>
 <li><strong>Bind mount en prod</strong> : le code du conteneur devient modifiable depuis l'hôte. Supprimer les volumes de code dans l'override prod.</li>
 <li><strong><code>.env</code> dans l'image</strong> : même via <code>COPY</code>, les secrets restent dans les layers. Utiliser <code>--secret</code> de BuildKit à la place.</li>
 </ul>

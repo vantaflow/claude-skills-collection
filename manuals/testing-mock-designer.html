@@ -124,9 +124,10 @@ repo.GetById(42).Returns(new Order { Id = 42 });</code></pre>
 OrderRepository repo = mock(OrderRepository.class);
 when(repo.findById(42L)).thenReturn(Optional.of(new Order(42L)));</code></pre>
 <p><strong>JavaScript/TypeScript — Jest</strong></p>
-<pre><code class="lang-ts">jest.mock('../services/emailService');
-const emailService = emailService as jest.Mocked&lt;typeof emailService&gt;;
-emailService.send.mockResolvedValue({ messageId: 'abc' });</code></pre>
+<pre><code class="lang-ts">import { emailService } from '../services/emailService';
+jest.mock('../services/emailService'); // remonté avant les imports par babel-jest / ts-jest
+const mocked = jest.mocked(emailService);
+mocked.send.mockResolvedValue({ messageId: 'abc' });</code></pre>
 <p><strong>Python — unittest.mock</strong></p>
 <pre><code class="lang-python">from unittest.mock import MagicMock, patch
 
@@ -141,11 +142,12 @@ repo.Setup(r =&gt; r.GetById(1)).ReturnsAsync(ValidOrder());
 repo.Setup(r =&gt; r.GetById(0)).ReturnsAsync((Order?)null);
 
 // Erreur infrastructure
-repo.Setup(r =&gt; r.GetById(99)).ThrowsAsync(new DbException(&quot;timeout&quot;));</code></pre>
+repo.Setup(r =&gt; r.GetById(99)).ThrowsAsync(new TimeoutException()); // DbException est abstraite</code></pre>
 <p>Utiliser un <strong>Object Mother</strong> pour factoriser les données de test :</p>
 <pre><code class="lang-csharp">public static class OrderMother
 {
     public static Order Valid() =&gt; new Order { Id = 1, Amount = 100m, Status = OrderStatus.Pending };
+    // `with` exige que Order soit un record
     public static Order Expired() =&gt; Valid() with { CreatedAt = DateTime.UtcNow.AddDays(-31) };
 }</code></pre>
 <h3>4. Implémenter les mocks avec vérifications d'interaction</h3>
@@ -190,7 +192,7 @@ expect(emailService.send).toHaveBeenCalledWith(expect.objectContaining({ to: 'us
 
     public OrderRepositoryMockBuilder ThatThrowsOnSave()
     {
-        _mock.Setup(r =&gt; r.Save(It.IsAny&lt;Order&gt;())).ThrowsAsync(new DbException());
+        _mock.Setup(r =&gt; r.Save(It.IsAny&lt;Order&gt;())).ThrowsAsync(new TimeoutException());
         return this;
     }
 
@@ -201,17 +203,17 @@ expect(emailService.send).toHaveBeenCalledWith(expect.objectContaining({ to: 'us
 var repo = new OrderRepositoryMockBuilder().WithOrder(OrderMother.Valid()).Build();</code></pre>
 <hr>
 <h2>Anti-patterns et pièges</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Correction</th></tr></thead><tbody><tr><td>Mocker le code sous test</td><td>Test circulaire, aucune valeur</td><td>Ne tester que les dépendances</td></tr><tr><td>Plus de 3 mocks par test</td><td>Couplage excessif, test fragile</td><td>Refactorer le SUT (ex: Facade)</td></tr><tr><td><code>It.IsAny&lt;T&gt;()</code> partout</td><td>Assertions trop laxistes</td><td>Matcher sur les valeurs pertinentes</td></tr><tr><td>Partial mock (Spy sur classe concrète)</td><td>Mélange réel/simulé → faux positifs</td><td>Extraire une interface</td></tr><tr><td>Mock sans <code>Verify</code></td><td>Interaction non testée, mock inutile</td><td>Supprimer ou ajouter <code>Verify</code></td></tr><tr><td>Setup non utilisé</td><td>Test trompeur</td><td>Activer <code>MockBehavior.Strict</code> (Moq)</td></tr><tr><td>Fake avec logique complexe</td><td>Le fake devient un bug en lui-même</td><td>Tester le fake séparément</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Correction</th></tr></thead><tbody><tr><td>Mocker le code sous test</td><td>Test circulaire, aucune valeur</td><td>Ne tester que les dépendances</td></tr><tr><td>Plus de 3 mocks par test</td><td>Couplage excessif, test fragile</td><td>Refactorer le SUT (ex: Facade)</td></tr><tr><td><code>It.IsAny&lt;T&gt;()</code> partout</td><td>Assertions trop laxistes</td><td>Matcher sur les valeurs pertinentes</td></tr><tr><td>Partial mock (Spy sur classe concrète)</td><td>Mélange réel/simulé → faux positifs</td><td>Extraire une interface</td></tr><tr><td>Mock sans <code>Verify</code></td><td>Interaction non testée, mock inutile</td><td>Supprimer ou ajouter <code>Verify</code></td></tr><tr><td>Setup non utilisé</td><td>Test trompeur</td><td><code>mock.VerifyAll()</code> (Moq) ; Mockito le signale avec ses strict stubs</td></tr><tr><td>Fake avec logique complexe</td><td>Le fake devient un bug en lui-même</td><td>Tester le fake séparément</td></tr></tbody></table>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>Préférer les fakes aux mocks</strong> pour les repositories : plus stables, moins de fragmentation setup/verify.</li>
-<li><strong>MockBehavior.Strict</strong> (Moq) ou <code>NSubstitute.CheckCallsFor</code> : faire échouer les appels non configurés — évite les silences trompeurs.</li>
+<li><strong>MockBehavior.Strict</strong> (Moq) : faire échouer les appels non configurés — évite les silences trompeurs. NSubstitute n'a pas de mode strict : ajouter le paquet <code>NSubstitute.Analyzers</code> et vérifier avec <code>Received()</code> / <code>DidNotReceive()</code>.</li>
 <li><strong>Contract tests</strong> : valider que les fakes respectent le même contrat que les vraies implémentations (ex: Pact, Spring Contract).</li>
 <li><strong>Horloge injectable</strong> : ne jamais appeler <code>DateTime.UtcNow</code> en direct ; injecter <code>IClock</code> / <code>TimeProvider</code> (.NET 8+) pour contrôler le temps dans les tests.</li>
-<li><strong>Éviter <code>Thread.Sleep</code> / délais réels</strong> : mocker les timers, utiliser <code>FakeTimeProvider</code> (.NET 8).</li>
+<li><strong>Éviter <code>Thread.Sleep</code> / délais réels</strong> : mocker les timers, utiliser <code>FakeTimeProvider</code> (paquet <code>Microsoft.Extensions.TimeProvider.Testing</code>).</li>
 <li><strong>Un fichier de mocks partagé par domaine</strong> : <code>Mocks/OrderMocks.cs</code>, pas de setup inline dupliqué dans chaque test.</li>
-<li><strong>Réinitialiser les mocks entre les tests</strong> : <code>MockRepository.VerifyAll()</code> dans <code>TearDown</code>, ou <code>jest.clearAllMocks()</code> dans <code>afterEach</code>.</li>
+<li><strong>Réinitialiser les mocks entre les tests</strong> : en .NET, créer de nouveaux mocks pour chaque test (xUnit recrée la classe de test) ; en Jest, <code>jest.resetAllMocks()</code> dans <code>afterEach</code> (<code>clearAllMocks()</code> n'efface que les appels et garde les valeurs de retour).</li>
 </ul>
 </article>
 </main>

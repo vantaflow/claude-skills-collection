@@ -121,26 +121,32 @@ cp -r claude-skills-collection/skills/agent-skill-creator ~/.claude/skills/</div
 <hr>
 <h3>2. Nom et catégorie — Nommer et classer</h3>
 <p>Choisis un nom en <code>kebab-case</code>, 2-4 mots, sans accents, compréhensible sans explication.</p>
-<p>Catégories existantes dans le repo :</p>
-<pre><code>agent-skills/          → agents, orchestration multi-agents
-code-quality-skills/   → linting, refactoring, review, best practices
-devops-skills/         → CI/CD, Docker, Kubernetes, infra
-frontend-skills/       → React, Vue, Angular, CSS, accessibilité
-backend-skills/        → API, bases de données, auth, microservices
-data-skills/           → data engineering, analytics, ML, pipelines
-security-skills/       → audit, hardening, compliance, secrets
-documentation-skills/  → docs techniques, ADR, changelog, README
-testing-skills/        → unit, integration, e2e, performance
-architecture-skills/   → design patterns, system design, migration
-workflow-skills/       → automatisation, productivité, processus</code></pre>
-<p>Chemin final : <code>~/.claude/skills-collection/{categorie}-skills/{nom}/SKILL.md</code></p>
-<p>Avant de continuer, vérifie dans <code>~/.claude/skills-collection/</code> qu'un skill similaire n'existe pas — propose d'enrichir l'existant plutôt que de créer un doublon.</p>
+<p>Principales catégories du repo (liste complète : tableau « Catégories » du <code>README.md</code>) :</p>
+<pre><code>dev-skills/          → langages, frameworks, API, architecture, review, debug
+agent-skills/        → agents, orchestration multi-agents
+ai-ml-skills/        → entraînement, fine-tuning, vision, NLP
+devops-skills/       → CI/CD, Terraform, Helm, supervision
+cloud-skills/        → AWS, Azure, GCP
+database-skills/     → SQL, NoSQL, modélisation, performance
+data-skills/         → data engineering, analytics, pipelines
+security-skills/     → audit, hardening, conformité
+testing-skills/      → unit, integration, e2e, performance
+automation-skills/   → automatisation, scripts, processus
+prompt-skills/       → conception et débogage de prompts</code></pre>
+<p>Chemin final :</p>
+<ul>
+<li><strong>usage personnel</strong> : <code>~/.claude/skills/{nom}/SKILL.md</code></li>
+<li><strong>un projet</strong> : <code>.claude/skills/{nom}/SKILL.md</code></li>
+<li><strong>contribution au repo</strong> : <code>{categorie}-skills/{nom}/SKILL.md</code> dans un clone de <code>vantaflow/claude-skills-collection</code></li>
+</ul>
+<p>Avant de continuer, vérifie avec <code>/skills</code> et dans <code>docs/SKILL_CATALOG.md</code> qu'un skill similaire n'existe pas — propose d'enrichir l'existant plutôt que de créer un doublon.</p>
 <p>Présente le nom et la catégorie à l'utilisateur pour validation rapide.</p>
 <hr>
 <h3>3. Description et triggers — Le texte le plus critique</h3>
 <p>La <code>description</code> du frontmatter détermine QUAND Claude activera le skill. Elle doit contenir 8 à 12 triggers couvrant les variantes naturelles.</p>
-<p>Format obligatoire (une seule ligne) :</p>
-<pre><code class="lang-yaml">description: [Ce que fait le skill en 1-2 phrases]. Se déclenche avec &quot;trigger1&quot;, &quot;trigger2&quot;, &quot;trigger3&quot;, &quot;trigger4&quot;, &quot;trigger5&quot;, &quot;trigger6&quot;.</code></pre>
+<p>Format (une seule ligne, 1024 caractères au plus) :</p>
+<pre><code class="lang-yaml">description: &lt;Ce que fait le skill en 1-2 phrases&gt;. Se déclenche avec &quot;trigger1&quot;, &quot;trigger2&quot;, &quot;trigger3&quot;. Also triggers on &quot;english trigger 1&quot;, &quot;english trigger 2&quot;.</code></pre>
+<p>Ne pas commencer la valeur par <code>[</code>, <code>{</code>, <code>&quot;</code> ou <code>*</code>, et ne pas y écrire deux-points suivi d'une espace : le YAML devient invalide et certains outils refusent le skill.</p>
 <p>Matrice de triggers à couvrir :</p>
 <table><thead><tr><th>Type</th><th>Français</th><th>Anglais</th></tr></thead><tbody><tr><td>Verbe + objet</td><td>&quot;créer un X&quot;</td><td>&quot;create X&quot;</td></tr><tr><td>Impératif</td><td>&quot;génère un X&quot;</td><td>&quot;generate X&quot;</td></tr><tr><td>Question</td><td>&quot;comment faire un X&quot;</td><td>&quot;how to X&quot;</td></tr><tr><td>Besoin</td><td>&quot;j'ai besoin d'un X&quot;</td><td>&quot;I need X&quot;</td></tr><tr><td>Nom du concept</td><td>&quot;générateur de X&quot;</td><td>&quot;X generator&quot;</td></tr><tr><td>Jargon métier</td><td>termes du domaine</td><td>termes anglais</td></tr></tbody></table>
 <p>Validation mentale : &quot;Si un utilisateur dit [trigger], est-ce que CE skill est la bonne réponse ?&quot; Rejette tout trigger trop générique ou qui chevauche un skill existant.</p>
@@ -232,31 +238,32 @@ Introduction 2-3 phrases : rôle du skill, contexte d'utilisation, ce qu'il prod
 <li>[ ] Workflow : 5 à 10 étapes, chacune avec un output concret</li>
 <li>[ ] Chaque étape contient au moins un exemple concret (commande, template, snippet)</li>
 <li>[ ] Règles : 3 à 7, claires et non ambiguës</li>
-<li>[ ] Taille du corps : 80 à 180 lignes (pas de remplissage)</li>
-<li>[ ] Pas de section <code>## Communication Rules</code> (ajoutée automatiquement par le harness)</li>
+<li>[ ] Taille du corps : viser 80 à 180 lignes, jamais plus de 500 (pas de remplissage)</li>
+<li>[ ] Pas de section <code>## Communication Rules</code> si le skill va dans le repo (ajoutée par <code>npm run build</code>)</li>
 </ul>
-<p>Écris le fichier avec l'outil <code>Write</code> directement dans le projet.</p>
+<p>Écris le fichier avec l'outil <code>Write</code> directement à l'emplacement choisi à l'étape 2.</p>
 <hr>
 <h3>7. Installation — Rendre le skill accessible</h3>
 <p>Après génération, propose les méthodes d'installation :</p>
-<p><strong>Option A — Installation locale (test rapide) :</strong></p>
-<pre><code class="lang-bash"># Le skill est déjà dans :
-~/.claude/skills-collection/{categorie}-skills/{nom}/SKILL.md
-# Rechargement automatique au prochain lancement de Claude Code</code></pre>
-<p><strong>Option B — Ajout au repo partagé :</strong></p>
-<pre><code class="lang-bash">cd ~/.claude/skills-collection
-git add {categorie}-skills/{nom}/SKILL.md
-git commit -m &quot;feat(skills): ajout du skill {nom}&quot;
-git push origin main</code></pre>
-<p><strong>Option C — Installation dans un projet spécifique :</strong></p>
-<pre><code class="lang-bash">cp ~/.claude/skills-collection/{categorie}-skills/{nom}/SKILL.md \
-   /chemin/vers/projet/.claude/commands/{nom}.md</code></pre>
+<p><strong>Option A — Installation personnelle (tous les projets, test rapide) :</strong></p>
+<pre><code class="lang-bash">mkdir -p ~/.claude/skills/&lt;nom&gt;
+cp &lt;dossier-du-skill&gt;/SKILL.md ~/.claude/skills/&lt;nom&gt;/SKILL.md</code></pre>
+<p><strong>Option B — Installation dans un projet (partagée par git avec l'équipe) :</strong></p>
+<pre><code class="lang-bash">mkdir -p .claude/skills/&lt;nom&gt;
+cp &lt;dossier-du-skill&gt;/SKILL.md .claude/skills/&lt;nom&gt;/SKILL.md</code></pre>
+<p><strong>Option C — Contribution au repo partagé (branche + pull request, jamais un push direct sur <code>main</code>) :</strong></p>
+<pre><code class="lang-bash">git clone https://github.com/vantaflow/claude-skills-collection.git
+cd claude-skills-collection &amp;&amp; git switch -c ajout-&lt;nom&gt;
+# écrire &lt;categorie&gt;-skills/&lt;nom&gt;/SKILL.md, puis valider et régénérer les artefacts
+npm run check &amp;&amp; npm test &amp;&amp; npm run build
+git add -A &amp;&amp; git commit -m &quot;feat(skills): ajout du skill &lt;nom&gt;&quot;</code></pre>
 <p>Vérification post-installation :</p>
 <ul>
-<li>Relancer Claude Code ou recharger le contexte</li>
+<li>Claude Code recharge les dossiers de skills pendant la session ; si le skill n'apparaît pas, lancer <code>/reload-skills</code></li>
 <li>Tester un trigger pour confirmer l'activation</li>
-<li>Vérifier l'absence de conflit de nom (<code>/help</code> liste les skills actifs)</li>
+<li>Vérifier l'absence de conflit de nom (<code>/skills</code> liste les skills disponibles)</li>
 </ul>
+<p>L'ancien dossier <code>.claude/commands/</code> marche encore, mais un skill est préférable : il peut embarquer des fichiers d'appui.</p>
 <hr>
 <h3>8. Test et validation — Confirmer que le skill fonctionne</h3>
 <p>Génère <strong>3 prompts de test</strong> couvrant :</p>
@@ -285,17 +292,17 @@ git push origin main</code></pre>
 </ul>
 <p>Effectue les ajustements et propose un nouveau cycle de test si les changements sont significatifs.</p>
 <p>Propose systématiquement à la fin :</p>
-<blockquote>&quot;Souhaites-tu que j'ajoute ce skill au repo <code>vantaflow/claude-skills-collection</code> avec un commit propre ?&quot;</blockquote>
+<blockquote>&quot;Souhaites-tu que je prépare une pull request pour ajouter ce skill au repo <code>vantaflow/claude-skills-collection</code> ?&quot;</blockquote>
 <hr>
 <h2>Anti-patterns et pièges à éviter</h2>
 <ul>
 <li><strong>Skill trop générique</strong> : un skill &quot;aide au développement&quot; ne se déclenche sur rien de précis et entre en conflit avec tout. Restreindre le périmètre.</li>
 <li><strong>Workflow sans output intermédiaire</strong> : chaque étape doit produire quelque chose. Une étape &quot;réfléchir&quot; ou &quot;analyser&quot; sans output est inutile.</li>
 <li><strong>Triggers trop courts</strong> : &quot;docker&quot;, &quot;test&quot;, &quot;api&quot; seuls sont des faux positifs garantis. Toujours des phrases minimales : &quot;créer un Dockerfile&quot;, &quot;générer des tests api&quot;.</li>
-<li><strong>Description multi-lignes dans le frontmatter</strong> : le parser YAML de Claude Code exige que <code>description</code> tienne sur une seule ligne. Multi-lignes = skill non détecté.</li>
-<li><strong>Section <code>## Communication Rules</code> dans le corps</strong> : elle est injectée automatiquement par le harness. L'ajouter manuellement crée un doublon et peut casser le comportement.</li>
+<li><strong>Description multi-lignes dans le frontmatter</strong> : règle de ce repo, <code>description</code> tient sur une seule ligne (un retour à la ligne mal indenté casse le YAML, et le skill ne se charge pas). Claude Code coupe l'affichage au-delà de 1 536 caractères.</li>
+<li><strong>Section <code>## Communication Rules</code> dans le corps</strong> : pour un skill du repo, <code>npm run build</code> l'ajoute ; l'écrire à la main crée un doublon. Claude Code, lui, n'ajoute rien.</li>
 <li><strong>Skill sans règles de scope</strong> : sans préciser ce que le skill NE fait PAS, Claude tentera de tout couvrir et produira des résultats incohérents.</li>
-<li><strong>Corps &gt; 200 lignes</strong> : dilue le signal. Au-delà, Claude commence à ignorer des sections. Rester entre 80 et 180 lignes de corps.</li>
+<li><strong>Corps trop long</strong> : tout le corps reste en contexte une fois le skill chargé. Viser 80 à 180 lignes ; la limite recommandée est de 500. Au-delà, déplacer le détail dans des fichiers d'appui (<code>references/…</code>) que Claude lit au besoin.</li>
 <li><strong>Doublons de skills</strong> : vérifier systématiquement le catalogue avant de créer. Un doublon dilue les triggers et crée de l'ambiguïté dans le routage.</li>
 </ul>
 <hr>

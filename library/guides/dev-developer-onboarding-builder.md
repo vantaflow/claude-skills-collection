@@ -22,14 +22,14 @@ description: Création de processus d'onboarding pour nouveaux développeurs. Se
 
 Un onboarding sans script se dégrade en 3 semaines. Le script est la source de vérité.
 
-```bash
+```makefile
 # Makefile minimal — couvre les cas les plus fréquents
 .PHONY: setup check-deps
 
 setup: check-deps
-	cp .env.example .env
+	@test -f .env || cp .env.example .env
 	npm ci
-	docker compose up -d db redis
+	docker compose up -d --wait db redis
 	npm run db:migrate
 	npm run db:seed
 	@echo "✅ Env prêt. Lance : npm run dev"

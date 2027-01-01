@@ -123,31 +123,37 @@ cp -r claude-skills-collection/skills/agent-memory-designer ~/.claude/skills/</d
     return system + rest[-max_messages:]</code></pre>
 <p><strong>Stratégie 2 — Summarization progressive (recommandée en production)</strong></p>
 <pre><code class="lang-python">def compress_history(messages: list, max_tokens: int, llm) -&gt; list:
-    while count_tokens(messages) &gt; max_tokens:
+    system = [m for m in messages if m[&quot;role&quot;] == &quot;system&quot;]   # jamais résumé
+    rest = [m for m in messages if m[&quot;role&quot;] != &quot;system&quot;]
+    while count_tokens(system + rest) &gt; max_tokens and len(rest) &gt; 2:
         # Résume la première moitié, garde la seconde intacte
-        mid = len(messages) // 2
-        summary = llm.invoke(f&quot;Résume cette conversation en 3 phrases max :\n{format(messages[:mid])}&quot;)
-        messages = [{&quot;role&quot;: &quot;system&quot;, &quot;content&quot;: f&quot;[Résumé antérieur] {summary}&quot;}] + messages[mid:]
-    return messages</code></pre>
+        mid = len(rest) // 2
+        summary = llm.invoke(f&quot;Résume cette conversation en 3 phrases max :\n{format_messages(rest[:mid])}&quot;)
+        rest = [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: f&quot;[Résumé antérieur] {summary}&quot;}] + rest[mid:]
+    return system + rest</code></pre>
+<p>Ne jamais couper entre un appel d'outil et son résultat : les API refusent un résultat d'outil orphelin.</p>
 <p><strong>Stratégie 3 — Importance-based pruning</strong> Score chaque message (longueur, présence d'entités nommées, marqueur &quot;IMPORTANT:&quot;), supprime les messages au score le plus bas.</p>
 <p>Règle : réserve <strong>max 20 %</strong> du budget de tokens pour la mémoire injectée.</p>
 <hr>
 <h2>Étape 4 — Long-term memory avec vector store</h2>
 <h3>Pattern de base (ChromaDB local)</h3>
-<pre><code class="lang-python">import chromadb
+<pre><code class="lang-python">import hashlib, time
+import chromadb
 from sentence_transformers import SentenceTransformer
 
 client = chromadb.PersistentClient(path=&quot;./memory_db&quot;)
 collection = client.get_or_create_collection(&quot;agent_memory&quot;)
-model = SentenceTransformer(&quot;all-MiniLM-L6-v2&quot;)
+model = SentenceTransformer(&quot;paraphrase-multilingual-MiniLM-L12-v2&quot;)  # all-MiniLM-L6-v2 : anglais seulement
 
-def remember(user_id: str, content: str, metadata: dict = {}):
+def remember(user_id: str, content: str, metadata: dict | None = None):
     vec = model.encode(content).tolist()
-    collection.add(
-        ids=[f&quot;{user_id}_{hash(content)}&quot;],
+    # hash() change à chaque processus Python : un SHA-256 donne un identifiant stable
+    digest = hashlib.sha256(content.encode()).hexdigest()[:16]
+    collection.upsert(
+        ids=[f&quot;{user_id}_{digest}&quot;],
         embeddings=[vec],
         documents=[content],
-        metadatas=[{&quot;user_id&quot;: user_id, &quot;ts&quot;: datetime.utcnow().isoformat(), **metadata}]
+        metadatas=[{**(metadata or {}), &quot;user_id&quot;: user_id, &quot;ts&quot;: time.time()}]  # epoch : filtrable avec $lt
     )
 
 def recall(user_id: str, query: str, top_k: int = 5) -&gt; list[str]:
@@ -206,17 +212,18 @@ value = redis_client.get(f&quot;blackboard:{session_id}:{key}&quot;)</code></pre
 <p>Sans maintenance, la mémoire se dégrade. Automatise ces opérations :</p>
 <pre><code class="lang-python">def compact_memories(user_id: str, llm, threshold_days: int = 30):
     # Récupérer les vieux souvenirs, les fusionner/résumer
-    old = collection.get(where={&quot;user_id&quot;: user_id, &quot;age_days&quot;: {&quot;$gt&quot;: threshold_days}})
+    cutoff = time.time() - threshold_days * 86400
+    old = collection.get(where={&quot;$and&quot;: [{&quot;user_id&quot;: user_id}, {&quot;ts&quot;: {&quot;$lt&quot;: cutoff}}]})
     if len(old[&quot;documents&quot;]) &gt; 10:
         summary = llm.invoke(f&quot;Résume ces souvenirs en bullet points concis :\n{old['documents']}&quot;)
-        # Supprimer les anciens, stocker le résumé
-        collection.delete(ids=old[&quot;ids&quot;])
-        remember(user_id, summary, {&quot;type&quot;: &quot;summary&quot;})</code></pre>
+        # Stocker le résumé d'abord, supprimer les anciens ensuite : pas de perte si l'écriture échoue
+        remember(user_id, summary, {&quot;type&quot;: &quot;summary&quot;})
+        collection.delete(ids=old[&quot;ids&quot;])</code></pre>
 <p>Fréquence recommandée : quotidienne pour les agents actifs, hebdomadaire pour les autres.</p>
 <hr>
 <h2>Anti-patterns et pièges</h2>
 <ul>
-<li><strong>Tout mémoriser</strong> : sans filtre d'importance, le retrieval se noie dans le bruit. Applique un seuil de score de similarité minimum (ex: &gt; 0.7) avant de stocker.</li>
+<li><strong>Tout mémoriser</strong> : sans filtre d'importance, le retrieval se noie dans le bruit. Filtre à l'écriture (fait durable ou non), puis applique un seuil de similarité minimum au rappel, avant d'injecter (à calibrer sur ton modèle d'embedding).</li>
 <li><strong>Mémoire sans user_id</strong> : mélange les données entre utilisateurs. Toujours namespaced.</li>
 <li><strong>Souvenirs obsolètes non invalidés</strong> : une information peut changer. Ajoute un TTL ou un champ <code>valid_until</code> ; invalide explicitement les faits remplacés.</li>
 <li><strong>Latence retrieval synchrone</strong> : ne bloque pas le pipeline principal. Lancer le recall en parallèle du traitement de la requête (<code>asyncio.gather</code>).</li>

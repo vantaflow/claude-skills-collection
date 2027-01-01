@@ -24,15 +24,15 @@ Poser ces questions avant toute décision :
 
 ### 2. Choisir la stack technologique
 
-**Matrice de décision rapide (2026) :**
+**Matrice de décision rapide** (versions stables au 01/01/2027, à revérifier) :
 
 ```
-Native iOS   → Swift 6 + SwiftUI 5 + Combine/Swift Concurrency
-Native Android → Kotlin 2 + Jetpack Compose 1.7 + Coroutines + Flow
-Flutter      → Dart 3 + Flutter 3.22+ + Riverpod 2 + Impeller (default)
-React Native → RN 0.75+ + Expo SDK 52 + New Architecture (Fabric+JSI) activée
+Native iOS   → Swift 6 + SwiftUI + Swift Concurrency (Xcode 26+)
+Native Android → Kotlin 2.4+ + Jetpack Compose 1.13 + Coroutines + Flow
+Flutter      → Dart 3 + Flutter 3.50 + Riverpod 3 + Impeller (default)
+React Native → RN 0.88 + Expo SDK 58 + New Architecture (Fabric+JSI)
 KMP          → Kotlin Multiplatform + Compose Multiplatform (UI partagée si besoin)
-MAUI         → .NET 9 + MAUI pour équipes C# existantes
+MAUI         → MAUI 11 pour équipes C# existantes (chaque version n'est prise en charge que 18 mois environ ; MAUI 9 est terminé, MAUI 10 s'arrête le 11/05/2027)
 ```
 
 **Règle empirique :**
@@ -66,7 +66,7 @@ data/
 
 | Framework | Pattern recommandé | Alternative |
 |---|---|---|
-| Flutter | BLoC 8+ ou Riverpod 2 | Provider (legacy) |
+| Flutter | BLoC 9+ ou Riverpod 3 | Provider (legacy) |
 | React Native | Zustand + React Query | Redux Toolkit |
 | SwiftUI | MVVM + @Observable (iOS 17) | TCA (The Composable Architecture) |
 | Jetpack Compose | MVVM + ViewModel + StateFlow | MVI avec Orbit/MoleculeFlow |
@@ -92,15 +92,18 @@ Future<List<Transaction>> transactions(Ref ref, String accountId) {
 ### 4. Navigation et deep linking
 
 ```dart
-// Flutter — GoRouter 14+ (type-safe routes)
+// Flutter — GoRouter + go_router_builder 3+ (type-safe routes, mixin généré obligatoire)
 @TypedGoRoute<HomeRoute>(path: '/')
-class HomeRoute extends GoRouteData {
+class HomeRoute extends GoRouteData with $HomeRoute {
   const HomeRoute();
+  @override
   Widget build(BuildContext context, GoRouterState state) => const HomeScreen();
 }
 
 // Deep link universel : https://app.example.com/payment/42
-// → GoRouter intercepte via flutter_branch_io ou firebase_dynamic_links
+// → GoRouter le reçoit directement, une fois déclarés les App Links (assetlinks.json) et Universal Links
+//   (apple-app-site-association). Ne plus utiliser Firebase Dynamic Links : arrêt le 11/01/2027.
+//   Liens différés (app pas encore installée) : service tiers comme Branch (flutter_branch_sdk)
 ```
 
 ```swift
@@ -145,7 +148,7 @@ Stratégie en 4 temps :
 - [ ] **Biométrie** : `local_auth` (Flutter) — toujours fallback PIN, jamais bloquer l'accès
 - [ ] **Obfuscation** : `flutter build apk --obfuscate --split-debug-info=./debug` ; ProGuard/R8 activé en release Android
 - [ ] **Jailbreak/root detection** : `flutter_jailbreak_detection` — adapter la réponse (désactiver features sensibles, ne pas crasher)
-- [ ] **Pas de secrets dans le code** : `.env` via `flutter_dotenv`, jamais committé ; secrets injectés en CI via Secrets Manager
+- [ ] **Aucun secret dans l'app** : tout ce qui est livré dans l'APK/IPA se lit (un `.env` chargé par `flutter_dotenv` y est embarqué en clair, `--dart-define` aussi). Garder les clés sensibles côté serveur ; n'embarquer que des clés publiques, restreintes par application
 
 ---
 
@@ -154,12 +157,11 @@ Stratégie en 4 temps :
 ```bash
 # Flutter — profiling
 flutter run --profile
-flutter pub run flutter_launcher_icons  # vérifier tailles
+flutter build apk --analyze-size --target-platform android-arm64   # détail de la taille
 # DevTools → Timeline, Memory, CPU Profiler
 
-# React Native — Hermes + Flipper
-npx react-native start --experimental-debugger
-# Activer Hermes dans android/app/build.gradle : hermesEnabled = true
+# React Native — React Native DevTools (Flipper n'est plus intégré ; Hermes est le moteur par défaut)
+npx react-native start   # puis touche « j » pour ouvrir DevTools
 ```
 
 Cibles 2026 :
@@ -173,11 +175,16 @@ Cibles 2026 :
 
 ```yaml
 # GitHub Actions — Flutter
-- uses: subosito/flutter-action@v2
-  with: { flutter-version: '3.22.x', channel: 'stable' }
+- uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+  with: { flutter-version: '3.50.x', channel: 'stable' }
 - run: flutter test --coverage
 - run: flutter build appbundle --release --obfuscate --split-debug-info=./debug-symbols
-- uses: r0adkll/upload-google-play@v1   # deploy Play Store
+- uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+  with:
+    serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+    packageName: com.example.app
+    releaseFiles: build/app/outputs/bundle/release/app-release.aab
+    track: internal   # puis promotion manuelle vers production
 ```
 
 ```ruby
@@ -216,11 +223,11 @@ flutter build apk --build-number=$VERSION_CODE
 ## Bonnes pratiques 2026
 
 - **Swift 6 strict concurrency** : activer `SWIFT_STRICT_CONCURRENCY = complete` dès le départ, évite les data races
-- **Compose Multiplatform** : stable pour iOS depuis fin 2024, viable pour les apps non-critique en perf
+- **Compose Multiplatform** : stable pour iOS depuis mai 2025 (1.8.0), viable pour les apps non-critique en perf
 - **Expo EAS** : remplace Fastlane pour React Native dans la majorité des projets (build cloud, OTA updates)
-- **Impeller (Flutter)** : activé par défaut sur Android depuis Flutter 3.22 — profiler avec `flutter run --profile` si régressions
-- **Privacy manifests (iOS 17+)** : obligatoire pour toute soumission App Store — déclarer chaque API accédant aux données utilisateur
-- **AGP 8+ / Gradle 8+** : activer `nonTransitiveRClass = true` et `enableR8FullMode = true` pour réduire la taille APK
+- **Impeller (Flutter)** : activé par défaut sur iOS et sur Android (API 29+) depuis Flutter 3.27 — profiler avec `flutter run --profile` si régressions
+- **Privacy manifests** (depuis mai 2024) : obligatoire pour toute soumission App Store — déclarer chaque API accédant aux données utilisateur
+- **AGP 8+** : `android.nonTransitiveRClass` et `android.enableR8.fullMode` sont actifs par défaut ; vérifier qu'un vieux `gradle.properties` ne les désactive pas
 
 
 ## Communication Rules — MANDATORY

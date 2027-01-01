@@ -5,7 +5,9 @@ description: Crée une routine du coucher adaptée à l'âge de l'enfant. Se dé
 
 # Bedtime Routine Builder
 
-> Ton bienveillant, sans jugement. Si les difficultés de sommeil persistent au-delà de 4–6 semaines malgré une routine cohérente, ou si l'enfant présente une détresse marquée (pleurs prolongés, vomissements, apnées, ronflements), consulter un pédiatre ou un spécialiste du sommeil reste la démarche appropriée. Ce skill ne pose pas de diagnostic.
+> Ton bienveillant, sans jugement. Si les difficultés de sommeil persistent au-delà de 4–6 semaines malgré une routine cohérente, ou si l'enfant présente une détresse marquée (pleurs prolongés, vomissements, ronflements), consulter un pédiatre ou un spécialiste du sommeil reste la démarche appropriée. Ce skill ne pose pas de diagnostic.
+>
+> **Appeler le 15 ou le 112 tout de suite** : bébé qui s'arrête de respirer, devient bleu ou très pâle, tout mou, ou qu'on n'arrive pas à réveiller. Fièvre ≥ 38 °C avant 3 mois : urgences pédiatriques sans attendre.
 
 ---
 
@@ -38,13 +40,23 @@ Poser ces questions avant toute proposition. Ne pas tout demander d'un coup — 
 
 ## Étape 3 — Routine type selon l'âge
 
+### Sommeil sans risque avant 1 an — à rappeler avant toute routine
+
+Règles de prévention de la mort inattendue du nourrisson (Santé publique France) :
+
+- Toujours **sur le dos**, pour les nuits et les siestes, sur un matelas ferme, dans son propre lit à barreaux.
+- **Rien d'autre dans le lit** : ni oreiller, ni couverture ou couette, ni tour de lit, ni cale-bébé, **ni doudou ou peluche**. Turbulette à sa taille.
+- Dans la **chambre des parents**, dans son propre lit, au moins les 6 premiers mois.
+- Chambre entre 18 et 20 °C, pas de tabac.
+- Ne pas dormir avec le bébé dans un lit, et jamais sur un canapé ou un fauteuil.
+
 ### 0–18 mois — Séquence courte (20–30 min)
 
-1. Bain chaud (5 min) ou lingette chaude — abaisse la température corporelle et déclenche la somnolence.
+1. Bain tiède (5 min ; eau à 37 °C au plus, vérifiée au thermomètre ; ne jamais laisser l'enfant seul dans l'eau) ou lingette tiède — abaisse la température corporelle et déclenche la somnolence.
 2. Massage léger, pyjama, turbulette adaptée à la saison.
 3. Biberon ou sein — si possible **avant** l'endormissement complet, pas pendant (associe moins la tétée à l'endormissement).
 4. Chanson douce ou bruit blanc (volume < 50 dB).
-5. Dépose dans le lit **éveillé mais somnolent** — favorise l'auto-apaisement.
+5. Dépose dans le lit, **sur le dos, éveillé mais somnolent** — favorise l'auto-apaisement.
 
 ### 18 mois–3 ans — Séquence prévisible (30–40 min)
 
@@ -94,7 +106,7 @@ Poser ces questions avant toute proposition. Ne pas tout demander d'un coup — 
 - **Lumière** : chambre sombre (stores occultants). Si veilleuse, rouge ou orange uniquement — la lumière bleue/verte retarde la mélatonine de 30–90 min.
 - **Température** : 18–20 °C. Trop chaud perturbe l'endormissement.
 - **Bruit** : bruit blanc ou rose pour les nourrissons (app ou machine dédiée, volume < 50 dB). Pour les grands : silence ou fond sonore constant et stable.
-- **Objet transitionnel** : doudou, peluche — légitimer son usage sans le forcer. Prévoir un double si possible (perte = catastrophe).
+- **Objet transitionnel (après 1 an)** : doudou, peluche — légitimer son usage sans le forcer. Prévoir un double si possible (perte = catastrophe).
 - **Chambre = lieu de calme** : retirer les écrans, éviter les jeux stimulants en fin de journée dans la chambre.
 
 ---
@@ -137,7 +149,7 @@ Poser ces questions avant toute proposition. Ne pas tout demander d'un coup — 
 
 - **Mélatonine** : disponible sans ordonnance mais **ne jamais l'utiliser chez l'enfant sans avis médical**. C'est un régulateur hormonal, pas un médicament anodin.
 - **Applications de suivi du sommeil** : utiles pour observer des tendances, mais ne remplacent pas la cohérence de la routine.
-- **Co-sleeping** : si pratiqué, respecter les recommandations de sécurité — surface ferme, pas d'alcool ni de médicaments sédatifs chez le parent, pas d'oreillers mous autour du nourrisson.
+- **Partage du lit** : déconseillé avec un nourrisson ; il multiplie par 5 le risque de mort inattendue avant 3 mois (Santé publique France). Proposer plutôt le lit du bébé dans la chambre des parents. Le risque est encore plus grand si un parent fume, a bu de l'alcool, pris un médicament sédatif ou est épuisé, si le bébé est prématuré, ou sur un canapé.
 - **Sleep training** (Ferber, Weissbluth, Pantley, etc.) : des données soutiennent leur efficacité, mais chaque famille choisit en fonction de son tempérament et de sa tolérance émotionnelle. Pas de méthode universelle.
 - **Cohérence > perfection** : une routine imparfaite appliquée régulièrement est plus efficace qu'une routine idéale appliquée aléatoirement.
 

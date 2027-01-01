@@ -22,17 +22,19 @@ Choix de la plateforme selon le volume et le besoin :
 - **Brevo (Sendinblue)** — RGPD natif, API REST, bon rapport qualité/prix EU
 - **SendGrid** — API robuste, volume élevé, webhooks granulaires
 - **Mailchimp** — Interfaces marketing, idéal PME non-technique
-- **ConvertKit** — Créateurs de contenu, séquences visuelles simples
+- **Kit** (ex-ConvertKit) — Créateurs de contenu, séquences visuelles simples
 
 ### 2. Collecte et segmentation de la liste
 
-Double opt-in obligatoire (RGPD). Exemple de formulaire HTML minimal conforme :
+Consentement préalable obligatoire pour prospecter un particulier par email ; le double opt-in n'est pas imposé par le RGPD, mais c'est le moyen le plus simple de prouver ce consentement (art. 7) et d'écarter les fausses adresses. Exemple de formulaire HTML minimal :
 
 ```html
 <form action="/api/subscribe" method="POST">
   <input type="email" name="email" required placeholder="votre@email.com">
   <input type="hidden" name="source" value="footer-newsletter">
-  <!-- Confirmation envoyée par email, activation requise -->
+  <p>Nous utilisons votre email pour vous envoyer notre newsletter. Désinscription à tout moment.
+     <a href="/confidentialite">Politique de confidentialité</a></p>
+  <!-- Confirmation envoyée par email, activation requise ; conserver date, source et texte affiché -->
   <button type="submit">S'inscrire</button>
 </form>
 ```
@@ -45,7 +47,7 @@ Segmentation prioritaire à mettre en place dès le départ :
 
 ### 3. Séquences automatisées clés
 
-**Welcome series (5 emails, jours 0-7-14-21-30) :**
+**Welcome series (5 emails, jours 0-2-5-10-14) :**
 - J0 : Confirmation + promesse de valeur (livraison instantanée)
 - J2 : Contenu éducatif sans vente
 - J5 : Preuve sociale (témoignages, chiffres)
@@ -126,19 +128,27 @@ Outils de test rendu : **Litmus**, **Email on Acid**, ou preview native Brevo/Ma
 Indispensable avant tout envoi en volume :
 
 ```dns
-; SPF — autoriser le serveur d'envoi
-v=spf1 include:sendgrid.net include:_spf.brevo.com ~all
+; SPF — un seul enregistrement par domaine, avec les seules plateformes utilisées
+votredomaine.com  TXT  "v=spf1 include:sendgrid.net include:spf.brevo.com ~all"
 
 ; DKIM — clé fournie par la plateforme, à placer en TXT
 ; Exemple SendGrid :
 s1._domainkey.votredomaine.com  TXT  "v=DKIM1; k=rsa; p=MIGf..."
 
-; DMARC — politique de base
-_dmarc.votredomaine.com  TXT  "v=DMARC1; p=quarantine; rua=mailto:dmarc@votredomaine.com; pct=100"
+; DMARC — commencer en observation, lire les rapports, puis passer à p=quarantine et p=reject
+; (directement en quarantine, vos propres emails mal configurés partent en spam)
+_dmarc.votredomaine.com  TXT  "v=DMARC1; p=none; rua=mailto:dmarc@votredomaine.com"
+```
+
+En-têtes de désinscription en un clic, exigés par Gmail au-delà de 5 000 messages par jour (les plateformes les ajoutent ; à vérifier) :
+
+```text
+List-Unsubscribe: <https://votredomaine.com/unsubscribe/ID>
+List-Unsubscribe-Post: List-Unsubscribe=One-Click
 ```
 
 Seuils à surveiller en continu :
-- Taux de plainte (spam) : < **0,1%** (seuil Gmail/Yahoo 2024+)
+- Taux de plainte (spam) : viser < **0,1%**, ne jamais atteindre **0,3%** (limite Gmail)
 - Hard bounce : < **2%** — supprimer immédiatement
 - Soft bounce : 3 échecs consécutifs → archiver le contact
 
@@ -167,12 +177,12 @@ Durée de test : 4h minimum avant de déclarer un gagnant, puis envoi du winner 
 | Taux de désabo | < 0,5% | < 0,2% |
 | Revenue per email | > 0,10€ | > 0,50€ |
 
-Attention : l'open rate est biaisé depuis iOS 15 (Apple Mail Privacy Protection). Prioriser **CTOR** (Click-to-Open Rate) et **revenue par email** comme métriques fiables.
+Attention : l'open rate est biaisé depuis iOS 15 (Apple Mail Privacy Protection). Le **CTOR** (clics ÷ ouvertures) l'est donc aussi. Prioriser le **taux de clic sur emails délivrés** et le **revenue par email**.
 
 ## Garde-fous / Anti-patterns
 
 - **Envoyer à toute la base sans segmentation** → taux de plainte élevé, réputation IP dégradée durablement
-- **Un seul envoi sans séquence** → 80% des conversions se font après le 4e contact
+- **Un seul envoi sans séquence** → la plupart des destinataires n'agissent pas au premier message ; prévoir des relances utiles et mesurer le gain de chacune
 - **Image seule sans texte** → bloqué par filtres anti-spam, rendu cassé si images désactivées
 - **CTA vague ("Cliquez ici", "En savoir plus")** → remplacer par le bénéfice ("Obtenir mon guide gratuit")
 - **Objet clickbait trompeur** → taux de plainte explose, réputation détruite

@@ -52,7 +52,7 @@ service PaymentService {
 
 message CreatePaymentRequest {
   string idempotency_key = 1;  // UUID v4, obligatoire
-  int64  amount_cents    = 2;
+  int64  amount_cents    = 2;  // plus petite unité ISO 4217 de la devise : 1500 = 15,00 EUR mais 1,500 TND (millimes)
   string currency        = 3;  // ISO 4217
   string recipient_id    = 4;
   map<string, string> metadata = 5;
@@ -123,7 +123,7 @@ public sealed class PaymentServiceImpl : PaymentService.PaymentServiceBase
     public override async Task<CreatePaymentResponse> CreatePayment(
         CreatePaymentRequest req, ServerCallContext ctx)
     {
-        // Idempotence
+        // Idempotence — doublée d'une contrainte UNIQUE en base : deux appels simultanés passent ce test
         var existing = await _repo.FindByIdempotencyKeyAsync(req.IdempotencyKey, ctx.CancellationToken);
         if (existing is not null) return Map(existing);
 

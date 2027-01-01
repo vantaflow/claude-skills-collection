@@ -46,17 +46,20 @@ type: application          # ou "library" pour un chart utilitaire
 version: 1.3.0             # SemVer du chart (indépendant de l'app)
 appVersion: "3.2.0"        # version de l'image applicative
 dependencies:
-  - name: postgresql
-    version: "15.x.x"
-    repository: "oci://registry-1.docker.io/bitnamicharts"
+  - name: postgres
+    alias: postgresql               # garde la clé `postgresql:` dans values.yaml
+    version: "0.24.3"
+    repository: "oci://registry-1.docker.io/cloudpirates"
     condition: postgresql.enabled   # désactivable via values
 ```
+
+> **Charts Bitnami** : depuis fin août 2025, les images versionnées ne sont plus gratuites sous `docker.io/bitnami` ; les anciennes sont figées, sans correctif, sous `bitnamilegacy`. Un chart Bitnami épinglé échoue donc en `ImagePullBackOff`. Pour une base de dev, prendre un chart fondé sur l'image officielle `postgres` (ci-dessus) ; en production, un opérateur (CloudNativePG) ou une base managée. Ne basculer sur `bitnamilegacy` que le temps de migrer.
 
 > **Critère** : incrémenter `version` à chaque changement de template ; incrémenter `appVersion` à chaque release applicative.
 
 ## `_helpers.tpl` — base minimale
 
-```yaml
+```gotmpl
 {{- define "mychart.fullname" -}}
 {{- printf "%s-%s" .Release.Name .Chart.Name | trunc 63 | trimSuffix "-" }}
 {{- end }}
@@ -77,7 +80,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 ## Deployment — template de référence
 
-```yaml
+```gotmpl
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -153,9 +156,8 @@ service:
 
 ingress:
   enabled: false   # activé par values-prod.yaml
-  className: nginx
-  annotations:
-    nginx.ingress.kubernetes.io/rewrite-target: /
+  className: ""    # contrôleur du cluster ; ingress-nginx n'est plus maintenu depuis mars 2026
+  annotations: {}
   hosts:
     - host: api.company.com
       paths:
@@ -205,8 +207,10 @@ helm upgrade --install myrelease ./mychart \
   --set image.tag=v3.2.0 \
   --namespace prod \
   --create-namespace \
-  --atomic \           # rollback auto si échec
+  --rollback-on-failure \
   --timeout 5m
+# --rollback-on-failure (Helm 4) : rollback auto si échec. En Helm 3, l'option s'appelle --atomic ;
+# Helm 3 ne reçoit plus que des correctifs de sécurité, jusqu'au 10/02/2027
 
 # Différences avant upgrade (plugin helm-diff requis)
 helm diff upgrade myrelease ./mychart -f values-prod.yaml --set image.tag=v3.2.0
@@ -236,15 +240,16 @@ helm install myrelease oci://myregistry.azurecr.io/charts/mychart --version 1.3.
 | Dépendance DB locale en dev | `postgresql.enabled: true` dans `values-dev.yaml` |
 | App stateful (DB, Kafka…) | `StatefulSet` + PVC dans le template, pas `Deployment` |
 | Chart réutilisable entre équipes | Chart de type `library` dans un registry OCI partagé |
+| Exposition HTTP | Gateway API, ou Ingress avec un contrôleur maintenu (Traefik, HAProxy, NGINX de F5…) ; pas de nouvelle installation d'`ingress-nginx` |
 | Rollout zero-downtime | `strategy.type: RollingUpdate` + `minReadySeconds` + probes correctes |
 
 ## Anti-patterns / pièges
 
 - **`image.tag: latest`** — non reproductible. Toujours passer `--set image.tag=$CI_SHA`.
 - **Secrets en clair dans values.yaml** — ne jamais committer des credentials ; utiliser ESO, Vault ou `--set secret.password=$VAR` depuis CI.
-- **`helm install` sans `--atomic`** — laisse une release en état `FAILED` ; préférer `--atomic` en CI/CD.
+- **`helm install` sans `--rollback-on-failure`** (`--atomic` en Helm 3) — laisse une release en état `FAILED` ; l'activer en CI/CD.
 - **Omettre `checksum/config`** — le pod ne redémarre pas quand la ConfigMap change sans cette annotation.
-- **Oublier `helm dependency update`** — dossier `charts/` vide → install échoue silencieusement.
+- **Oublier `helm dependency update`** — dossier `charts/` vide → `found in Chart.yaml, but missing in charts/ directory`.
 - **Versioning mal séparé** — ne pas synchroniser `version` (chart) et `appVersion` (image) : les deux bougent indépendamment.
 - **Templates trop conditionnels** — `{{- if .Values.featureX }}…{{- end }}` partout rend le chart illisible ; préférer des charts séparés ou des overlays Kustomize pour des variantes majeures.
 - **Pas de `NOTES.txt`** — priver les utilisateurs du mode d'emploi post-install.
@@ -256,7 +261,7 @@ helm install myrelease oci://myregistry.azurecr.io/charts/mychart --version 1.3.
 - Coupler avec **`ct` (chart-testing)** pour le lint et les tests d'intégration automatisés.
 - Activer **`NetworkPolicy`** par défaut dans le chart pour limiter le blast radius.
 - Générer la **documentation** des values avec `helm-docs` (annotations `# -- description`).
-- Préférer **`--atomic --timeout`** en CD pour garantir un rollback automatique en cas d'échec de rollout.
+- Préférer **`--rollback-on-failure --timeout`** en CD pour garantir un rollback automatique en cas d'échec de rollout.
 
 
 ## Communication Rules — MANDATORY

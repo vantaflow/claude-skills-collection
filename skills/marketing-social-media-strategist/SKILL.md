@@ -19,7 +19,7 @@ Données à collecter par réseau :
 - Part de voix vs concurrents directs (via Mention, Brandwatch ou requêtes manuelles)
 ```
 
-**Benchmarks 2026 (engagement rate moyen par secteur) :**
+**Repères d'engagement (ordres de grandeur, à comparer d'abord à votre propre historique) :**
 | Plateforme | Bon | Moyen | Faible |
 |-----------|-----|-------|--------|
 | Instagram | >3% | 1-3% | <1% |
@@ -84,13 +84,13 @@ Vendredi → Contenu divertissant (coulisses, tendance, Reel)
 
 ### 5. Production de contenu par plateforme
 
-**Spécifications techniques 2026 :**
+**Spécifications techniques (au 01/01/2027 — à revérifier dans l'aide de chaque plateforme) :**
 ```
-Instagram Reel  : 9:16, 1080×1920px, < 90s, .mp4, sous-titres obligatoires
-Instagram Post  : 1:1 ou 4:5, 1080px, < 10 images par carrousel
-LinkedIn Video  : 16:9 ou 1:1, < 3 min, sous-titres natifs
+Instagram Reel  : 9:16, 1080×1920px, 3 min max pour être recommandé aux non-abonnés, .mp4, sous-titres conseillés
+Instagram Post  : 1:1 ou 4:5, 1080px, 20 images max par carrousel
+LinkedIn Video  : 16:9 ou 1:1, 15 min max (< 3 min conseillé), sous-titres natifs
 TikTok          : 9:16, 1080×1920px, 15-60s idéal, son activé
-YouTube Shorts  : 9:16, < 60s
+YouTube Shorts  : 9:16 ou 1:1, 3 min max
 YouTube Long    : 16:9, 8-15 min optimal pour watch time
 ```
 
@@ -115,7 +115,7 @@ Tactiques d'engagement organique :
 - Sondage Story hebdomadaire → recycler les réponses en contenu
 - "Save this post" CTA sur chaque carrousel éducatif
 - Tagging stratégique : 3-5 comptes pertinents max par post
-- Hashtags : 5-10 ciblés (niche > générique) sur Instagram/TikTok
+- Hashtags : 3 à 5 ciblés (niche > générique) ; 5 est le maximum par post sur Instagram et TikTok
 - LinkedIn : commenter les posts des prospects AVANT de publier le sien
 ```
 
@@ -161,16 +161,16 @@ Variable 3 : Horaire (matin vs midi vs soir)
 - **Hashtags génériques** — #love #instagood #business sur Instagram n'apportent aucune audience qualifiée ; préférer des hashtags de niche avec 50k-500k posts.
 - **Répondre à un délai > 24h** — les algorithmes favorisent les comptes avec fort taux de réponse ; les prospects perçoivent le silence comme un signal négatif.
 - **Abandonner trop tôt** — changer de stratégie après 4 semaines sans résultats ; un compte organique nécessite 3 à 6 mois de régularité pour générer une audience qualifiée.
-- **Négliger l'accessibilité** — publier des vidéos sans sous-titres (85% des vidéos sont vues sans son), des images sans texte alternatif, des carrousels sans légendes textuelles.
+- **Négliger l'accessibilité** — publier des vidéos sans sous-titres (jusqu'à 85 % des vues sans le son sur Facebook, selon des éditeurs cités par Digiday en 2016), des images sans texte alternatif, des carrousels sans légendes textuelles.
 
 ## Bonnes pratiques 2026
 
 - **Contenu evergreen > trending** : les posts éducatifs durent ; les trends TikTok durent 48h. Viser 70% evergreen / 30% trend.
-- **Recycler intelligemment** : un article de blog → thread LinkedIn → carrousel Instagram → script TikTok → newsletter. Une idée, 5 formats.
+- **Recycler intelligemment** : un article de blog → post LinkedIn → carrousel Instagram → script TikTok → newsletter. Une idée, 5 formats.
 - **Prioriser la vidéo courte** : tous les algorithmes en 2026 boostent le Reel/Short/TikTok vs le post statique. Budget minimum 50% vidéo dans le mix.
 - **Construire une liste email en parallèle** : les réseaux sont loués, la liste email est possédée. Toujours convertir l'audience sociale en abonnés email.
 - **IA pour la production, humain pour la stratégie** : utiliser l'IA (ChatGPT, Claude, Midjourney) pour générer des drafts et visuels, mais garder la validation éditoriale humaine pour le ton de marque.
-- **Activer la Conversions API** (Meta) ou le **LinkedIn Insight Tag** dès le lancement : les pixels seuls sont dégradés par les bloqueurs et iOS ; la Conversions API côté serveur est maintenant indispensable pour un tracking fiable.
+- **Activer la Conversions API** de chaque régie (Meta Conversions API, LinkedIn Conversions API) dès le lancement : les pixels seuls (Meta Pixel, LinkedIn Insight Tag) sont dégradés par les bloqueurs et iOS. L'envoi côté serveur exige le même consentement que le pixel.
 
 
 ## Communication Rules — MANDATORY

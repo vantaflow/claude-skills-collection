@@ -203,8 +203,8 @@ git log --oneline
     Then the total is 10.00</code></pre>
 <p>Tooling BDD :</p>
 <ul>
-<li><strong>.NET</strong> : SpecFlow (<code>dotnet add package SpecFlow.xUnit</code>)</li>
-<li><strong>Java/Kotlin</strong> : Cucumber (<code>cucumber-junit5</code>)</li>
+<li><strong>.NET</strong> : Reqnroll (<code>dotnet add package Reqnroll.xUnit</code>), successeur de SpecFlow, arrêté fin 2024</li>
+<li><strong>Java/Kotlin</strong> : Cucumber (<code>io.cucumber:cucumber-junit-platform-engine</code>)</li>
 <li><strong>JS/TS</strong> : <code>@cucumber/cucumber</code> ou Playwright BDD</li>
 </ul>
 <hr>
@@ -230,7 +230,7 @@ git log --oneline
 <li><strong>Property-based testing</strong> : <a href="https://fscheck.github.io" target="_blank" rel="noopener">FsCheck</a> (.NET), <a href="https://hypothesis.works" target="_blank" rel="noopener">Hypothesis</a> (Python), <a href="https://fast-check.dev" target="_blank" rel="noopener">fast-check</a> (JS) — complémentaire au TDD classique.</li>
 <li><strong>Architecture testable</strong> : préférer l'injection de dépendances native du framework ; éviter les singletons et <code>static</code>.</li>
 <li><strong>CI gate</strong> : bloquer le merge si la couverture de test chute ou si des mutations survivent.</li>
-<li><strong>Living documentation</strong> : générer les rapports HTML depuis SpecFlow/Cucumber et les publier dans la CI.</li>
+<li><strong>Living documentation</strong> : générer les rapports HTML depuis Reqnroll/Cucumber et les publier dans la CI.</li>
 </ul>
 </article>
 </main>

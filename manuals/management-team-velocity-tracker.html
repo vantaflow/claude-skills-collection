@@ -108,14 +108,18 @@ cp -r claude-skills-collection/skills/management-team-velocity-tracker ~/.claude
 <pre><code class="lang-wiql">SELECT [System.Id], [System.Title], [Story Points], [System.IterationPath], [Microsoft.VSTS.Common.ClosedDate]
 FROM WorkItems
 WHERE [System.WorkItemType] = 'User Story'
-  AND [System.State] = 'Done'
+  AND [System.State] = 'Closed'
   AND [System.IterationPath] UNDER 'MonProjet\Sprint 1'
 ORDER BY [Microsoft.VSTS.Common.ClosedDate] DESC</code></pre>
+<p>États du process Agile. En process Scrum : type <code>Product Backlog Item</code>, état <code>Done</code>, champ <code>[Effort]</code>.</p>
 <p><strong>Jira — JQL équivalent :</strong></p>
 <pre><code class="lang-jql">project = MONPROJET AND issuetype = Story AND status = Done
 AND sprint in closedSprints() ORDER BY sprint ASC</code></pre>
-<p><strong>Export CSV via Azure DevOps CLI :</strong></p>
-<pre><code class="lang-bash">az boards query --wiql &quot;SELECT [System.Id],[Story Points],[System.IterationPath] FROM WorkItems WHERE ...&quot; --output table</code></pre>
+<p><strong>Export TSV via Azure DevOps CLI</strong> (le CSV n'est pas un format de sortie de <code>az</code>) :</p>
+<pre><code class="lang-bash">az boards query \
+  --wiql &quot;SELECT [System.Id],[Microsoft.VSTS.Scheduling.StoryPoints],[System.IterationPath] FROM WorkItems WHERE ...&quot; \
+  --query '[].fields.[&quot;System.Id&quot;, &quot;Microsoft.VSTS.Scheduling.StoryPoints&quot;, &quot;System.IterationPath&quot;]' \
+  --output tsv &gt; velocite.tsv</code></pre>
 <h3>3. Calculer les métriques fondamentales</h3>
 <table><thead><tr><th>Métrique</th><th>Formule</th><th>Signal</th></tr></thead><tbody><tr><td>Vélocité moyenne</td><td>Σ SP livrés / N sprints</td><td>Planification de release</td></tr><tr><td>Médiane</td><td>Valeur centrale des N sprints</td><td>Robuste aux outliers</td></tr><tr><td>Écart-type (σ)</td><td>√(Σ(x-μ)²/N)</td><td>Prévisibilité</td></tr><tr><td>Throughput</td><td>Nbre stories/sprint</td><td>Indépendant des estimations</td></tr><tr><td>Lead time</td><td>Date Done − Date Création</td><td>Réactivité end-to-end</td></tr><tr><td>Cycle time</td><td>Date Done − Date &quot;In Progress&quot;</td><td>Efficacité d'exécution</td></tr></tbody></table>
 <p><strong>Règle de décision sur la stabilité :</strong></p>

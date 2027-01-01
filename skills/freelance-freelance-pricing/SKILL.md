@@ -14,7 +14,7 @@ TJM_plancher = (Revenu net annuel souhaité + Charges annuelles) / Jours factura
 ```
 
 **Charges à inclure (checklist) :**
-- Cotisations sociales selon statut : ~22 % micro-entrepreneur, ~45-55 % SASU/EURL TNS, ~20 % portage salarial
+- Cotisations sociales selon statut : micro-entrepreneur 21,2 % (services BIC) ou 25,6 % (BNC hors Cipav) du CA (taux 2026 — à revérifier sur urssaf.fr) ; EURL (TNS) ~45 % et SASU ~70-80 % de la rémunération nette ; portage salarial : frais de gestion 5-10 % + cotisations, il reste environ 45-60 % du CA HT en net
 - RC Pro : 400–1 500 €/an selon domaine
 - Mutuelle : 1 200–2 400 €/an (si non couverte)
 - Comptable : 1 200–3 600 €/an (EURL/SASU)
@@ -24,7 +24,7 @@ TJM_plancher = (Revenu net annuel souhaité + Charges annuelles) / Jours factura
 - Congés et jours non facturés : 40–60 jours/an
 
 **Jours facturables réalistes :**
-- Théorique : 218 jours ouvrés/an
+- Théorique : ~218 jours travaillés/an (après week-ends, congés et jours fériés)
 - Réaliste (prospection + vacances + jours creux) : **150–175 jours**
 - Pour débuter : commencer à 150 jours pour ne pas se piéger
 
@@ -102,7 +102,7 @@ Construire une grille selon ces axes :
 | Stack rare / expertise niche | +20 à +40 % | Rust, Terraform avancé, K8s prod |
 | Mission < 1 mois | +15 % | Pas de visibilité long terme |
 | Mission > 6 mois | –5 à –10 % | Sécurité, moins de prospection |
-| Startup pré-série A | –10 % max + equity | Négocier BSPCE, pas de ristourne cash |
+| Startup pré-série A | –10 % max + equity | Négocier des BSA (BSPCE réservés aux salariés et dirigeants), pas de ristourne cash |
 
 ---
 
@@ -139,8 +139,8 @@ Calendrier recommandé :
 - **Ne jamais descendre sous le TJM plancher** — même pour "se lancer", même pour un client sympa. Chaque exception crée un précédent difficile à corriger.
 - **Éviter la facturation à l'heure** — incite le client à comptabiliser chaque minute, génère friction et sous-estimation.
 - **Ne pas aligner son tarif sur son ancien salaire brut** — le seuil de départ devrait être salaire brut / 100 (en TJM) comme ordre de grandeur, puis ajuster au marché.
-- **Ne pas accepter un retard de paiement sans clause pénale** — inclure systématiquement : pénalité = 3× taux BCE + indemnité forfaitaire 40 € (art. L441-10 code commerce).
-- **Ne pas oublier la TVA** — en micro-entreprise sous seuil franchise : pas de TVA mais surveiller les seuils (36 800 € services en 2026). Au-delà : TVA 20 % à ajouter au TJM affiché.
+- **Ne pas accepter un retard de paiement sans clause pénale** — inclure systématiquement : pénalité = 3× taux d'intérêt légal au minimum (ou taux BCE + 10 points) + indemnité forfaitaire 40 € (art. L441-10 code commerce).
+- **Ne pas oublier la TVA** — en micro-entreprise sous seuil franchise : pas de TVA mais surveiller les seuils (services : 37 500 €, seuil majoré 41 250 €, en 2026 — à revérifier sur service-public.gouv.fr). Au-delà : TVA 20 % à ajouter au TJM affiché.
 - **Ne pas confondre TJM et revenu net** — un TJM de 600 €/j × 170 jours = 102 000 € brut ≠ revenu net (déduire charges, impôts, non-facturé).
 
 

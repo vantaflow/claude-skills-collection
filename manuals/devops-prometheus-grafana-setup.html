@@ -104,35 +104,36 @@ helm repo add prometheus-community https://prometheus-community.github.io/helm-c
 helm repo update
 helm install kube-prometheus prometheus-community/kube-prometheus-stack \
   --namespace monitoring --create-namespace \
-  --set grafana.adminPassword=changeme \
+  --set grafana.adminPassword=&quot;$GRAFANA_ADMIN_PASSWORD&quot; \
   --set prometheus.prometheusSpec.retention=15d</code></pre>
-<pre><code class="lang-yaml"># docker-compose.yml (dev)
+<pre><code class="lang-yaml"># docker-compose.yml (dev) — versions au 01/01/2027, à mettre à jour
+# Prometheus et Alertmanager n'ont pas d'authentification : ports limités à la machine locale
 services:
   prometheus:
-    image: prom/prometheus:v2.52.0
+    image: prom/prometheus:v3.13.7   # branche LTS
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml
       - ./alerts:/etc/prometheus/alerts
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=15d
-    ports: [&quot;9090:9090&quot;]
+    ports: [&quot;127.0.0.1:9090:9090&quot;]
 
   grafana:
-    image: grafana/grafana:11.0.0
+    image: grafana/grafana:13.4.1
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: changeme
-      GF_FEATURE_TOGGLES_ENABLE: publicDashboards
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?à définir dans .env}
     volumes:
       - grafana-data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning
-    ports: [&quot;3000:3000&quot;]
+      - ./grafana/dashboards:/etc/grafana/dashboards
+    ports: [&quot;127.0.0.1:3000:3000&quot;]
 
   alertmanager:
-    image: prom/alertmanager:v0.27.0
+    image: prom/alertmanager:v0.35.1
     volumes:
       - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml
-    ports: [&quot;9093:9093&quot;]
+    ports: [&quot;127.0.0.1:9093:9093&quot;]
 
 volumes:
   grafana-data:</code></pre>
@@ -202,11 +203,11 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
         action: keep
         regex: &quot;true&quot;
-      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_port]
+      - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
         action: replace
         target_label: __address__
-        regex: (.+)
-        replacement: $1
+        regex: ([^:]+)(?::\d+)?;(\d+)
+        replacement: $1:$2       # garder l'IP du pod, ne remplacer que le port
 
   # Exporter node (infra)
   - job_name: node-exporter
@@ -273,8 +274,7 @@ route:
   repeat_interval: 4h
   receiver: slack-critical
   routes:
-    - match:
-        severity: warning
+    - matchers: ['severity = &quot;warning&quot;']
       receiver: slack-warning
 
 receivers:
@@ -308,16 +308,18 @@ providers:
 <p><strong>Dashboards communautaires à importer (ID Grafana) :</strong></p>
 <ul>
 <li><code>1860</code> — Node Exporter Full</li>
-<li><code>315</code> — Kubernetes cluster</li>
-<li><code>13659</code> — ASP.NET Core</li>
-<li><code>11159</code> — RabbitMQ</li>
+<li><code>15757</code> — Kubernetes / Views / Global</li>
+<li><code>19924</code> — ASP.NET Core (équipe .NET ; attend les métriques OpenTelemetry, pas celles de prometheus-net)</li>
+<li><code>10991</code> — RabbitMQ-Overview</li>
 </ul>
 <h2>Garde-fous et anti-patterns</h2>
 <table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td>Label à haute cardinalité (ex: <code>user_id</code>)</td><td>TSDB explose, OOM Prometheus</td><td>N'utiliser que des labels stables (env, service, status)</td></tr><tr><td><code>scrape_interval</code> &lt; 10s sur beaucoup de cibles</td><td>Surcharge réseau + stockage</td><td>15s par défaut, 30s pour infra stable</td></tr><tr><td>Alertes sans <code>for</code></td><td>Faux positifs sur spike court</td><td>Toujours <code>for: 2m</code> minimum</td></tr><tr><td>Histograms avec buckets par défaut</td><td>Buckets inadaptés à la latence réelle</td><td>Dimensionner les buckets autour du SLO cible</td></tr><tr><td>Pas de <code>runbook</code> dans les annotations</td><td>Oncall sans contexte</td><td>Ajouter systématiquement un lien de procédure</td></tr><tr><td>Grafana sans provisioning as-code</td><td>Dashboards perdus au redémarrage</td><td>Versionner les JSON dans le repo</td></tr><tr><td>Rétention infinie</td><td>Disque plein</td><td><code>--storage.tsdb.retention.time=30d</code> ou <code>--storage.tsdb.retention.size=50GB</code></td></tr></tbody></table>
 <h2>Validation rapide</h2>
 <pre><code class="lang-bash"># Vérifier la config Prometheus
-docker run --rm -v $(pwd)/prometheus.yml:/etc/prometheus/prometheus.yml \
-  prom/prometheus:v2.52.0 promtool check config /etc/prometheus/prometheus.yml
+docker run --rm --entrypoint promtool \
+  -v &quot;$(pwd)/prometheus.yml:/etc/prometheus/prometheus.yml&quot; \
+  -v &quot;$(pwd)/alerts:/etc/prometheus/alerts&quot; \
+  prom/prometheus:v3.13.7 check config /etc/prometheus/prometheus.yml
 
 # Vérifier les règles d'alerte
 promtool check rules alerts/*.yml

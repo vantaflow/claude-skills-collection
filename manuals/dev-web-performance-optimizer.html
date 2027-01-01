@@ -84,7 +84,7 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center;color:v
 <p style="margin-top:.8rem;color:var(--text-muted);font-size:.9rem">Ou tapez <code style="font-family:'JetBrains Mono',monospace;font-size:.82em">/dev-web-performance-optimizer</code> dans une session Claude Code, ou décrivez simplement votre besoin — le skill se déclenche automatiquement via le <a href="https://github.com/vantaflow/claude-skills-collection/tree/main/agent-skills/skill-router">skill-router</a>.</p>
 </div>
 
-<div class="panel"><h2>🔑 Déclencheurs automatiques</h2><p style="color:var(--text-muted);font-size:.9rem;margin-bottom:.8rem">Le skill s'active automatiquement quand votre demande contient :</p><div class="triggers"><span class="trigger">performance web</span><span class="trigger">Core Web Vitals</span><span class="trigger">LCP</span><span class="trigger">FID</span><span class="trigger">CLS</span><span class="trigger">lighthouse score</span><span class="trigger">page speed</span><span class="trigger">site lent</span><span class="trigger">bundle size</span><span class="trigger">lazy loading</span><span class="trigger">make my site faster</span><span class="trigger">LCP and CLS issues</span></div></div>
+<div class="panel"><h2>🔑 Déclencheurs automatiques</h2><p style="color:var(--text-muted);font-size:.9rem;margin-bottom:.8rem">Le skill s'active automatiquement quand votre demande contient :</p><div class="triggers"><span class="trigger">performance web</span><span class="trigger">Core Web Vitals</span><span class="trigger">LCP</span><span class="trigger">INP</span><span class="trigger">CLS</span><span class="trigger">lighthouse score</span><span class="trigger">page speed</span><span class="trigger">site lent</span><span class="trigger">bundle size</span><span class="trigger">lazy loading</span><span class="trigger">make my site faster</span><span class="trigger">LCP and CLS issues</span></div></div>
 
 <div class="panel">
 <h2>📦 Installation manuelle</h2>
@@ -103,7 +103,8 @@ npx lighthouse https://example.com --output=json --output-path=./lh-report.json 
   --form-factor=mobile --throttling-method=simulate
 
 # CrUX field data (données réelles utilisateurs)
-npx crux-api --origin https://example.com --key YOUR_API_KEY
+curl -s &quot;https://chromeuxreport.googleapis.com/v1/records:queryRecord?key=YOUR_API_KEY&quot; \
+  --header 'Content-Type: application/json' --data '{&quot;origin&quot;:&quot;https://example.com&quot;,&quot;formFactor&quot;:&quot;PHONE&quot;}'
 
 # WebPageTest en CLI
 npx webpagetest test https://example.com --key YOUR_KEY --location ec2-eu-west-1</code></pre>
@@ -131,9 +132,9 @@ npx webpagetest test https://example.com --key YOUR_KEY --location ec2-eu-west-1
 &lt;img src=&quot;photo.avif&quot; srcset=&quot;photo-400.avif 400w, photo-800.avif 800w&quot;
      sizes=&quot;(max-width: 600px) 400px, 800px&quot;
      loading=&quot;lazy&quot; decoding=&quot;async&quot; width=&quot;800&quot; height=&quot;600&quot; alt=&quot;...&quot;&gt;</code></pre>
-<pre><code class="lang-bash"># Convertir en AVIF/WebP (Sharp CLI)
-npx sharp -i input.jpg -o output.avif --format avif --quality 60
-npx sharp -i input.jpg -o output.webp --format webp --quality 75</code></pre>
+<pre><code class="lang-bash"># Convertir en AVIF/WebP (Sharp CLI ; {name} = nom du fichier d'entrée)
+npx sharp-cli -i input.jpg -o './{name}.avif' --format avif --quality 60
+npx sharp-cli -i input.jpg -o './{name}.webp' --format webp --quality 75</code></pre>
 <p><strong>Critères de format</strong> : AVIF = meilleure compression (–50 % vs JPEG), mais encodage lent → générer au build. WebP = fallback universel.</p>
 <h3>Fonts</h3>
 <pre><code class="lang-html">&lt;!-- Preconnect + preload font critique --&gt;
@@ -156,7 +157,7 @@ npx webpack-bundle-analyzer stats.json
 npx vite-bundle-visualizer
 
 # Trouver les dépendances lourdes
-npx bundlephobia-cli react-pdf</code></pre>
+npx bundle-phobia-cli react-pdf</code></pre>
 <pre><code class="lang-js">// Code splitting par route (React / Vue / Svelte)
 const Dashboard = lazy(() =&gt; import('./Dashboard'));
 
@@ -171,10 +172,13 @@ import debounce from 'lodash/debounce'; // importe 2 KB</code></pre>
 <p><strong>Critères</strong> : <code>defer</code> = exécuté après parsing HTML ; <code>async</code> = exécuté dès téléchargé (peut bloquer). Préférer <code>defer</code> dans 90 % des cas.</p>
 <hr>
 <h2>Étape 5 — Réduire le blocage du main thread (INP)</h2>
-<pre><code class="lang-js">// Découper les long tasks avec scheduler
+<pre><code class="lang-js">// Découper les long tasks ; scheduler.yield() n'existe pas dans Safari (au 01/01/2027)
+const yieldToMain = () =&gt;
+  globalThis.scheduler?.yield ? scheduler.yield() : new Promise(r =&gt; setTimeout(r, 0));
+
 async function processItems(items) {
   for (const item of items) {
-    await scheduler.yield(); // libère le thread régulièrement
+    await yieldToMain(); // libère le thread régulièrement
     process(item);
   }
 }
@@ -194,8 +198,10 @@ const widths = elements.map(el =&gt; el.offsetWidth);
 elements.forEach((el, i) =&gt; { el.style.width = widths[i] + 'px'; });</code></pre>
 <hr>
 <h2>Étape 6 — Corriger le CLS</h2>
-<pre><code class="lang-css">/* Réserver l'espace pour images et vidéos */
-img, video { aspect-ratio: 16 / 9; width: 100%; }
+<pre><code class="lang-css">/* Réserver l'espace : width et height dans le HTML donnent le ratio, le CSS rend fluide */
+img, video { max-width: 100%; height: auto; }
+/* Ratio imposé pour un emplacement précis seulement (sinon les images sont déformées) */
+.media-16-9 { aspect-ratio: 16 / 9; width: 100%; object-fit: cover; }
 
 /* Skeleton loader au lieu de contenu dynamique injecté */
 .skeleton { background: #e0e0e0; min-height: 200px; border-radius: 4px; }</code></pre>

@@ -109,7 +109,7 @@ Propose un ou deux conseils concrets selon la situation :
 
 ## Garde-fous
 
-- Si l'utilisateur décrit un symptôme urgent (douleur thoracique, difficulté à respirer, confusion, AVC suspected), interrompre le workflow et orienter vers les urgences (15, 15, 18 ou 112 selon le pays).
+- Si l'utilisateur décrit un symptôme urgent (douleur thoracique, difficulté à respirer, confusion, suspicion d'AVC), interrompre le workflow et dire d'appeler les secours maintenant (15, 18 ou 112 en France ; sinon le numéro du pays).
 - Si la situation semble très anxiogène ou que l'utilisateur semble en détresse, proposer aussi le skill `health-red-flag-checker` ou `psy-anxiety-debrief`.
 - Ne jamais formuler de diagnostic, même partiel, même sous forme de question suggestive.
 

@@ -99,7 +99,7 @@ cp -r claude-skills-collection/skills/agent-customer-support-agent ~/.claude/ski
 <h2>Quand utiliser ce skill</h2>
 <p>Conçois un agent de support client autonome qui répond aux questions fréquentes via RAG, classe les intentions, gère l'empathie conversationnelle, escalade vers un humain selon des règles explicites, et s'intègre au CRM/ticketing. Applicable à tout secteur à fort volume : SaaS, e-commerce, télécoms, fintech, services.</p>
 <h2>Stack de référence 2026</h2>
-<table><thead><tr><th>Couche</th><th>Options recommandées</th></tr></thead><tbody><tr><td>Orchestration</td><td>LangGraph, Rasa Pro, CrewAI</td></tr><tr><td>RAG</td><td>LlamaIndex + pgvector, Weaviate, Pinecone</td></tr><tr><td>Embeddings</td><td><code>text-embedding-3-small</code> (OpenAI), Cohere <code>embed-v4</code></td></tr><tr><td>LLM réponse rapide</td><td>Claude Haiku 5.5</td></tr><tr><td>LLM question complexe</td><td>Claude Sonnet 5.6</td></tr><tr><td>CRM/Ticketing</td><td>Zendesk, Intercom, Freshdesk, HubSpot</td></tr><tr><td>Canaux</td><td>Chat web, Email (Sendgrid), WhatsApp Business, Slack B2B</td></tr></tbody></table>
+<table><thead><tr><th>Couche</th><th>Options recommandées</th></tr></thead><tbody><tr><td>Orchestration</td><td>LangGraph, Rasa, CrewAI</td></tr><tr><td>RAG</td><td>LlamaIndex + pgvector, Weaviate, Pinecone</td></tr><tr><td>Embeddings</td><td><code>text-embedding-3-small</code> (OpenAI), Cohere <code>embed-v4.0</code></td></tr><tr><td>LLM réponse rapide</td><td>Claude Haiku 5.5</td></tr><tr><td>LLM question complexe</td><td>Claude Sonnet 5.6</td></tr><tr><td>CRM/Ticketing</td><td>Zendesk, Intercom, Freshdesk, HubSpot</td></tr><tr><td>Canaux</td><td>Chat web, Email (Sendgrid), WhatsApp Business, Slack B2B</td></tr></tbody></table>
 <h2>Workflow en étapes</h2>
 <h3>1. Définir l'architecture (Jour 1)</h3>
 <p>Cinq composantes obligatoires :</p>
@@ -135,14 +135,15 @@ def retrieve_answer(question: str) -&gt; tuple[str, float]:
 <p>Prompt de classification structuré (JSON forcé) :</p>
 <pre><code class="lang-python">CLASSIFY_PROMPT = &quot;&quot;&quot;
 Analyse ce message client et retourne UNIQUEMENT ce JSON :
-{
-  &quot;topic&quot;: &quot;billing|bug|feature|account|shipping|legal|other&quot;,
+{{
+  &quot;topic&quot;: &quot;billing|bug|feature|account|shipping|legal|churn_threat|data_privacy|other&quot;,
   &quot;sentiment&quot;: &quot;positive|neutral|frustrated|angry&quot;,
   &quot;urgency&quot;: &quot;blocking|high|low&quot;,
   &quot;response_type&quot;: &quot;information|action|escalate&quot;
-}
+}}
 Message : {message}
-&quot;&quot;&quot;</code></pre>
+&quot;&quot;&quot;
+# Accolades doublées : sinon CLASSIFY_PROMPT.format(message=...) lève KeyError</code></pre>
 <p>Règle de routing rapide :</p>
 <ul>
 <li><code>sentiment=angry</code> + <code>urgency=blocking</code> → escalade immédiate</li>
@@ -163,14 +164,20 @@ Message : {message}
 builder = StateGraph(ConversationState)
 builder.add_node(&quot;welcome&quot;, welcome_node)
 builder.add_node(&quot;understand&quot;, understand_node)
+builder.add_node(&quot;clarify&quot;, clarify_node)
 builder.add_node(&quot;resolve&quot;, resolve_node)
 builder.add_node(&quot;confirm&quot;, confirm_node)
 builder.add_node(&quot;escalate&quot;, escalate_node)
 builder.add_node(&quot;close&quot;, close_node)
 
-builder.add_conditional_edges(&quot;understand&quot;, route_after_understand)
-builder.add_conditional_edges(&quot;resolve&quot;, route_after_resolve)
 builder.set_entry_point(&quot;welcome&quot;)
+builder.add_edge(&quot;welcome&quot;, &quot;understand&quot;)  # un nœud sans sortie termine le graphe
+builder.add_conditional_edges(&quot;understand&quot;, route_after_understand)
+builder.add_edge(&quot;clarify&quot;, &quot;resolve&quot;)
+builder.add_conditional_edges(&quot;resolve&quot;, route_after_resolve)
+builder.add_edge(&quot;confirm&quot;, &quot;close&quot;)
+builder.add_edge(&quot;escalate&quot;, END)
+builder.add_edge(&quot;close&quot;, END)
 graph = builder.compile()</code></pre>
 <h3>5. Personnalisation contextuelle via CRM</h3>
 <pre><code class="lang-python">def build_system_prompt(customer_id: str, company: str) -&gt; str:
@@ -213,7 +220,7 @@ def create_ticket(conv: Conversation) -&gt; dict:
         &quot;tags&quot;: [conv.intent.topic, conv.intent.sentiment, &quot;auto-agent&quot;],
         &quot;custom_fields&quot;: [{&quot;id&quot;: FIELD_AGENT_HANDLED, &quot;value&quot;: not conv.escalated}]
     })</code></pre>
-<p>Connecteurs disponibles : Zendesk REST API v2, Intercom API v2.11, Freshdesk v2, HubSpot Conversations API. Actions autorisées par défaut : créer/lire/MAJ ticket, logger activité CRM, envoyer email de suivi. Actions nécessitant approbation humaine : remboursement, suppression compte, modification contrat.</p>
+<p>Connecteurs disponibles : Zendesk REST API v2, Intercom API v2.19 (au 01/01/2027 — version en cours sur <a href="https://developers.intercom.com/docs/build-an-integration/learn-more/rest-apis/api-changelog" target="_blank" rel="noopener">developers.intercom.com</a>), Freshdesk v2, HubSpot Conversations API. Actions autorisées par défaut : créer/lire/MAJ ticket, logger activité CRM, envoyer email de suivi. Actions nécessitant approbation humaine : remboursement, suppression compte, modification contrat.</p>
 <h3>8. Guardrails et tone of voice</h3>
 <p>System prompt à toujours inclure :</p>
 <pre><code>INTERDIT : inventer une information, promettre un délai non confirmé,

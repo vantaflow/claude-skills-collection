@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>dev-face-matching-kyc — Manuel d'utilisation | Claude Skills Collection</title>
-<meta name="description" content="Vérification biométrique d'identité : face matching selfie vs document, liveness detection, deepfake detection, pipeline KYC complet avec seuils décision, conformité RGPD/loi 09-08.">
+<meta name="description" content="Vérification biométrique d'identité — face matching selfie vs document, liveness detection, deepfake detection, pipeline KYC complet avec seuils décision, conformité RGPD/loi 09-08.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0a0a0f;--bg-card:#12121a;--border:#1e1e30;--text:#e4e4ed;--text-muted:#8888a0;--text-dim:#555570;--accent:#7c5cfc;--accent-light:#9b7fff;--green:#34d399;--cyan:#22d3ee}
@@ -65,7 +65,7 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center;color:v
 <main>
 <span class="badge">💻 Développement</span>
 <h1 class="skill-title">dev-face-matching-kyc</h1>
-<p class="lead">Vérification biométrique d'identité : face matching selfie vs document, liveness detection, deepfake detection, pipeline KYC complet avec seuils décision, conformité RGPD/loi 09-08.</p>
+<p class="lead">Vérification biométrique d'identité — face matching selfie vs document, liveness detection, deepfake detection, pipeline KYC complet avec seuils décision, conformité RGPD/loi 09-08.</p>
 
 
 
@@ -99,18 +99,23 @@ cp -r claude-skills-collection/skills/dev-face-matching-kyc ~/.claude/skills/</d
 <h2>Workflow KYC — étapes numérotées</h2>
 <h3>1. Détection et alignement de visage</h3>
 <p>Librairies recommandées (par priorité) :</p>
-<table><thead><tr><th>Contexte</th><th>Librairie</th><th>Points repères</th></tr></thead><tbody><tr><td>Mobile Android/iOS (offline)</td><td>MediaPipe FaceMesh</td><td>468 points</td></tr><tr><td>Qualité maximale (backend)</td><td>RetinaFace</td><td>5 points</td></tr><tr><td>Équilibre vitesse/qualité</td><td>MTCNN</td><td>5 points</td></tr></tbody></table>
+<table><thead><tr><th>Contexte</th><th>Librairie</th><th>Points repères</th></tr></thead><tbody><tr><td>Mobile Android/iOS (offline)</td><td>MediaPipe Face Landmarker (ex-FaceMesh)</td><td>478 points</td></tr><tr><td>Qualité maximale (backend)</td><td>RetinaFace</td><td>5 points</td></tr><tr><td>Équilibre vitesse/qualité</td><td>MTCNN</td><td>5 points</td></tr></tbody></table>
 <p>Transform affine sur 5 points (yeux G/D, nez, coins bouche) → normalisation 112×112 px.</p>
 <pre><code class="lang-python"># Python – alignement avec insightface
 from insightface.app import FaceAnalysis
 app = FaceAnalysis(allowed_modules=[&quot;detection&quot;, &quot;recognition&quot;])
 app.prepare(ctx_id=0, det_size=(640, 640))
 
-def align_and_embed(img_bgr):
+def align_and_embed(img_bgr, document=False):
     faces = app.get(img_bgr)
     if not faces:
-        raise ValueError(&quot;Aucun visage détecté&quot;)
-    return faces[0].normed_embedding  # float32 array 512-D, L2-normalisé</code></pre>
+        raise ValueError(&quot;NO_FACE_DETECTED&quot;)
+    if len(faces) &gt; 1 and not document:
+        raise ValueError(&quot;MULTIPLE_FACES&quot;)
+    # Une pièce d'identité peut porter une seconde photo fantôme : garder le plus grand visage
+    face = max(faces, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
+    return face.normed_embedding  # float32 array 512-D, L2-normalisé</code></pre>
+<blockquote><strong>Licence</strong> : le code d'InsightFace est sous MIT, mais ses modèles préentraînés (<code>buffalo_l</code>…) sont réservés à la recherche non commerciale. Pour un KYC en production : licence commerciale auprès d'InsightFace, ou autre modèle.</blockquote>
 <p>Critères de rejet image avant traitement :</p>
 <ul>
 <li>Résolution &lt; 224×224 px → <code>IMAGE_QUALITY_LOW</code></li>
@@ -120,7 +125,8 @@ def align_and_embed(img_bgr):
 </ul>
 <h3>2. Extraction d'embedding facial</h3>
 <p>Modèle par contexte :</p>
-<table><thead><tr><th>Modèle</th><th>Embedding</th><th>FAR @ threshold 0.75</th><th>Cas d'usage</th></tr></thead><tbody><tr><td>ArcFace R100</td><td>512-D</td><td>~0.05%</td><td>KYC bancaire, onboarding critique</td></tr><tr><td>MobileFaceNet</td><td>128-D</td><td>~0.3%</td><td>Mobile, contrainte latence</td></tr><tr><td>FaceNet InceptionResNetV1</td><td>128-D</td><td>~0.1%</td><td>Backend général</td></tr></tbody></table>
+<table><thead><tr><th>Modèle</th><th>Embedding</th><th>Seuil cosinus de départ (DeepFace)</th><th>Cas d'usage</th></tr></thead><tbody><tr><td>ArcFace</td><td>512-D</td><td>0,32 (<code>buffalo_l</code> : 0,45)</td><td>KYC bancaire, onboarding critique</td></tr><tr><td>MobileFaceNet</td><td>128-D</td><td>à mesurer</td><td>Mobile, contrainte latence</td></tr><tr><td>FaceNet InceptionResNetV1</td><td>512-D</td><td>0,70</td><td>Backend général</td></tr></tbody></table>
+<p>Un seuil ne se transpose pas d'un modèle à l'autre, et le FAR dépend du modèle, du seuil et de vos images : le mesurer, ne pas reprendre un chiffre publié.</p>
 <p><strong>Règle</strong> : toujours L2-normaliser l'embedding avant le calcul de similarité.</p>
 <pre><code class="lang-python">import numpy as np
 
@@ -128,28 +134,31 @@ def cosine_similarity(emb1: np.ndarray, emb2: np.ndarray) -&gt; float:
     # Les embeddings insightface/ArcFace sont déjà L2-normalisés
     return float(np.dot(emb1, emb2))  # dot product = cosine similarity si normalisés</code></pre>
 <h3>3. Seuil de décision — similarity score</h3>
-<pre><code>Score cosinus   Décision             Cas d'usage
-─────────────   ──────────────────   ─────────────────────────────────
-&lt; 0.65          REJECT               Blocage systématique
-0.65 – 0.75     REVIEW               File de revue manuelle obligatoire
-0.75 – 0.85     PASS (medium)        Login biométrique, flux secondaires
-≥ 0.85          PASS (high)          Ouverture compte, transaction critique</code></pre>
-<p>Score final pondéré (à adapter selon contexte réglementaire) :</p>
-<pre><code class="lang-python">def compute_final_score(face_score: float, liveness_score: float) -&gt; dict:
-    final = 0.6 * face_score + 0.4 * liveness_score
-    if final &gt;= 0.85:
-        decision = &quot;PASS_HIGH&quot;
-    elif final &gt;= 0.75:
-        decision = &quot;PASS_MEDIUM&quot;
-    elif final &gt;= 0.65:
-        decision = &quot;REVIEW&quot;
-    else:
-        decision = &quot;REJECT&quot;
-    return {&quot;final_score&quot;: round(final, 4), &quot;decision&quot;: decision}</code></pre>
+<pre><code>Cosinus brut                    Décision         Cas d'usage
+─────────────────────────────   ──────────────   ─────────────────────────────────
+&lt; seuil review                  REJECT           Blocage systématique
+seuil review – seuil login      REVIEW           File de revue manuelle obligatoire
+seuil login – seuil onboarding  PASS (medium)    Login biométrique, flux secondaires
+≥ seuil onboarding              PASS (high)      Ouverture compte, transaction critique</code></pre>
+<p>Mesurer les trois seuils avec vos propres images (selfie contre pièce d'identité), à partir du FAR que fixe votre analyse de risque. Un seuil fixe de 0,75 ou 0,85 sur le cosinus brut d'ArcFace rejetterait des clients légitimes.</p>
+<pre><code class="lang-python">def seuil_pour_far(scores_imposteurs: np.ndarray, far: float) -&gt; float:
+    &quot;&quot;&quot;Seuil dépassé par une part `far` des paires d'imposteurs (prévoir bien plus de 1/far paires).&quot;&quot;&quot;
+    return float(np.quantile(scores_imposteurs, 1 - far))
+
+def decide(face_score: float, liveness_score: float, seuils: dict) -&gt; str:
+    # Deux barrières, pas une moyenne : un bon liveness ne doit jamais compenser
+    # un visage différent, ni un bon matching une photo présentée à la caméra.
+    if liveness_score &lt; 0.7 or face_score &lt; seuils[&quot;review&quot;]:
+        return &quot;REJECT&quot;
+    if face_score &lt; seuils[&quot;login&quot;]:
+        return &quot;REVIEW&quot;
+    if face_score &lt; seuils[&quot;onboarding&quot;]:
+        return &quot;PASS_MEDIUM&quot;
+    return &quot;PASS_HIGH&quot;</code></pre>
 <h3>4. Liveness Detection (anti-spoofing)</h3>
-<p><strong>Passive (premier frame, zéro friction utilisateur)</strong></p>
+<p><strong>Passive (zéro friction utilisateur)</strong></p>
 <ul>
-<li>Détection pouls via rPPG (variations de couleur peau)</li>
+<li>Détection pouls via rPPG (variations de couleur peau ; demande quelques secondes de vidéo, pas une image seule)</li>
 <li>Analyse texture LBP (Local Binary Patterns) → détecter impression papier</li>
 <li>Détection artefacts Moiré (ré-photographie d'écran)</li>
 <li>Reflets cornéens (specular reflection absents sur photo 2D)</li>
@@ -157,22 +166,38 @@ def cosine_similarity(emb1: np.ndarray, emb2: np.ndarray) -&gt; float:
 <p><strong>Active (si passive score &lt; 0.7 — défi challenge)</strong></p>
 <ul>
 <li>Tourner la tête gauche/droite, cligner, sourire</li>
-<li>Validé frame-by-frame avec MediaPipe FaceMesh (468 points, mesure angle 3D)</li>
+<li>Validé frame-by-frame avec MediaPipe Face Landmarker (478 points, mesure angle 3D)</li>
 </ul>
-<pre><code class="lang-python"># Passive liveness avec Silent Face Anti-Spoofing (miniFASNet)
-# pip install silent-face-anti-spoofing
-from silent_face import SilentFaceAntiSpoofing
-model = SilentFaceAntiSpoofing()
+<p>Passive liveness avec Silent-Face-Anti-Spoofing (MiniFASNet). Le projet n'a pas de paquet PyPI : ne pas installer un paquet au nom voisin, cloner le dépôt.</p>
+<pre><code class="lang-bash">git clone https://github.com/minivision-ai/Silent-Face-Anti-Spoofing.git
+pip install -r Silent-Face-Anti-Spoofing/requirements.txt</code></pre>
+<pre><code class="lang-python"># À lancer depuis le dépôt cloné
+import os
+import numpy as np
+from src.anti_spoof_predict import AntiSpoofPredict
+from src.generate_patches import CropImage
+from src.utility import parse_model_name
+
+MODEL_DIR = &quot;./resources/anti_spoof_models&quot;
+predictor, cropper = AntiSpoofPredict(0), CropImage()  # 0 = premier GPU
 
 def check_liveness(img_bgr) -&gt; dict:
-    score = model.predict(img_bgr)  # 0=spoof, 1=real
+    bbox = predictor.get_bbox(img_bgr)
+    models = os.listdir(MODEL_DIR)
+    total = np.zeros((1, 3))
+    for name in models:
+        h, w, _, scale = parse_model_name(name)
+        crop = cropper.crop(org_img=img_bgr, bbox=bbox, scale=scale,
+                            out_w=w, out_h=h, crop=scale is not None)
+        total += predictor.predict(crop, os.path.join(MODEL_DIR, name))
+    score = total[0][1] / len(models)  # classe 1 = visage réel
     return {
         &quot;liveness_score&quot;: round(float(score), 4),
         &quot;liveness_result&quot;: &quot;PASS&quot; if score &gt;= 0.7 else &quot;FAIL&quot;
     }</code></pre>
 <h3>5. Deepfake et attaques avancées</h3>
 <p>Modèles de détection (par ordre de précision décroissante) :</p>
-<table><thead><tr><th>Modèle</th><th>Dataset entraîn.</th><th>Vitesse</th><th>Notes</th></tr></thead><tbody><tr><td>EfficientNet-B4</td><td>DFDC</td><td>~150ms GPU</td><td>SOTA, recommandé backend</td></tr><tr><td>XceptionNet</td><td>FaceForensics++</td><td>~80ms GPU</td><td>Bonne généralisation</td></tr><tr><td>MesoNet</td><td>Custom</td><td>~10ms CPU</td><td>Léger, embarqué possible</td></tr></tbody></table>
+<table><thead><tr><th>Modèle</th><th>Dataset entraîn.</th><th>Vitesse</th><th>Notes</th></tr></thead><tbody><tr><td>EfficientNet-B4</td><td>DFDC</td><td>~150ms GPU</td><td>Recommandé backend (le gagnant du DFDC utilisait des B7) ; à réentraîner sur les générateurs récents</td></tr><tr><td>XceptionNet</td><td>FaceForensics++</td><td>~80ms GPU</td><td>Bonne généralisation</td></tr><tr><td>MesoNet</td><td>Custom</td><td>~10ms CPU</td><td>Léger, embarqué possible</td></tr></tbody></table>
 <p>Types d'attaques à couvrir :</p>
 <ul>
 <li><strong>Presentation attack</strong> : photo imprimée, masque 3D, replay vidéo</li>
@@ -205,43 +230,43 @@ class KYCReport:
     overall_result: str           # PASS | REVIEW | REJECT
     signature: str = &quot;&quot;
 
-def run_kyc(selfie_bgr, document_bgr) -&gt; dict:
+def run_kyc(selfie_bgr, document_bgr, seuils: dict) -&gt; dict:
     emb_selfie   = align_and_embed(selfie_bgr)
-    emb_document = align_and_embed(document_bgr)
+    emb_document = align_and_embed(document_bgr, document=True)
 
-    face_score   = cosine_similarity(emb_selfie, emb_document)
-    liveness     = check_liveness(selfie_bgr)
-    deepfake     = evaluate_deepfake(get_deepfake_prob(selfie_bgr))
+    face_score    = cosine_similarity(emb_selfie, emb_document)
+    liveness      = check_liveness(selfie_bgr)
+    deepfake_prob = get_deepfake_prob(selfie_bgr)
+    deepfake      = evaluate_deepfake(deepfake_prob)
 
-    decision = compute_final_score(face_score, liveness[&quot;liveness_score&quot;])
+    decision = decide(face_score, liveness[&quot;liveness_score&quot;], seuils)
 
-    if deepfake == &quot;BLOCK&quot;:
+    if deepfake == &quot;BLOCK&quot; or decision == &quot;REJECT&quot;:
         overall = &quot;REJECT&quot;
-    elif deepfake == &quot;REVIEW&quot; or decision[&quot;decision&quot;] == &quot;REVIEW&quot;:
-        overall = &quot;REVIEW&quot;
-    elif decision[&quot;decision&quot;].startswith(&quot;PASS&quot;):
+    elif deepfake == &quot;PASS&quot; and decision == &quot;PASS_HIGH&quot;:
         overall = &quot;PASS&quot;
     else:
-        overall = &quot;REJECT&quot;
+        overall = &quot;REVIEW&quot;  # ouverture de compte : PASS_MEDIUM ne suffit pas
 
     report = KYCReport(
         timestamp=str(int(time.time())),
         face_match_score=face_score,
         liveness_score=liveness[&quot;liveness_score&quot;],
-        deepfake_probability=0.0,  # à remplir
+        deepfake_probability=deepfake_prob,
         document_photo_quality=&quot;OK&quot;,
         overall_result=overall,
     )
     payload = json.dumps(asdict(report), separators=(&quot;,&quot;, &quot;:&quot;)).encode()
+    # SECRET_KEY : octets lus dans le KMS, jamais dans le code
     report.signature = hmac.new(SECRET_KEY, payload, hashlib.sha256).hexdigest()
     return asdict(report)</code></pre>
 <h3>7. Intégration mobile</h3>
 <p><strong>Android (Kotlin)</strong></p>
-<pre><code class="lang-kotlin">// build.gradle.kts
-implementation(&quot;com.google.mlkit:face-detection:16.1.5&quot;)
-implementation(&quot;org.tensorflow:tensorflow-lite:2.14.0&quot;)
-implementation(&quot;org.tensorflow:tensorflow-lite-gpu:2.14.0&quot;)
-implementation(&quot;androidx.camera:camera-camera2:1.3.2&quot;)</code></pre>
+<pre><code class="lang-kotlin">// build.gradle.kts — versions au 01/01/2027, à revérifier sur https://maven.google.com
+implementation(&quot;com.google.mlkit:face-detection:16.1.7&quot;)
+implementation(&quot;com.google.ai.edge.litert:litert:2.5.0&quot;)      // LiteRT, ex-TensorFlow Lite
+implementation(&quot;com.google.ai.edge.litert:litert-gpu:2.5.0&quot;)
+implementation(&quot;androidx.camera:camera-camera2:1.7.0&quot;)</code></pre>
 <pre><code class="lang-kotlin">val options = FaceDetectorOptions.Builder()
     .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
     .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
@@ -260,21 +285,21 @@ POST /face/liveness
   Return: { liveness_score, liveness_result }</code></pre>
 <h3>8. Conformité et vie privée</h3>
 <ul>
-<li><strong>Ne jamais persister</strong> les embeddings faciaux ou images brutes au-delà de la session</li>
+<li><strong>Ne jamais persister</strong> les embeddings faciaux ni le selfie au-delà de la session. À ne pas confondre avec la copie de la pièce d'identité, que la lutte anti-blanchiment oblige à conserver (en France, 5 ans après la fin de la relation ; au Maroc, durée de la loi 43-05 à confirmer avec la conformité)</li>
 <li><strong>Chiffrement en transit</strong> : TLS 1.3 + certificate pinning mobile</li>
 <li><strong>Chiffrement au repos</strong> : AES-256-GCM via KMS (AWS KMS / Azure Key Vault)</li>
-<li><strong>RGPD / Loi 09-08 (Maroc)</strong> : consentement explicite avant capture, finalité limitée (identification uniquement), droit à l'effacement, durée rétention minimale (recommandé : supprimer après validation ou 30 jours max)</li>
+<li><strong>RGPD / Loi 09-08 (Maroc)</strong> : consentement explicite avant capture, finalité limitée (identification uniquement), droit à l'effacement, durée rétention minimale (selfie et embeddings : supprimer après validation, 30 jours max). Au Maroc, la reconnaissance faciale demande en plus une <strong>autorisation préalable de la CNDP</strong> (art. 12 de la loi 09-08)</li>
 <li><strong>Audit log immuable</strong> (append-only) : timestamp, device_fingerprint, scores, décision, reviewer_id</li>
 </ul>
 <hr>
 <h2>Garde-fous / Anti-patterns / Pièges</h2>
-<table><thead><tr><th>Piège</th><th>Conséquence</th><th>Contre-mesure</th></tr></thead><tbody><tr><td>Seuil unique pour tous les flux</td><td>FAR trop élevé sur les cas critiques</td><td>Seuils différenciés par flux (0.75 login, 0.85 onboarding)</td></tr><tr><td>Face matching sans liveness</td><td>Attaque photo-sur-photo triviale</td><td>Toujours combiner matching + liveness</td></tr><tr><td>Stocker embeddings bruts</td><td>Données biométriques persistées = RGPD violation</td><td>Privacy by design : effacer post-session</td></tr><tr><td>Photo document trop petite</td><td>Embedding de mauvaise qualité → faux rejets</td><td>Vérifier résolution ≥ 200×250 px avant embedding</td></tr><tr><td>Ignorer les injections digitales</td><td>Contournement via caméra virtuelle</td><td>Play Integrity API (Android) + App Attest (iOS)</td></tr><tr><td>Score deepfake sans seuil de blocage</td><td>Deepfake validé automatiquement</td><td>Bloquer strictement si deepfake_prob &gt; 0.5</td></tr><tr><td>Modèle non fine-tuné sur CIN marocaine</td><td>Dégradation qualité sur hologramme/filigrane</td><td>Fine-tuner ou tester sur dataset CIN biométrique marocaine</td></tr><tr><td>Un seul modèle pour détection + embedding</td><td>Point de défaillance unique</td><td>Pipeline modulaire : détection / embedding / liveness séparés</td></tr></tbody></table>
+<table><thead><tr><th>Piège</th><th>Conséquence</th><th>Contre-mesure</th></tr></thead><tbody><tr><td>Seuil unique pour tous les flux</td><td>FAR trop élevé sur les cas critiques</td><td>Seuils différenciés par flux (login, onboarding), chacun calé sur un FAR mesuré</td></tr><tr><td>Face matching sans liveness</td><td>Attaque photo-sur-photo triviale</td><td>Toujours combiner matching + liveness</td></tr><tr><td>Stocker embeddings bruts</td><td>Données biométriques persistées = RGPD violation</td><td>Privacy by design : effacer post-session</td></tr><tr><td>Photo document trop petite</td><td>Embedding de mauvaise qualité → faux rejets</td><td>Vérifier résolution ≥ 200×250 px avant embedding</td></tr><tr><td>Ignorer les injections digitales</td><td>Contournement via caméra virtuelle</td><td>Play Integrity API (Android) + App Attest (iOS)</td></tr><tr><td>Score deepfake sans seuil de blocage</td><td>Deepfake validé automatiquement</td><td>Bloquer strictement si deepfake_prob &gt; 0.5</td></tr><tr><td>Modèle non fine-tuné sur CIN marocaine</td><td>Dégradation qualité sur hologramme/filigrane</td><td>Fine-tuner ou tester sur dataset CIN biométrique marocaine</td></tr><tr><td>Un seul modèle pour détection + embedding</td><td>Point de défaillance unique</td><td>Pipeline modulaire : détection / embedding / liveness séparés</td></tr></tbody></table>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>Play Integrity API</strong> (Google, remplace SafetyNet depuis 2024) : obligatoire pour KYC Android en prod</li>
-<li><strong>ISO/IEC 30107-3</strong> : standard liveness detection — viser niveau PAD (Presentation Attack Detection) Level 2 minimum pour KYC réglementé</li>
+<li><strong>ISO/IEC 30107-3</strong> : méthode d'essai de la détection d'attaques par présentation (PAD). Les « Level 1, 2, 3 » sont ceux du laboratoire iBeta, qui teste selon cette norme — viser Level 2 minimum pour un KYC réglementé</li>
 <li><strong>eIDAS 2.0 / PVID</strong> (contexte EU) : si votre app vise la conformité européenne, auditer avec un prestataire PVID certifié ANSSI</li>
-<li><strong>Model versioning</strong> : versionner les modèles d'embedding (ArcFace v1 ≠ v2) — un changement de modèle invalide tous les embeddings stockés → prévoir migration ou re-enrollment</li>
+<li><strong>Model versioning</strong> : versionner les modèles d'embedding (ArcFace v1 ≠ v2) — un changement de modèle invalide les embeddings encore conservés (login biométrique) et tous les seuils → prévoir migration ou re-enrollment</li>
 <li><strong>Biais démographique</strong> : évaluer FAR/FRR par groupe (genre, ethnie, âge) — les modèles entraînés sur datasets non représentatifs pénalisent certains groupes</li>
 <li><strong>Fallback humain</strong> : tout flux REVIEW doit avoir un chemin de revue manuelle documenté avec SLA (ex. &lt; 4h ouvrées)</li>
 </ul>

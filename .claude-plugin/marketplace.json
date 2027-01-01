@@ -7,13 +7,13 @@
     "url": "https://github.com/vantaflow/claude-skills-collection"
   },
   "metadata": {
-    "version": "1.2.1"
+    "version": "1.3.0"
   },
   "plugins": [
     {
       "name": "claude-skills-collection",
       "description": "The complete collection: 348 professional skills across 7 bundles — development, agents, cloud, data, security, business, and personal life. Install a single bundle instead if you only need one domain.",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "author": {
         "name": "Vanta Flow"
       },
@@ -36,7 +36,7 @@
       "name": "skills-library",
       "displayName": "Bibliothèque à la demande",
       "description": "One small skill that searches the 348 skills of the collection and reads the right one on demand. Nothing else is loaded into the context.",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "author": {
         "name": "Vanta Flow"
       },
@@ -57,7 +57,7 @@
       "name": "claude-skills-dev",
       "displayName": "Développement & tests",
       "description": "Skills de développement : langages et frameworks, architecture, API, tests, performance, debug, documentation. (120 skills)",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "author": {
         "name": "Vanta Flow"
       },
@@ -201,7 +201,7 @@
       "name": "claude-skills-agents",
       "displayName": "Agents IA, LLM & prompting",
       "description": "Conception d’agents et de systèmes multi-agents, serveurs MCP, orchestration LLM, RAG, fine-tuning, ingénierie de prompts. (68 skills)",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "author": {
         "name": "Vanta Flow"
       },
@@ -293,7 +293,7 @@
       "name": "claude-skills-cloud-ops",
       "displayName": "Cloud, DevOps & réseaux",
       "description": "AWS/Azure/GCP, Kubernetes, Terraform, CI/CD, administration Linux, réseaux, API gateways, automatisation et IoT. (40 skills)",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "author": {
         "name": "Vanta Flow"
       },
@@ -357,7 +357,7 @@
       "name": "claude-skills-data",
       "displayName": "Data & bases de données",
       "description": "Modélisation et optimisation de bases (Postgres, SQL Server, MongoDB, Redis…), pipelines ETL, dbt, Kafka, BI et qualité de données. (19 skills)",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "author": {
         "name": "Vanta Flow"
       },
@@ -400,7 +400,7 @@
       "name": "claude-skills-security",
       "displayName": "Sécurité",
       "description": "Threat modeling, durcissement d’API, audit de dépendances, réponse à incident, conformité et architecture zero-trust. (10 skills)",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "author": {
         "name": "Vanta Flow"
       },
@@ -433,7 +433,7 @@
       "name": "claude-skills-business",
       "displayName": "Business, carrière & écriture",
       "description": "Propositions commerciales, CV et entretiens, freelancing, marketing et SEO, management d’équipe, rédaction et productivité. (39 skills)",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "author": {
         "name": "Vanta Flow"
       },
@@ -496,7 +496,7 @@
       "name": "claude-skills-life",
       "displayName": "Santé, bien-être & vie quotidienne",
       "description": "Suivi de santé, bien-être psychologique, parentalité, relations, apprentissage, budget personnel, démarches juridiques et voyage. Accompagnement, jamais un avis professionnel. (64 skills)",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "author": {
         "name": "Vanta Flow"
       },

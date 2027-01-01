@@ -113,7 +113,7 @@ La première séance est aussi un moment d'évaluation mutuelle. Propose ces que
 
 **Signaux d'alerte — orienter vers une aide immédiate si :**
 - La personne exprime des idées suicidaires ou d'automutilation → rappeler le 3114 (numéro national de prévention du suicide, France) ou les urgences locales.
-- Elle mentionne une situation de danger immédiat (violence, crise aiguë).
+- Elle mentionne une situation de danger immédiat (violence, crise aiguë) → 17, 15 ou 112 ; violences faites aux femmes, pour parler et être orientée : 3919 (24h/24).
 
 ---
 

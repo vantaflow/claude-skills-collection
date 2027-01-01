@@ -9,7 +9,7 @@ description: Conception responsive et mobile-first pour tout type de site ou app
 
 ### 1. Diagnostic du problème
 Avant de coder, identifier la cause :
-- Overflow horizontal → contenu avec largeur fixe trop large, ou `overflow: hidden` manquant sur `body`
+- Overflow horizontal → contenu avec largeur fixe trop large (le trouver et le corriger, plutôt que masquer avec `overflow: hidden` sur `body`)
 - Texte trop petit → `viewport meta` absent ou `font-size` en px fixe
 - Layout cassé → Flexbox/Grid avec valeurs non fluides
 - Images débordantes → absence de `max-width: 100%`
@@ -175,7 +175,7 @@ Préférer aux media queries pour les composants réutilisables :
 ```
 # DevTools Chrome — ordre de test
 1. Responsive Mode → glisser de 320px à 1440px progressivement
-2. CPU throttling 4x + réseau "Slow 3G" → vérifier les Core Web Vitals
+2. CPU throttling 4x + réseau "3G" ou "Slow 4G" → vérifier les Core Web Vitals
 3. Onglet Lighthouse → Mobile audit
 4. Outil "Accessibility" → vérifier les tailles de cibles tactiles
 
@@ -185,7 +185,10 @@ Préférer aux media queries pour les composants réutilisables :
 - Samsung Internet si cible grand public
 ```
 
-Pour l'encoche et la Dynamic Island :
+Pour l'encoche et la Dynamic Island — `env(safe-area-inset-*)` vaut 0 sans `viewport-fit=cover` :
+```html
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+```
 ```css
 .header {
   padding-top: env(safe-area-inset-top);

@@ -193,7 +193,12 @@ t('staleModels : repère les modèles Claude dépassés, pas les actuels', () =>
   eq(staleModels('claude-opus-5-6 claude-sonnet-5-6 claude-haiku-5-5 Claude Opus 5.6'), []);
 });
 
-t('source : aucun modèle Claude dépassé', () => {
+t('staleModels : modèles OpenAI arrêtés, dans du code et pas dans une mise en garde', () => {
+  eq(staleModels('model="gpt-4o", fallback \'gpt-3.5-turbo\''), ['"gpt-4o"', "'gpt-3.5-turbo'"]);
+  eq(staleModels('`gpt-4o` est arrêté ; model="gpt-6-luna"'), []);
+});
+
+t('source : aucun modèle dépassé', () => {
   eq(skills.flatMap((s) => staleModels(s.body).map((m) => `${s.relPath} ${m}`)), []);
 });
 

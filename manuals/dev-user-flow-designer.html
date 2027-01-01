@@ -120,7 +120,7 @@ cp -r claude-skills-collection/skills/dev-user-flow-designer ~/.claude/skills/</
 <li><strong>Minimum viable steps</strong> : supprimez toute étape qui ne génère pas de valeur perceptible ou de donnée critique.</li>
 <li><strong>Progressive disclosure</strong> : montrez uniquement ce dont l'utilisateur a besoin à cette étape. Exemple : ne demandez pas la date de naissance avant que l'utilisateur soit prêt à finaliser le profil.</li>
 <li><strong>One primary action per screen</strong> : un seul CTA visible par vue ; les actions secondaires en link discret.</li>
-<li><strong>Décision à 7 options max</strong> (loi de Miller) : si un choix dépasse 7 items, ajoutez un filtre ou segmentez.</li>
+<li><strong>Peu d'options par décision</strong> (loi de Hick : le temps de choix croît avec leur nombre) : au-delà de 7 items environ, ajoutez un filtre ou segmentez. Repère pratique, pas une limite scientifique : le « 7 ± 2 » de Miller porte sur la mémoire de travail.</li>
 </ul>
 <p>Exemple de notation concise d'un happy path :</p>
 <pre><code>START
@@ -187,7 +187,7 @@ analytics.track('Flow Step Completed', {
 <table><thead><tr><th>Anti-pattern</th><th>Symptôme</th><th>Correction</th></tr></thead><tbody><tr><td><strong>Registration wall</strong></td><td>Demander compte avant valeur</td><td>Montrer la valeur d'abord (guest mode, démo)</td></tr><tr><td><strong>Form wall</strong></td><td>&gt; 5 champs page 1</td><td>Progressive disclosure, champs optionnels masqués</td></tr><tr><td><strong>Faux progress bar</strong></td><td>Barre qui bloque à 90 %</td><td>Progress basé sur étapes réelles</td></tr><tr><td><strong>Dark patterns</strong></td><td>Opt-out caché, case pré-cochée</td><td>Illégal RGPD + perte de confiance irréversible</td></tr><tr><td><strong>Edge case first</strong></td><td>Flow complexifié par cas rares</td><td>Happy path d'abord, edge cases en overlay/aside</td></tr><tr><td><strong>Pas de fallback offline</strong></td><td>App bloque sans réseau</td><td>Cache local, message d'état clair</td></tr><tr><td><strong>Notifications prématurées</strong></td><td>Permission push demandée à l'arrivée</td><td>Demandez après la première valeur prouvée</td></tr></tbody></table>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>Passwordless en priorité</strong> : proposez magic link / passkey (WebAuthn) avant MDP classique — réduit le drop d'inscription de 30-40 % en moyenne.</li>
+<li><strong>Passwordless en priorité</strong> : proposez magic link / passkey (WebAuthn) avant MDP classique — connexion réussie dans 93 % des cas avec une passkey, contre 63 % avec les autres méthodes (FIDO Passkey Index, 2025).</li>
 <li><strong>Accessibility first</strong> : le flow doit passer WCAG 2.2 AA ; focus order, aria-live pour les erreurs inline, skip links.</li>
 <li><strong>AI-assisted onboarding</strong> : personnalisez le flow selon le profil détecté (secteur, taille d'équipe) pour afficher uniquement les étapes pertinentes.</li>
 <li><strong>Consent-first RGPD</strong> : bannière de consentement avant tout tracking analytics, cookies classifiés explicitement.</li>

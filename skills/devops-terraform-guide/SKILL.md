@@ -33,6 +33,7 @@ description: Guide Terraform — écriture de modules, state management, workspa
    ```
 6. **Détruire proprement** — cibler d'abord, jamais en masse sans review.
    ```bash
+   terraform plan -destroy -target=module.networking.azurerm_subnet.main   # lire la liste avant
    terraform destroy -target=module.networking.azurerm_subnet.main
    ```
 
@@ -77,10 +78,16 @@ variable "environment"        {
     error_message = "Valeurs acceptées : dev, staging, production."
   }
 }
-variable "sku"                { type = string; default = "B1" }
+variable "sku" {
+  type    = string
+  default = "B1"
+}
 variable "location"           { type = string }
 variable "resource_group_name"{ type = string }
-variable "app_settings"       { type = map(string); default = {} }
+variable "app_settings" {
+  type    = map(string)
+  default = {}
+}
 
 # modules/app-service/main.tf
 locals {
@@ -109,7 +116,7 @@ resource "azurerm_linux_web_app" "this" {
 
   site_config {
     always_on = var.environment == "production"
-    application_stack { dotnet_version = "8.0" }
+    application_stack { dotnet_version = "10.0" }
   }
 
   app_settings = var.app_settings
@@ -151,21 +158,22 @@ terraform {
 }
 ```
 
-### Backend S3 + DynamoDB (AWS)
+### Backend S3 (AWS) — verrouillage natif
 ```hcl
 terraform {
   backend "s3" {
-    bucket         = "myco-tfstate-prod"
-    key            = "myapp/production/terraform.tfstate"
-    region         = "eu-west-1"
-    encrypt        = true
-    dynamodb_table = "terraform-state-lock"
+    bucket       = "myco-tfstate-prod"   # versioning du bucket activé
+    key          = "myapp/production/terraform.tfstate"
+    region       = "eu-west-1"
+    encrypt      = true
+    use_lockfile = true                  # Terraform 1.11+ ; remplace dynamodb_table, déprécié
   }
 }
 ```
 
 ### Commandes de gestion du state
 ```bash
+terraform state pull > backup.tfstate             # avant tout mv/rm ; contient des secrets, ne pas commiter
 terraform state list                              # toutes les ressources
 terraform state show azurerm_linux_web_app.this   # détail d'une ressource
 terraform state mv  module.old.res module.new.res # renommer sans recréer
@@ -180,11 +188,11 @@ terraform import    azurerm_resource_group.legacy /subscriptions/.../rg-name
 ```hcl
 # shared/versions.tf — à copier dans chaque environnement
 terraform {
-  required_version = ">= 1.7, < 2.0"
+  required_version = ">= 1.11, < 2.0"
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "~> 3.110"
+      version = "~> 5.0"
     }
     random = {
       source  = "hashicorp/random"
@@ -204,7 +212,7 @@ Verrouiller le `.terraform.lock.hcl` dans Git — il garantit la reproductibilit
 |-------|----------|--------|
 | State en local / commité dans Git | Conflits d'équipe, secrets exposés | Backend distant + `.gitignore` sur `*.tfstate*` |
 | `terraform apply` sans plan sauvegardé | Apply incohérent si state a changé entre-temps | Toujours `-out=tfplan.bin` + `apply tfplan.bin` |
-| Hard-coding de secrets dans HCL | Secrets dans Git | `var` + Key Vault / Secrets Manager ou `sensitive = true` |
+| Hard-coding de secrets dans HCL | Secrets dans Git | `var` + Key Vault / Secrets Manager ; `sensitive = true` ne fait que masquer l'affichage, la valeur reste en clair dans le state |
 | Modules trop fins (1 ressource) | Overhead de composition, appels imbriqués | Regrouper par domaine fonctionnel |
 | `terraform destroy` sans `-target` | Destruction de toute l'infra | Toujours cibler ou utiliser des workspaces isolés |
 | Drift ignoré | État réel diverge du plan | `plan -refresh-only` en CI hebdomadaire |

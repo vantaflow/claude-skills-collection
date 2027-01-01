@@ -149,7 +149,7 @@ def build_auth_headers(auth: dict) -&gt; dict:
 <p><strong>Refresh OAuth2 :</strong> stocker <code>(access_token, expires_at)</code> en mémoire ; re-demander un token si <code>expires_at - now &lt; 60s</code>.</p>
 <hr>
 <h3>3. Construction de la requête</h3>
-<pre><code class="lang-python">import httpx
+<pre><code class="lang-python">import uuid
 
 def build_request(inp: dict, auth_headers: dict) -&gt; dict:
     headers = {
@@ -177,7 +177,8 @@ def build_request(inp: dict, auth_headers: dict) -&gt; dict:
 <h3>4. Exécution avec retry et circuit breaker</h3>
 <pre><code class="lang-python">from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
-RETRYABLE = (httpx.TimeoutException, httpx.ConnectError)
+# HTTPStatusError n'est levée ci-dessous que pour les 5xx
+RETRYABLE = (httpx.TimeoutException, httpx.ConnectError, httpx.HTTPStatusError)
 
 @retry(
     stop=stop_after_attempt(3),
@@ -199,14 +200,15 @@ def execute(req: dict) -&gt; httpx.Response:
 def respect_rate_limit(resp: httpx.Response) -&gt; None:
     remaining = int(resp.headers.get(&quot;X-RateLimit-Remaining&quot;, 1))
     reset_ts   = int(resp.headers.get(&quot;X-RateLimit-Reset&quot;, 0))
-    retry_after = int(resp.headers.get(&quot;Retry-After&quot;, 0))
+    ra = resp.headers.get(&quot;Retry-After&quot;, &quot;0&quot;)
+    retry_after = int(ra) if ra.isdigit() else 60  # l'en-tête peut aussi être une date HTTP
 
     if resp.status_code == 429 or remaining == 0:
         wait = max(retry_after, reset_ts - int(time.time()), 1)
         time.sleep(wait)</code></pre>
 <hr>
 <h3>6. Pagination automatique</h3>
-<pre><code class="lang-python">def paginate(inp: dict, first_resp: dict) -&gt; list:
+<pre><code class="lang-python">def paginate(inp: dict, first_resp: dict, auth_headers: dict) -&gt; list:
     results = first_resp.get(&quot;data&quot;, [])
     cursor = first_resp.get(&quot;next_cursor&quot;) or first_resp.get(&quot;meta&quot;, {}).get(&quot;next&quot;)
     page = 2
@@ -216,15 +218,15 @@ def respect_rate_limit(resp: httpx.Response) -&gt; None:
         paged_inp = dict(inp)
         q = dict(inp.get(&quot;params&quot;, {}).get(&quot;query&quot;) or {})
         q[&quot;cursor&quot;] = cursor  # adapter selon l'API : page=page, offset=len(results)
-        paged_inp.setdefault(&quot;params&quot;, {})[&quot;query&quot;] = q
-        resp = execute(build_request(paged_inp, {}))
+        paged_inp[&quot;params&quot;] = {**(inp.get(&quot;params&quot;) or {}), &quot;query&quot;: q}
+        resp = execute(build_request(paged_inp, auth_headers))  # auth requise à chaque page
         body = resp.json()
         results.extend(body.get(&quot;data&quot;, []))
         cursor = body.get(&quot;next_cursor&quot;)
         page += 1
 
     return results[:max_r]</code></pre>
-<p>Stratégies supportées : <code>offset/limit</code>, <code>cursor</code>, <code>page</code>, <code>Link header</code> (RFC 5988).</p>
+<p>Stratégies supportées : <code>offset/limit</code>, <code>cursor</code>, <code>page</code>, <code>Link header</code> (RFC 8288).</p>
 <hr>
 <h3>7. Parsing de la réponse</h3>
 <pre><code class="lang-python">import json
@@ -243,7 +245,9 @@ def parse_response(resp: httpx.Response) -&gt; any:
     return resp.text</code></pre>
 <hr>
 <h3>8. Transformation et mapping</h3>
-<pre><code class="lang-python">def transform(data: any, schema: dict) -&gt; any:
+<pre><code class="lang-python">CASTS = {&quot;int&quot;: int, &quot;float&quot;: float, &quot;str&quot;: str, &quot;bool&quot;: bool}  # liste fermée, jamais __builtins__
+
+def transform(data: any, schema: dict) -&gt; any:
     &quot;&quot;&quot;schema = {&quot;field_map&quot;: {&quot;old&quot;: &quot;new&quot;}, &quot;drop&quot;: [...], &quot;cast&quot;: {&quot;field&quot;: &quot;int&quot;}}&quot;&quot;&quot;
     if not schema or not isinstance(data, (list, dict)):
         return data
@@ -255,9 +259,8 @@ def parse_response(resp: httpx.Response) -&gt; any:
     for row in rows:
         r = {field_map.get(k, k): v for k, v in row.items() if k not in drop}
         for f, typ in cast.items():
-            if f in r:
-                r[f] = __builtins__[typ](r[f]) if isinstance(__builtins__, dict) \
-                       else getattr(__builtins__, typ, lambda x: x)(r[f])
+            if f in r and typ in CASTS:
+                r[f] = CASTS[typ](r[f])
         out.append(r)
     return out if isinstance(data, list) else out[0]</code></pre>
 <hr>
@@ -282,7 +285,7 @@ def parse_response(resp: httpx.Response) -&gt; any:
 <hr>
 <h2>Schéma d'entrée complet</h2>
 <pre><code class="lang-python">{
-  &quot;url&quot;: str,            # HTTPS recommandé, obligatoire
+  &quot;url&quot;: str,            # Obligatoire, en HTTPS (HTTP en local seulement)
   &quot;method&quot;: str,         # GET | POST | PUT | PATCH | DELETE | GRAPHQL
   &quot;auth&quot;: {
     &quot;type&quot;: str,         # api_key | bearer | oauth2 | jwt | basic | none
@@ -303,7 +306,7 @@ def parse_response(resp: httpx.Response) -&gt; any:
 }</code></pre>
 <hr>
 <h2>Garde-fous &amp; anti-patterns</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Remède</th></tr></thead><tbody><tr><td>Retrier un POST sans <code>Idempotency-Key</code></td><td>Doublon côté API</td><td>Envoyer <code>Idempotency-Key: {uuid}</code> à chaque POST</td></tr><tr><td>Logger le token en clair</td><td>Fuite de credentials</td><td>Masquer : <code>sk-***...</code> dans tous les logs</td></tr><tr><td>Timeout infini (pas de timeout)</td><td>Blocage agent parent</td><td>Toujours définir <code>timeout=30</code></td></tr><tr><td>Ignorer <code>Retry-After</code> sur 429</td><td>Ban IP immédiat</td><td>Lire l'en-tête, dormir exactement ce délai</td></tr><tr><td>Agréger sans limite de pages</td><td>OOM sur API volumineuse</td><td>Respecter <code>max_records</code>, retourner <code>has_more: True</code></td></tr><tr><td>Hardcoder l'URL de token OAuth2</td><td>Non réutilisable</td><td>Passer <code>credentials.token_url</code> dans le schéma</td></tr><tr><td>Retry sur 4xx</td><td>Requêtes inutiles</td><td>Ne retrier QUE 5xx, 429 et erreurs réseau</td></tr><tr><td>Renvoyer une exception Python à l'agent parent</td><td>Crash orchestrateur</td><td>Toujours retourner le schéma de sortie, <code>data: null</code> si erreur totale</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Conséquence</th><th>Remède</th></tr></thead><tbody><tr><td>Retrier un POST sans <code>Idempotency-Key</code></td><td>Doublon côté API</td><td>Envoyer <code>Idempotency-Key: {uuid}</code> à chaque POST</td></tr><tr><td>Logger le token en clair</td><td>Fuite de credentials</td><td>Masquer : <code>sk-***...</code> dans tous les logs</td></tr><tr><td>Timeout infini (pas de timeout)</td><td>Blocage agent parent</td><td>Toujours définir <code>timeout=30</code></td></tr><tr><td>Ignorer <code>Retry-After</code> sur 429</td><td>Ban IP immédiat</td><td>Lire l'en-tête, dormir exactement ce délai</td></tr><tr><td>Agréger sans limite de pages</td><td>OOM sur API volumineuse</td><td>Respecter <code>max_records</code>, retourner <code>has_more: True</code></td></tr><tr><td>Hardcoder l'URL de token OAuth2</td><td>Non réutilisable</td><td>Passer <code>credentials.token_url</code> dans le schéma</td></tr><tr><td>URL libre choisie par l'agent</td><td>SSRF : réseau interne, métadonnées cloud (<code>169.254.169.254</code>), credentials envoyés à un tiers</td><td>Liste blanche d'hôtes, refuser les IP privées, ne pas suivre de redirection hors liste</td></tr><tr><td>Retry sur 4xx</td><td>Requêtes inutiles</td><td>Ne retrier QUE 5xx, 429 et erreurs réseau</td></tr><tr><td>Renvoyer une exception Python à l'agent parent</td><td>Crash orchestrateur</td><td>Toujours retourner le schéma de sortie, <code>data: null</code> si erreur totale</td></tr></tbody></table>
 <hr>
 <h2>Librairies Python recommandées</h2>
 <pre><code>httpx&gt;=0.27.0        # HTTP async/sync, HTTP/2

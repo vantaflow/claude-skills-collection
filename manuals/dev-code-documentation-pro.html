@@ -181,32 +181,39 @@ AmountMillimes = NewType(&quot;AmountMillimes&quot;, int)</code></pre>
 <h3>6. Configurer la génération automatique</h3>
 <p><strong>Python (Sphinx + autodoc) :</strong></p>
 <pre><code class="lang-bash">pip install sphinx sphinx-autodoc-typehints
-sphinx-quickstart docs/
-# Dans conf.py :
-extensions = [&quot;sphinx.ext.autodoc&quot;, &quot;sphinx_autodoc_typehints&quot;]
-# Générer :
-make -C docs html</code></pre>
+sphinx-quickstart docs/</code></pre>
+<pre><code class="lang-python"># docs/conf.py
+extensions = [&quot;sphinx.ext.autodoc&quot;, &quot;sphinx_autodoc_typehints&quot;]</code></pre>
+<pre><code class="lang-bash">make -C docs html</code></pre>
 <p><strong>TypeScript (TypeDoc) :</strong></p>
 <pre><code class="lang-bash">npx typedoc --entryPointStrategy expand src --out docs/api</code></pre>
 <p><strong>CI GitHub Actions :</strong></p>
-<pre><code class="lang-yaml">- name: Generate docs
-  run: npx typedoc --out docs/api
+<pre><code class="lang-yaml"># Le job demande : permissions: { contents: write }
+- name: Generate docs
+  run: npx typedoc --entryPointStrategy expand src --out docs/api
 - name: Deploy to GitHub Pages
-  uses: peaceiris/actions-gh-pages@v4
+  uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
   with:
+    github_token: ${{ secrets.GITHUB_TOKEN }}
     publish_dir: docs/api</code></pre>
 <h3>7. Linter la documentation</h3>
-<pre><code class="lang-bash"># Python
-pip install pydocstyle
-pydocstyle --convention=google src/
+<pre><code class="lang-bash"># Python : règles « D » de Ruff (pydocstyle est abandonné)
+pip install ruff
+ruff check --select D --config 'lint.pydocstyle.convention = &quot;google&quot;' src/
 
 # TypeScript (ESLint)
-npm install eslint-plugin-jsdoc
-# .eslintrc : &quot;plugins&quot;: [&quot;jsdoc&quot;], &quot;extends&quot;: [&quot;plugin:jsdoc/recommended&quot;]
-npx eslint src/ --rule 'jsdoc/require-jsdoc: warn'
+npm install -D eslint typescript-eslint eslint-plugin-jsdoc
+npx eslint src/</code></pre>
+<pre><code class="lang-js">// eslint.config.js — ESLint 10 ne lit plus .eslintrc
+import { defineConfig } from 'eslint/config';
+import tseslint from 'typescript-eslint';
+import jsdoc from 'eslint-plugin-jsdoc';
 
-# C# (via Roslyn analyzer, dans .csproj)
-# &lt;GenerateDocumentationFile&gt;true&lt;/GenerateDocumentationFile&gt;</code></pre>
+export default defineConfig([{
+  files: ['**/*.ts', '**/*.tsx'],
+  extends: [tseslint.configs.base, jsdoc.configs['flat/recommended-typescript']],
+}]);</code></pre>
+<p>C# (analyseur Roslyn) : <code>&lt;GenerateDocumentationFile&gt;true&lt;/GenerateDocumentationFile&gt;</code> dans le <code>.csproj</code>.</p>
 <h3>8. Documenter l'architecture au niveau module</h3>
 <p>Chaque package/module expose un <code>README.md</code> minimal :</p>
 <ul>

@@ -100,7 +100,7 @@ cp -r claude-skills-collection/skills/dev-responsive-design-helper ~/.claude/ski
 <h3>1. Diagnostic du problème</h3>
 <p>Avant de coder, identifier la cause :</p>
 <ul>
-<li>Overflow horizontal → contenu avec largeur fixe trop large, ou <code>overflow: hidden</code> manquant sur <code>body</code></li>
+<li>Overflow horizontal → contenu avec largeur fixe trop large (le trouver et le corriger, plutôt que masquer avec <code>overflow: hidden</code> sur <code>body</code>)</li>
 <li>Texte trop petit → <code>viewport meta</code> absent ou <code>font-size</code> en px fixe</li>
 <li>Layout cassé → Flexbox/Grid avec valeurs non fluides</li>
 <li>Images débordantes → absence de <code>max-width: 100%</code></li>
@@ -218,7 +218,7 @@ img, video, svg {
 <h3>8. Testing</h3>
 <pre><code># DevTools Chrome — ordre de test
 1. Responsive Mode → glisser de 320px à 1440px progressivement
-2. CPU throttling 4x + réseau &quot;Slow 3G&quot; → vérifier les Core Web Vitals
+2. CPU throttling 4x + réseau &quot;3G&quot; ou &quot;Slow 4G&quot; → vérifier les Core Web Vitals
 3. Onglet Lighthouse → Mobile audit
 4. Outil &quot;Accessibility&quot; → vérifier les tailles de cibles tactiles
 
@@ -226,7 +226,8 @@ img, video, svg {
 - iOS Safari (comportements spécifiques : safe-area, 100vh, scroll)
 - Android Chrome
 - Samsung Internet si cible grand public</code></pre>
-<p>Pour l'encoche et la Dynamic Island :</p>
+<p>Pour l'encoche et la Dynamic Island — <code>env(safe-area-inset-*)</code> vaut 0 sans <code>viewport-fit=cover</code> :</p>
+<pre><code class="lang-html">&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1, viewport-fit=cover&quot;&gt;</code></pre>
 <pre><code class="lang-css">.header {
   padding-top: env(safe-area-inset-top);
   padding-left: env(safe-area-inset-left);

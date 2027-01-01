@@ -121,11 +121,13 @@ app.Use(async (context, next) =&gt;
     headers.Append(&quot;Content-Security-Policy&quot;, &quot;default-src 'self'&quot;);
     headers.Append(&quot;Permissions-Policy&quot;, &quot;camera=(), microphone=(), geolocation=()&quot;);
     headers.Append(&quot;Strict-Transport-Security&quot;, &quot;max-age=31536000; includeSubDomains&quot;);
-    headers.Remove(&quot;Server&quot;);
-    headers.Remove(&quot;X-Powered-By&quot;);
-    headers.Remove(&quot;X-AspNet-Version&quot;);
     await next();
-});</code></pre>
+});
+
+// « Server » est ajouté par Kestrel au moment d'envoyer la réponse : headers.Remove() ici n'a aucun effet.
+// À placer avant builder.Build() :
+builder.WebHost.ConfigureKestrel(o =&gt; o.AddServerHeader = false);
+// « X-Powered-By » vient d'IIS : le retirer dans web.config (&lt;customHeaders&gt;&lt;remove name=&quot;X-Powered-By&quot; /&gt;)</code></pre>
 <blockquote>Vérifier après déploiement avec <a href="https://securityheaders.com" target="_blank" rel="noopener">securityheaders.com</a> ou <code>curl -sI</code>.</blockquote>
 <hr>
 <h3>3. Configurer le Rate Limiting</h3>
@@ -169,6 +171,9 @@ builder.Services.AddRateLimiter(options =&gt;
     };
 });
 
+// Ordre : UseForwardedHeaders (derrière un proxy, sinon tous les clients ont la même IP et
+// partagent le même quota ; déclarer KnownProxies) → UseRouting → UseAuthentication
+// (sinon ctx.User est vide) → UseRateLimiter
 app.UseRateLimiter();
 
 // Sur l'endpoint
@@ -238,7 +243,7 @@ logger.LogWarning(&quot;BOLA attempt: requestedId={Id} ownerId={Owner}&quot;, id
 <li><strong>Ignorer les paramètres de tri/filtrage</strong> : <code>?orderBy=DROP TABLE</code> → injection si non validé.</li>
 <li><strong>Rate limit après la logique métier</strong> : une requête lourde peut être exécutée avant d'être rejetée.</li>
 <li><strong>Pagination sans limite serveur</strong> : <code>?pageSize=999999</code> → DoS.</li>
-<li>**CORS <code>*</code> sur une API avec <code>Authorization</code>** : les cookies/tokens ne sont pas envoyés dans ce cas, mais la config reste dangereuse si évolution future.</li>
+<li>**CORS <code>*</code> sur une API avec <code>Authorization</code>** : les cookies ne sont pas transmis, mais un jeton ajouté par le JavaScript de la page l'est, et la réponse est lisible par n'importe quelle origine dès que l'en-tête <code>Authorization</code> est autorisé. Lister les origines.</li>
 </ul>
 <hr>
 <h2>Commandes de vérification rapide</h2>
@@ -250,7 +255,7 @@ curl -sI -X OPTIONS https://api.example.com/api/payments \
   -H &quot;Origin: https://evil.com&quot; \
   -H &quot;Access-Control-Request-Method: POST&quot; | grep -i &quot;access-control&quot;
 
-# Tester le rate limit (10 appels rapides)
+# Tester le rate limit (12 appels rapides, sur sa propre API)
 for i in {1..12}; do curl -sw &quot;%{http_code}\n&quot; -o /dev/null https://api.example.com/api/auth/login; done</code></pre>
 </article>
 </main>

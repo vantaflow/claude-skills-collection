@@ -100,12 +100,15 @@ cp -r claude-skills-collection/skills/dev-tailwind-expert ~/.claude/skills/</div
 <h3>1. Initialiser le projet</h3>
 <pre><code class="lang-bash"># Tailwind v4 (2025+) — recommandé pour tous les nouveaux projets
 npm install tailwindcss @tailwindcss/vite
-# OU avec PostCSS
-npm install tailwindcss postcss autoprefixer
+# OU avec PostCSS : plugin &quot;@tailwindcss/postcss&quot; dans postcss.config.mjs (sans autoprefixer ni init)
+npm install tailwindcss @tailwindcss/postcss postcss
+
+# Tailwind v3 (projet existant)
+npm install -D tailwindcss@3 postcss autoprefixer
 npx tailwindcss init -p</code></pre>
 <p><strong>Critère de décision v3 vs v4 :</strong></p>
 <ul>
-<li>v4 : projet neuf, Vite/Remix/Next 15+, CSS-first config (<code>@theme</code>), performances build x2</li>
+<li>v4 : projet neuf, Vite/Remix/Next 15+, CSS-first config (<code>@theme</code>), builds complets jusqu'à 5× plus rapides</li>
 <li>v3 : projet existant ou contrainte de compatibilité ecosystème (plugins tiers non migrés)</li>
 </ul>
 <h3>2. Configurer <code>tailwind.config.ts</code></h3>
@@ -124,6 +127,7 @@ export default {
         brand: {
           50: '#f0f9ff',
           500: '#0ea5e9',
+          600: '#0284c7',
           900: '#0c4a6e',
         },
         destructive: 'hsl(var(--color-destructive) / &lt;alpha-value&gt;)',
@@ -145,7 +149,9 @@ export default {
 <pre><code class="lang-css">/* app.css */
 @import &quot;tailwindcss&quot;;
 @theme {
+  --color-brand-50: oklch(97% 0.02 240);
   --color-brand-500: oklch(62% 0.19 240);
+  --color-brand-600: oklch(54% 0.18 240);
   --font-sans: &quot;Inter Variable&quot;, system-ui, sans-serif;
 }</code></pre>
 <h3>3. Construire les design tokens</h3>
@@ -171,7 +177,7 @@ colors: {
 &lt;!-- Bon : mobile d'abord, puis breakpoints --&gt;
 &lt;div class=&quot;flex flex-col gap-4 md:flex-row md:gap-8&quot;&gt;...&lt;/div&gt;</code></pre>
 <p><strong>Composition conditionnelle avec <code>cn</code> (clsx + tailwind-merge) :</strong></p>
-<pre><code class="lang-ts">import { clsx } from 'clsx'
+<pre><code class="lang-ts">import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
 
 export function cn(...inputs: ClassValue[]) {
@@ -195,8 +201,10 @@ export function cn(...inputs: ClassValue[]) {
 &lt;input id=&quot;email&quot; class=&quot;peer&quot; required /&gt;
 &lt;p class=&quot;hidden peer-invalid:block text-red-500 text-sm&quot;&gt;Email invalide&lt;/p&gt;</code></pre>
 <h3>5. Dark mode</h3>
-<pre><code class="lang-ts">// tailwind.config.ts
+<pre><code class="lang-ts">// tailwind.config.ts (v3)
 darkMode: 'class' // toggle via JS — meilleure UX</code></pre>
+<pre><code class="lang-css">/* app.css (v4) — sans cette ligne, dark: suit le réglage du système et ignore la classe .dark */
+@custom-variant dark (&amp;:where(.dark, .dark *));</code></pre>
 <pre><code class="lang-ts">// Hook de toggle (React)
 function useDarkMode() {
   const toggle = () =&gt; document.documentElement.classList.toggle('dark')
@@ -205,7 +213,7 @@ function useDarkMode() {
 <pre><code class="lang-html">&lt;!-- Classes dark: sur chaque token de couleur --&gt;
 &lt;div class=&quot;bg-white text-gray-900 dark:bg-gray-900 dark:text-gray-100&quot;&gt;</code></pre>
 <h3>6. Plugins custom</h3>
-<pre><code class="lang-ts">// Plugin utilitaires — ex: text-balance manquant en v3
+<pre><code class="lang-ts">// Plugin utilitaires (v3) — text-balance est natif depuis la v3.4
 const plugin = require('tailwindcss/plugin')
 
 module.exports = {
@@ -225,17 +233,24 @@ module.exports = {
   ],
 }
 // Usage : &lt;div class=&quot;grid-cols-auto-64&quot;&gt;</code></pre>
+<p>En v4, un utilitaire simple s'écrit en CSS ; un plugin JS se charge avec <code>@plugin</code> :</p>
+<pre><code class="lang-css">@plugin &quot;@tailwindcss/typography&quot;;
+@utility grid-auto-cards {
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+}</code></pre>
 <h3>7. Optimiser pour la production</h3>
-<pre><code class="lang-bash"># Vérifier la taille du CSS généré
-npx tailwindcss -i ./src/app.css -o ./dist/out.css --minify
+<pre><code class="lang-bash"># Vérifier la taille du CSS généré (v4 : paquet @tailwindcss/cli ; v3 : npx tailwindcss)
+npx @tailwindcss/cli -i ./src/app.css -o ./dist/out.css --minify
 du -sh dist/out.css  # objectif : &lt; 20 KB en prod typique
 
 # Analyser les classes non purgées (safelist si nécessaire)</code></pre>
-<pre><code class="lang-ts">// Safelist pour classes générées dynamiquement (ex: couleur depuis DB)
+<pre><code class="lang-ts">// tailwind.config.ts (v3) — safelist pour classes générées dynamiquement (ex: couleur depuis DB)
 safelist: [
   'bg-red-500', 'bg-green-500', 'bg-blue-500',
   { pattern: /^(bg|text|border)-(brand|destructive)-\d{2,3}$/ },
 ]</code></pre>
+<pre><code class="lang-css">/* v4 : l'option safelist n'existe plus */
+@source inline(&quot;bg-{red,green,blue}-500&quot;);</code></pre>
 <p><strong>Règle <code>@apply</code> :</strong> uniquement pour les composants de base répétés dans des fichiers <code>.css</code> — jamais dans des composants JSX.</p>
 <pre><code class="lang-css">/* base.css — OK */
 .btn-primary {
@@ -252,7 +267,7 @@ safelist: [
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>v4 par défaut</strong> pour tout projet neuf : config CSS-first, support P3/oklch, zero config JS.</li>
-<li><strong>Variants composés</strong> (v3.4+) : <code>[@media(hover:hover)]:hover:bg-brand-600</code> pour cibler les vrais hover devices.</li>
+<li><strong>Variants arbitraires</strong> (v3.1+) : <code>[@media(hover:hover)]:hover:bg-brand-600</code> pour cibler les vrais hover devices ; inutile en v4, où <code>hover:</code> ne s'applique qu'à ces appareils.</li>
 <li><strong>Arbitrary values</strong> avec modération : <code>w-[327px]</code> acceptable ponctuellement, jamais pour les tokens systèmes.</li>
 <li><strong>Accessibilité</strong> : toujours inclure <code>focus-visible:ring-2 focus-visible:ring-brand-500</code> sur les éléments interactifs ; tester le contraste avec <code>oklch</code> avant de figer la palette.</li>
 <li><strong>Container queries</strong> (plugin officiel v3, natif v4) : préférer <code>@container</code> au responsive basé sur viewport pour les composants réutilisables.</li>

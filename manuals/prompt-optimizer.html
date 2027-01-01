@@ -100,7 +100,7 @@ cp -r claude-skills-collection/skills/prompt-optimizer ~/.claude/skills/</div><b
 <p>Avant d'analyser, vérifie que tu as :</p>
 <ul>
 <li><strong>Le prompt brut</strong> à optimiser (obligatoire).</li>
-<li><strong>Le LLM cible</strong> : GPT-4o, Claude, Gemini, Llama 3, Mistral… (influence les délimiteurs et la longueur optimale).</li>
+<li><strong>Le LLM cible</strong> : GPT, Claude, Gemini, Llama, Mistral… (influence les délimiteurs et la longueur optimale).</li>
 <li><strong>Le problème observé</strong> : sortie trop vague, format non respecté, hallucinations, trop longue, hors-sujet.</li>
 <li><strong>L'usage</strong> : system prompt, one-shot, few-shot, chain, RAG, agent.</li>
 </ul>
@@ -133,6 +133,7 @@ Sortie :</code></pre>
 <h3>Chain-of-thought</h3>
 <pre><code>Avant de répondre, raisonne étape par étape dans un bloc &lt;thinking&gt;…&lt;/thinking&gt;.
 Fournis uniquement la réponse finale hors de ce bloc.</code></pre>
+<blockquote>Réservé aux modèles <strong>sans</strong> raisonnement intégré. Claude actuels, GPT récents, Gemini 3+ : retirer cette consigne et régler l'effort de raisonnement par l'API (chez Claude, elle peut même déclencher un refus).</blockquote>
 <h3>Contraintes négatives</h3>
 <pre><code>Ne génère PAS de code commenté en français si les noms de variables sont en anglais.
 Ne dépasse PAS 200 mots.
@@ -149,7 +150,7 @@ N'invente JAMAIS de référence bibliographique.</code></pre>
 <p>Découpe en sous-prompts enchaînés : extraction → analyse → formatage. Utilise un prompt de coordination si c'est un agent.</p>
 <hr>
 <h2>Étape 4 — Prompt optimisé</h2>
-<p>Produis le prompt réécrit <strong>en bloc de code copiable</strong>, puis annote chaque section avec <code>// → raison</code>.</p>
+<p>Produis le prompt réécrit <strong>en bloc de code copiable, sans annotation</strong>, puis une seconde version annotée avec <code>// → raison</code> pour l'explication (les annotations collées dans le prompt seraient lues par le modèle).</p>
 <p>Exemple de structure annotée :</p>
 <pre><code>Tu es un expert en sécurité applicative (OWASP Top 10). // → rôle ancré
 Analyse le code suivant et identifie les vulnérabilités. // → tâche précise
@@ -183,13 +184,13 @@ Ne signale PAS les warnings de style ou de linting. // → contrainte négative<
 <p>Indique le comportement attendu pour chacun.</p>
 <hr>
 <h2>Garde-fous et anti-patterns</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Symptôme</th><th>Correction</th></tr></thead><tbody><tr><td>Prompt &quot;mille-feuille&quot;</td><td>&gt; 10 instructions mélangées</td><td>Décomposer en sous-prompts</td></tr><tr><td>Rôle générique</td><td>&quot;Tu es un assistant utile&quot;</td><td>Spécifier le domaine et le niveau d'expertise</td></tr><tr><td>Format implicite</td><td>Le LLM choisit markdown ou prose aléatoirement</td><td>Toujours déclarer le format de sortie attendu</td></tr><tr><td>Few-shot biaisé</td><td>Tous les exemples sont du même type</td><td>Diversifier (cas limites inclus)</td></tr><tr><td>Contraintes en double négatif</td><td>&quot;Ne pas ne pas faire X&quot;</td><td>Reformuler en positif clair</td></tr><tr><td>Température ignorée</td><td>Créativité vs déterminisme non contrôlée</td><td>Mentionner <code>temperature=0</code> pour tâches déterministes</td></tr><tr><td>Variables non balisées</td><td><code>{input}</code> confondu avec texte littéral</td><td>Utiliser <code>{{double_accolades}}</code> ou balises XML</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Symptôme</th><th>Correction</th></tr></thead><tbody><tr><td>Prompt &quot;mille-feuille&quot;</td><td>&gt; 10 instructions mélangées</td><td>Décomposer en sous-prompts</td></tr><tr><td>Rôle générique</td><td>&quot;Tu es un assistant utile&quot;</td><td>Spécifier le domaine et le niveau d'expertise</td></tr><tr><td>Format implicite</td><td>Le LLM choisit markdown ou prose aléatoirement</td><td>Toujours déclarer le format de sortie attendu</td></tr><tr><td>Few-shot biaisé</td><td>Tous les exemples sont du même type</td><td>Diversifier (cas limites inclus)</td></tr><tr><td>Contraintes en double négatif</td><td>&quot;Ne pas ne pas faire X&quot;</td><td>Reformuler en positif clair</td></tr><tr><td>Paramètres d'API ignorés</td><td>Créativité, profondeur ou longueur non contrôlées</td><td>Effort de raisonnement et sortie structurée ; <code>temperature=0</code> seulement si le modèle l'accepte (refusée par les Claude actuels)</td></tr><tr><td>Variables non balisées</td><td><code>{input}</code> confondu avec texte littéral</td><td>Utiliser <code>{{double_accolades}}</code> ou balises XML</td></tr></tbody></table>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>Claude Sonnet / Opus</strong> : préférer les balises XML aux triples backticks pour délimiter les blocs de données.</li>
-<li><strong>GPT-4o</strong> : les instructions system + user séparées surpassent un prompt unique long.</li>
-<li><strong>Llama 3 / Mistral</strong> : éviter les instructions imbriquées profondes ; privilégier les listes numérotées.</li>
+<li><strong>GPT</strong> : les instructions system + user séparées surpassent un prompt unique long ; titres Markdown et balises XML conviennent tous les deux.</li>
+<li><strong>Llama / Mistral</strong> : éviter les instructions imbriquées profondes ; privilégier les listes numérotées.</li>
 <li><strong>RAG</strong> : toujours isoler le contexte récupéré dans une balise dédiée (<code>&lt;retrieved_context&gt;</code>) pour éviter la contamination du raisonnement.</li>
 <li><strong>Agents</strong> : chaque tool call doit avoir une instruction de fallback explicite en cas d'échec.</li>
 <li><strong>Coût</strong> : un prompt few-shot bien construit réduit souvent les tokens de sortie de 30-50 % (moins de reformulations inutiles).</li>

@@ -14,11 +14,11 @@ Avant tout outil, cartographier précisément :
 | Code source | Semgrep, CodeQL, SonarQube | Haute |
 | Dépendances (SCA) | Trivy, Snyk, Grype | Haute |
 | Images Docker | Trivy, Anchore, Grype | Haute |
-| Infrastructure as Code | Checkov, tfsec, kics | Moyenne |
-| APIs / Web apps (DAST) | OWASP ZAP, Nuclei, Burp Suite | Moyenne |
+| Infrastructure as Code | Checkov, Trivy (remplace tfsec), KICS | Moyenne |
+| APIs / Web apps (DAST) | ZAP, Nuclei, Burp Suite | Moyenne |
 | Secrets dans le code | Gitleaks, TruffleHog | Critique |
 
-Référentiels de vulnérabilités cibles : OWASP Top 10 (2021), CWE Top 25, NIST NVD (CVE).
+Référentiels de vulnérabilités cibles : OWASP Top 10 (2025), CWE Top 25, NIST NVD (CVE).
 
 ---
 
@@ -46,23 +46,24 @@ semgrep scan --config rules/ ./src
 ### CodeQL (GitHub Actions)
 ```yaml
 # .github/workflows/codeql.yml
-- uses: github/codeql-action/init@v3
+- uses: github/codeql-action/init@v4
   with:
     languages: javascript, python
     queries: security-extended
-- uses: github/codeql-action/analyze@v3
+- uses: github/codeql-action/analyze@v4
   with:
-    output: codeql-results.sarif
+    output: codeql-results   # dossier où écrire le SARIF
 ```
 
 ### SonarQube — quality gate bloquant
 ```bash
+# qualitygate.wait=true bloque le pipeline si le gate est KO
 sonar-scanner \
   -Dsonar.projectKey=mon-projet \
   -Dsonar.sources=./src \
-  -Dsonar.qualitygate.wait=true \   # bloque le pipeline si gate KO
-  -Dsonar.host.url=$SONAR_URL \
-  -Dsonar.token=$SONAR_TOKEN
+  -Dsonar.qualitygate.wait=true \
+  -Dsonar.host.url="$SONAR_URL" \
+  -Dsonar.token="$SONAR_TOKEN"
 ```
 
 ---
@@ -88,12 +89,12 @@ trivy fs --format sarif -o trivy.sarif .
 
 ### Gitleaks — secrets dans l'historique git
 ```bash
-# Scanner tout l'historique
-gitleaks detect --source . --log-opts="HEAD~50..HEAD" --report-format sarif --report-path gitleaks.sarif
+# Scanner tout l'historique, toutes branches (pour les 50 derniers commits : --log-opts="HEAD~50..HEAD")
+gitleaks git . --log-opts="--all" --redact --report-format sarif --report-path gitleaks.sarif
 
 # Pre-commit hook (`.pre-commit-config.yaml`)
 # - repo: https://github.com/gitleaks/gitleaks
-#   rev: v8.20.0
+#   rev: v8.30.1
 #   hooks:
 #     - id: gitleaks
 ```
@@ -102,21 +103,17 @@ gitleaks detect --source . --log-opts="HEAD~50..HEAD" --report-format sarif --re
 
 ## 4. DAST — Tests dynamiques
 
-### OWASP ZAP (staging uniquement)
+### ZAP, ex-OWASP ZAP (staging uniquement)
 ```bash
-# Scan baseline (passif, sans authentification)
-docker run --rm ghcr.io/zaproxy/zaproxy:stable \
+# Scan baseline (passif, sans authentification) — sans le montage /zap/wrk, pas de rapport
+docker run --rm -v "$(pwd)":/zap/wrk/:rw ghcr.io/zaproxy/zaproxy:stable \
   zap-baseline.py -t https://staging.monapp.com -r zap-report.html
 
-# Scan complet authentifié
-docker run --rm ghcr.io/zaproxy/zaproxy:stable \
-  zap-full-scan.py \
-  -t https://staging.monapp.com \
-  -z "-config replacer.full_list(0).description=auth \
-      -config replacer.full_list(0).enabled=true \
-      -config replacer.full_list(0).matchtype=REQ_HEADER \
-      -config replacer.full_list(0).matchstr=Authorization \
-      -config replacer.full_list(0).replacement=Bearer $TOKEN"
+# Scan complet authentifié : ZAP ajoute l'en-tête Authorization, pour ce site seulement
+export ZAP_AUTH_HEADER_VALUE="Bearer $TOKEN" ZAP_AUTH_HEADER_SITE=staging.monapp.com
+docker run --rm -e ZAP_AUTH_HEADER_VALUE -e ZAP_AUTH_HEADER_SITE \
+  -v "$(pwd)":/zap/wrk/:rw ghcr.io/zaproxy/zaproxy:stable \
+  zap-full-scan.py -t https://staging.monapp.com -r zap-full-report.html
 ```
 
 **Règle impérative** : ne jamais pointer ZAP sur un environnement de production.
@@ -127,8 +124,8 @@ docker run --rm ghcr.io/zaproxy/zaproxy:stable \
 nuclei -update-templates
 nuclei -u https://staging.monapp.com \
   -severity high,critical \
-  -t cves/ -t misconfigurations/ \
-  -o nuclei-findings.json -json
+  -t http/cves/ -t http/misconfiguration/ \
+  -jsonl -o nuclei-findings.jsonl
 ```
 
 ---
@@ -144,23 +141,33 @@ jobs:
   security:
     runs-on: ubuntu-latest
     permissions:
+      contents: read            # sans elle, checkout échoue sur un dépôt privé
       security-events: write
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }   # Gitleaks lit l'historique
+
+      # Les scanners ne sont pas préinstallés sur ubuntu-latest
+      - run: pipx install semgrep && mkdir -p sarif
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with: { version: v0.77.0 }
 
       - name: SAST — Semgrep
-        run: semgrep scan --config "p/owasp-top-ten" --sarif -o semgrep.sarif ./src
+        run: semgrep scan --config "p/owasp-top-ten" --sarif -o sarif/semgrep.sarif ./src
 
       - name: SCA + IaC — Trivy
-        run: trivy fs --severity HIGH,CRITICAL --format sarif -o trivy.sarif .
+        run: trivy fs --scanners vuln,misconfig --severity HIGH,CRITICAL --format sarif -o sarif/trivy.sarif .
 
       - name: Secrets — Gitleaks
-        run: gitleaks detect --source . --report-format sarif --report-path gitleaks.sarif
+        run: >-
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1
+          git /repo --redact --report-format sarif --report-path /repo/sarif/gitleaks.sarif
 
       - name: Upload SARIF (Code Scanning)
-        uses: github/codeql-action/upload-sarif@v3
+        if: always()               # envoyer aussi quand Gitleaks a trouvé un secret
+        uses: github/codeql-action/upload-sarif@v4
         with:
-          sarif_file: semgrep.sarif
+          sarif_file: sarif        # dossier : tous les rapports
 
       - name: Quality gate bloquant
         run: |
@@ -211,7 +218,7 @@ Toute suppression de finding doit inclure : justification documentée, approbati
 ## 7. Reporting automatisé
 
 ```bash
-# Rapport HTML Trivy
+# Rapport HTML Trivy (chemin du modèle selon l'installation, ex. @/usr/local/share/trivy/templates/html.tpl)
 trivy fs --format template \
   --template "@contrib/html.tpl" \
   -o security-report.html .

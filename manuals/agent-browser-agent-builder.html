@@ -97,8 +97,8 @@ cp -r claude-skills-collection/skills/agent-browser-agent-builder ~/.claude/skil
 <h1 style="margin-top:2.5rem">📖 Manuel</h1>
 <h1>Browser Agent Builder</h1>
 <h2>1. Choisir le framework</h2>
-<table><thead><tr><th>Critère</th><th>Playwright</th><th>Puppeteer</th><th>Selenium</th></tr></thead><tbody><tr><td>Multi-navigateur</td><td>✅ Chromium, Firefox, WebKit</td><td>❌ Chrome/Edge uniquement</td><td>✅ tous</td></tr><tr><td>Auto-wait natif</td><td>✅</td><td>❌ (manuel)</td><td>❌ (manuel)</td></tr><tr><td>Interception réseau</td><td>✅ <code>route()</code></td><td>✅ <code>setRequestInterception</code></td><td>❌ limité</td></tr><tr><td>Support mobile</td><td>✅ <code>devices</code> preset</td><td>❌</td><td>❌</td></tr><tr><td>Ecosystème / doc</td><td>Excellent (2024–2026)</td><td>Bon</td><td>Vieillissant</td></tr></tbody></table>
-<p><strong>Décision</strong> : Playwright par défaut sur tout nouveau projet. Puppeteer si contrainte Chrome-only ou lib existante. Selenium uniquement legacy/Java.</p>
+<table><thead><tr><th>Critère</th><th>Playwright</th><th>Puppeteer</th><th>Selenium</th></tr></thead><tbody><tr><td>Multi-navigateur</td><td>✅ Chromium, Firefox, WebKit</td><td>⚠️ Chrome et Firefox (pas WebKit)</td><td>✅ tous</td></tr><tr><td>Auto-wait natif</td><td>✅</td><td>✅ avec <code>page.locator()</code></td><td>❌ (manuel)</td></tr><tr><td>Interception réseau</td><td>✅ <code>route()</code></td><td>✅ <code>setRequestInterception</code></td><td>❌ limité</td></tr><tr><td>Support mobile</td><td>✅ <code>devices</code> preset</td><td>✅ <code>KnownDevices</code> + <code>page.emulate()</code></td><td>❌</td></tr><tr><td>Ecosystème / doc</td><td>Excellent (2024–2026)</td><td>Bon</td><td>Vieillissant</td></tr></tbody></table>
+<p><strong>Décision</strong> : Playwright par défaut sur tout nouveau projet. Puppeteer si cible Chrome/Firefox ou lib existante. Selenium uniquement legacy/Java.</p>
 <pre><code class="lang-bash"># Installation Playwright (Node.js)
 npm init -y &amp;&amp; npm i -D playwright
 npx playwright install chromium   # ou --with-deps pour CI
@@ -131,14 +131,14 @@ page.locator('[data-id=&quot;checkout&quot;]')                // 4e choix
 // Auto-wait + retry inclus dans Playwright — ne pas ajouter de sleep manuel
 await page.getByRole('button', { name: 'Valider' }).click()
 
-// Shadow DOM
-const shadow = page.locator('my-component').locator('pierce=button')
+// Shadow DOM ouvert : traversé par défaut (sauf XPath), aucun préfixe à ajouter
+const shadow = page.locator('my-component').getByRole('button')
 
 // iFrame
 const frame = page.frameLocator('#checkout-iframe')
 await frame.getByLabel('Numéro carte').fill('4111111111111111')</code></pre>
 <h2>4. Intégrer la vision LLM (multimodal)</h2>
-<p>Utiliser les screenshots quand le DOM est insuffisant (canvas, interfaces riches, CAPTCHAs visuels lisibles).</p>
+<p>Utiliser les screenshots quand le DOM est insuffisant (canvas, interfaces riches). Devant un CAPTCHA : s'arrêter et passer la main à un humain, ne pas le faire résoudre par le modèle.</p>
 <pre><code class="lang-typescript">import Anthropic from '@anthropic-ai/sdk'
 
 const client = new Anthropic()
@@ -171,12 +171,13 @@ const context = await browser.newContext({
   storageState: 'session.json'
 })
 
-// TOTP (2FA) avec otplib
-import { totp } from 'otplib'
-const code = totp.generate(process.env.TOTP_SECRET!)
+// TOTP (2FA) avec otplib v13+ (l'export `totp` de la v12 n'existe plus)
+import { generate } from 'otplib'
+const code = await generate({ secret: process.env.TOTP_SECRET! })
 await page.getByLabel('Code OTP').fill(code)</code></pre>
 <h2>6. Anti-détection — périmètre légal uniquement</h2>
-<pre><code class="lang-typescript">// Playwright : stealth via playwright-extra
+<pre><code class="lang-typescript">// Uniquement sur ses propres sites ou avec l'accord écrit de l'exploitant
+// Playwright : stealth via playwright-extra (les deux paquets n'ont plus de version depuis mars 2023)
 import { chromium } from 'playwright-extra'
 import StealthPlugin from 'puppeteer-extra-plugin-stealth'
 chromium.use(StealthPlugin())
@@ -227,7 +228,7 @@ test('workflow checkout complet', async ({ page }) =&gt; {
   await expect(page.getByText('1 article')).toBeVisible()
 })</code></pre>
 <pre><code class="lang-bash"># Lancer en CI (headless, reporters JUnit)
-npx playwright test --reporter=junit --output=results.xml</code></pre>
+PLAYWRIGHT_JUNIT_OUTPUT_NAME=results.xml npx playwright test --reporter=junit</code></pre>
 <p>Monitoring : alerter si taux d'échec &gt; 5 % sur 1 h. Versionner les snapshots DOM avec des tests de régression sur les sélecteurs clés.</p>
 <h2>Anti-patterns / Pièges</h2>
 <ul>
@@ -242,7 +243,7 @@ npx playwright test --reporter=junit --output=results.xml</code></pre>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li>Playwright MCP (<code>@playwright/mcp</code>) permet à Claude d'appeler directement les outils de navigation — idéal pour les agents LLM-driven sans coder les sélecteurs.</li>
-<li>Préférer les <code>locator</code> chainables aux <code>$</code> / <code>$$</code> (deprecated dans les nouvelles versions).</li>
+<li>Préférer les <code>locator</code> chainables aux <code>$</code> / <code>$$</code> (déconseillés par la documentation Playwright).</li>
 <li>Pour le scraping à grande échelle : Crawlee (Node) ou Scrapy + Playwright (Python) &gt; code custom.</li>
 <li>Toujours isoler la logique de navigation de la logique métier pour faciliter les changements de sélecteurs sans modifier l'orchestrateur.</li>
 </ul>

@@ -98,8 +98,8 @@ cp -r claude-skills-collection/skills/security-security-audit-automation ~/.clau
 <h1>Security Audit Automation</h1>
 <h2>1. Définir le périmètre</h2>
 <p>Avant tout outil, cartographier précisément :</p>
-<table><thead><tr><th>Asset</th><th>Outils recommandés</th><th>Priorité</th></tr></thead><tbody><tr><td>Code source</td><td>Semgrep, CodeQL, SonarQube</td><td>Haute</td></tr><tr><td>Dépendances (SCA)</td><td>Trivy, Snyk, Grype</td><td>Haute</td></tr><tr><td>Images Docker</td><td>Trivy, Anchore, Grype</td><td>Haute</td></tr><tr><td>Infrastructure as Code</td><td>Checkov, tfsec, kics</td><td>Moyenne</td></tr><tr><td>APIs / Web apps (DAST)</td><td>OWASP ZAP, Nuclei, Burp Suite</td><td>Moyenne</td></tr><tr><td>Secrets dans le code</td><td>Gitleaks, TruffleHog</td><td>Critique</td></tr></tbody></table>
-<p>Référentiels de vulnérabilités cibles : OWASP Top 10 (2021), CWE Top 25, NIST NVD (CVE).</p>
+<table><thead><tr><th>Asset</th><th>Outils recommandés</th><th>Priorité</th></tr></thead><tbody><tr><td>Code source</td><td>Semgrep, CodeQL, SonarQube</td><td>Haute</td></tr><tr><td>Dépendances (SCA)</td><td>Trivy, Snyk, Grype</td><td>Haute</td></tr><tr><td>Images Docker</td><td>Trivy, Anchore, Grype</td><td>Haute</td></tr><tr><td>Infrastructure as Code</td><td>Checkov, Trivy (remplace tfsec), KICS</td><td>Moyenne</td></tr><tr><td>APIs / Web apps (DAST)</td><td>ZAP, Nuclei, Burp Suite</td><td>Moyenne</td></tr><tr><td>Secrets dans le code</td><td>Gitleaks, TruffleHog</td><td>Critique</td></tr></tbody></table>
+<p>Référentiels de vulnérabilités cibles : OWASP Top 10 (2025), CWE Top 25, NIST NVD (CVE).</p>
 <hr>
 <h2>2. SAST — Analyse statique du code</h2>
 <h3>Semgrep (polyglotte, règles custom)</h3>
@@ -120,20 +120,21 @@ semgrep scan --config &quot;p/owasp-top-ten&quot; --sarif -o semgrep.sarif ./src
 semgrep scan --config rules/ ./src</code></pre>
 <h3>CodeQL (GitHub Actions)</h3>
 <pre><code class="lang-yaml"># .github/workflows/codeql.yml
-- uses: github/codeql-action/init@v3
+- uses: github/codeql-action/init@v4
   with:
     languages: javascript, python
     queries: security-extended
-- uses: github/codeql-action/analyze@v3
+- uses: github/codeql-action/analyze@v4
   with:
-    output: codeql-results.sarif</code></pre>
+    output: codeql-results   # dossier où écrire le SARIF</code></pre>
 <h3>SonarQube — quality gate bloquant</h3>
-<pre><code class="lang-bash">sonar-scanner \
+<pre><code class="lang-bash"># qualitygate.wait=true bloque le pipeline si le gate est KO
+sonar-scanner \
   -Dsonar.projectKey=mon-projet \
   -Dsonar.sources=./src \
-  -Dsonar.qualitygate.wait=true \   # bloque le pipeline si gate KO
-  -Dsonar.host.url=$SONAR_URL \
-  -Dsonar.token=$SONAR_TOKEN</code></pre>
+  -Dsonar.qualitygate.wait=true \
+  -Dsonar.host.url=&quot;$SONAR_URL&quot; \
+  -Dsonar.token=&quot;$SONAR_TOKEN&quot;</code></pre>
 <hr>
 <h2>3. SCA + Docker — Dépendances et images</h2>
 <h3>Trivy (recommandé en 2026, polyvalent)</h3>
@@ -150,38 +151,34 @@ trivy config --exit-code 1 ./infra/
 trivy fs --format sarif -o trivy.sarif .</code></pre>
 <p><strong>Critère de décision <code>--exit-code</code></strong> : mettre <code>1</code> uniquement pour les sévérités HIGH et CRITICAL sur les pipelines de production. Sur les branches feature, logguer sans bloquer.</p>
 <h3>Gitleaks — secrets dans l'historique git</h3>
-<pre><code class="lang-bash"># Scanner tout l'historique
-gitleaks detect --source . --log-opts=&quot;HEAD~50..HEAD&quot; --report-format sarif --report-path gitleaks.sarif
+<pre><code class="lang-bash"># Scanner tout l'historique, toutes branches (pour les 50 derniers commits : --log-opts=&quot;HEAD~50..HEAD&quot;)
+gitleaks git . --log-opts=&quot;--all&quot; --redact --report-format sarif --report-path gitleaks.sarif
 
 # Pre-commit hook (`.pre-commit-config.yaml`)
 # - repo: https://github.com/gitleaks/gitleaks
-#   rev: v8.20.0
+#   rev: v8.30.1
 #   hooks:
 #     - id: gitleaks</code></pre>
 <hr>
 <h2>4. DAST — Tests dynamiques</h2>
-<h3>OWASP ZAP (staging uniquement)</h3>
-<pre><code class="lang-bash"># Scan baseline (passif, sans authentification)
-docker run --rm ghcr.io/zaproxy/zaproxy:stable \
+<h3>ZAP, ex-OWASP ZAP (staging uniquement)</h3>
+<pre><code class="lang-bash"># Scan baseline (passif, sans authentification) — sans le montage /zap/wrk, pas de rapport
+docker run --rm -v &quot;$(pwd)&quot;:/zap/wrk/:rw ghcr.io/zaproxy/zaproxy:stable \
   zap-baseline.py -t https://staging.monapp.com -r zap-report.html
 
-# Scan complet authentifié
-docker run --rm ghcr.io/zaproxy/zaproxy:stable \
-  zap-full-scan.py \
-  -t https://staging.monapp.com \
-  -z &quot;-config replacer.full_list(0).description=auth \
-      -config replacer.full_list(0).enabled=true \
-      -config replacer.full_list(0).matchtype=REQ_HEADER \
-      -config replacer.full_list(0).matchstr=Authorization \
-      -config replacer.full_list(0).replacement=Bearer $TOKEN&quot;</code></pre>
+# Scan complet authentifié : ZAP ajoute l'en-tête Authorization, pour ce site seulement
+export ZAP_AUTH_HEADER_VALUE=&quot;Bearer $TOKEN&quot; ZAP_AUTH_HEADER_SITE=staging.monapp.com
+docker run --rm -e ZAP_AUTH_HEADER_VALUE -e ZAP_AUTH_HEADER_SITE \
+  -v &quot;$(pwd)&quot;:/zap/wrk/:rw ghcr.io/zaproxy/zaproxy:stable \
+  zap-full-scan.py -t https://staging.monapp.com -r zap-full-report.html</code></pre>
 <p><strong>Règle impérative</strong> : ne jamais pointer ZAP sur un environnement de production.</p>
 <h3>Nuclei (templates CVE récents)</h3>
 <pre><code class="lang-bash"># Mise à jour des templates et scan
 nuclei -update-templates
 nuclei -u https://staging.monapp.com \
   -severity high,critical \
-  -t cves/ -t misconfigurations/ \
-  -o nuclei-findings.json -json</code></pre>
+  -t http/cves/ -t http/misconfiguration/ \
+  -jsonl -o nuclei-findings.jsonl</code></pre>
 <hr>
 <h2>5. Intégration CI/CD</h2>
 <h3>GitHub Actions — pipeline complet</h3>
@@ -192,23 +189,33 @@ jobs:
   security:
     runs-on: ubuntu-latest
     permissions:
+      contents: read            # sans elle, checkout échoue sur un dépôt privé
       security-events: write
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }   # Gitleaks lit l'historique
+
+      # Les scanners ne sont pas préinstallés sur ubuntu-latest
+      - run: pipx install semgrep &amp;&amp; mkdir -p sarif
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with: { version: v0.77.0 }
 
       - name: SAST — Semgrep
-        run: semgrep scan --config &quot;p/owasp-top-ten&quot; --sarif -o semgrep.sarif ./src
+        run: semgrep scan --config &quot;p/owasp-top-ten&quot; --sarif -o sarif/semgrep.sarif ./src
 
       - name: SCA + IaC — Trivy
-        run: trivy fs --severity HIGH,CRITICAL --format sarif -o trivy.sarif .
+        run: trivy fs --scanners vuln,misconfig --severity HIGH,CRITICAL --format sarif -o sarif/trivy.sarif .
 
       - name: Secrets — Gitleaks
-        run: gitleaks detect --source . --report-format sarif --report-path gitleaks.sarif
+        run: &gt;-
+          docker run --rm -v &quot;$PWD:/repo&quot; ghcr.io/gitleaks/gitleaks:v8.30.1
+          git /repo --redact --report-format sarif --report-path /repo/sarif/gitleaks.sarif
 
       - name: Upload SARIF (Code Scanning)
-        uses: github/codeql-action/upload-sarif@v3
+        if: always()               # envoyer aussi quand Gitleaks a trouvé un secret
+        uses: github/codeql-action/upload-sarif@v4
         with:
-          sarif_file: semgrep.sarif
+          sarif_file: sarif        # dossier : tous les rapports
 
       - name: Quality gate bloquant
         run: |
@@ -237,7 +244,7 @@ curl -X POST &quot;$DEFECTDOJO_URL/api/v2/import-scan/&quot; \
 <p>Toute suppression de finding doit inclure : justification documentée, approbation RSSI, date d'expiration de l'exception.</p>
 <hr>
 <h2>7. Reporting automatisé</h2>
-<pre><code class="lang-bash"># Rapport HTML Trivy
+<pre><code class="lang-bash"># Rapport HTML Trivy (chemin du modèle selon l'installation, ex. @/usr/local/share/trivy/templates/html.tpl)
 trivy fs --format template \
   --template &quot;@contrib/html.tpl&quot; \
   -o security-report.html .

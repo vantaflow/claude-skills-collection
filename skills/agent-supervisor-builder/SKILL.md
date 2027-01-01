@@ -15,7 +15,7 @@ Utiliser ce skill quand une architecture multi-agents requiert une couche de con
 
 | Besoin | Pattern recommandé |
 |---|---|
-| Délégation simple, un agent à la fois | `create_supervisor` LangGraph (step 9) |
+| Délégation simple, un agent à la fois | Sous-agents exposés comme outils, LangChain `create_agent` (step 9) |
 | Équipe hiérarchique avec rôles fixes | CrewAI `Process.hierarchical` |
 | Intervenir en cours d'exécution | Monitor + CorrectionLoop (steps 3-5) |
 | Failover automatique + retry | InterventionRules + LoadBalancer (steps 4, 7) |
@@ -47,6 +47,8 @@ class SupervisorAction(Enum):
 Classifier l'intention, scorer les capacités, fallback vers le plus généraliste.
 
 ```python
+LEVELS = {"low": 0, "medium": 1, "high": 2}   # comparer les textes donnerait "high" < "low"
+
 class IntelligentRouter:
     def __init__(self, agents: list):
         self.agents = {a.id: a for a in agents}
@@ -60,15 +62,15 @@ class IntelligentRouter:
         return best.id
 
     def _classify_intent(self, request: str) -> dict:
-        # Appel LLM léger (gpt-4o-mini suffit pour la classification)
-        prompt = f"Classifie: '{request}'. JSON: task_type, domain, complexity(low|med|high)"
+        # Appel LLM léger (un petit modèle suffit : claude-haiku-5-5, gpt-6-luna)
+        prompt = f"Classifie: '{request}'. JSON: task_type, domain, complexity(low|medium|high)"
         return llm.invoke(prompt, response_format="json")
 
     def _score(self, agent, intent: dict) -> float:
         return (
             1.0 * (intent["task_type"] in agent.capabilities) +
             0.5 * (intent["domain"] in agent.domains) +
-            0.3 * (agent.complexity_level >= intent["complexity"])
+            0.3 * (LEVELS[agent.complexity_level] >= LEVELS[intent["complexity"]])
         )
 ```
 
@@ -156,12 +158,13 @@ class CorrectionLoop:
         return "corrected"
 
     def _prompt(self, issue: str, ctx: dict) -> str:
+        objective = ctx.get("objective", "l'objectif initial")
         return {
-            "off_topic":              f"CORRECTION: Recentre-toi sur l'objectif: {ctx['objective']}",
+            "off_topic":              f"CORRECTION: Recentre-toi sur l'objectif: {objective}",
             "quality_below_threshold": f"CORRECTION: Ajoute des détails sur: {ctx.get('weak_points', 'la réponse')}",
             "timeout":                 "CORRECTION: Finalise avec ce que tu as déjà produit.",
             "budget_exceeded":         "CORRECTION: Conclus en 3 phrases maximum."
-        }.get(issue, f"CORRECTION: Améliore ta réponse pour mieux répondre à: {ctx.get('objective', 'l'objectif initial')}")
+        }.get(issue, f"CORRECTION: Améliore ta réponse pour mieux répondre à: {objective}")
 ```
 
 ### 6. Escalade — quand le supervisor est dépassé
@@ -179,10 +182,12 @@ class EscalationManager:
             "task": ctx["task"],
             "attempts": ctx["correction_count"],
             "last_output": ctx["last_output"][:500],   # Tronquer pour le webhook
-            "timestamp": datetime.utcnow().isoformat()
+            "timestamp": datetime.now(timezone.utc).isoformat()
         }
         if to == "human":
-            await httpx.AsyncClient().post(self.webhook, json=payload)
+            async with httpx.AsyncClient(timeout=10) as client:
+                resp = await client.post(self.webhook, json=payload)
+                resp.raise_for_status()   # une escalade perdue en silence = personne n'est prévenu
         elif to == "orchestrator" and self.orchestrator:
             await self.orchestrator.handle_escalation(payload)
 ```
@@ -192,15 +197,16 @@ Règle : toujours définir `webhook_url` en variable d'environnement (`SUPERVISO
 ### 7. Load balancing — distribution équitable
 
 ```python
-import heapq
+import heapq, itertools
 
 class LoadBalancer:
     def __init__(self):
         self.loads: dict[str, int] = {}    # agent_id → tâches actives
-        self.queue: list = []              # min-heap (priority, task)
+        self.queue: list = []              # min-heap (-priorité, n° d'ordre, tâche)
+        self._seq = itertools.count()      # départage les ex æquo sans comparer les tâches
 
     def push(self, task, priority: int = 5):
-        heapq.heappush(self.queue, (-priority, time.time(), task))
+        heapq.heappush(self.queue, (-priority, next(self._seq), task))
 
     def least_loaded(self, capability: str) -> str:
         eligible = [
@@ -240,52 +246,61 @@ class SupervisorState:
 
 Backends supportés : `memory` (dev/test), `redis` (prod), `postgres` (audit long terme).
 
-### 9. Implémentation concrète — LangGraph et CrewAI
+### 9. Implémentation concrète — LangChain/LangGraph, CrewAI, Agent Framework
 
-**LangGraph (recommandé 2026, package `langgraph-supervisor`) :**
+**LangChain 1.x sur LangGraph (recommandé) — chaque sous-agent devient un outil du supervisor :**
 
 ```python
-from langgraph_supervisor import create_supervisor
-from langgraph.prebuilt import create_react_agent
+from langchain.agents import create_agent   # remplace langgraph.prebuilt.create_react_agent
+from langchain.tools import tool
 
-search_agent = create_react_agent(
-    model, tools=[search_tool], name="search_agent",
-    prompt="Tu es expert en recherche d'informations."
-)
-code_agent = create_react_agent(
-    model, tools=[code_tool], name="code_agent",
-    prompt="Tu es expert en développement Python."
-)
+MODEL = "anthropic:claude-sonnet-5-6"
 
-supervisor = create_supervisor(
-    agents=[search_agent, code_agent],
-    model=model,
-    prompt=(
-        "Tu es le supervisor. Délègue:\n"
-        "- Recherche → search_agent\n"
-        "- Code → code_agent\n"
-        "Valide la qualité avant de retourner le résultat."
-    ),
-    output_mode="last_message"   # ou "full_history" pour audit
-)
+search_agent = create_agent(MODEL, tools=[search_tool],
+                            system_prompt="Tu es expert en recherche d'informations.")
+code_agent = create_agent(MODEL, tools=[code_tool],
+                          system_prompt="Tu es expert en développement Python.")
+
+def run_agent(agent, request: str) -> str:
+    result = agent.invoke({"messages": [{"role": "user", "content": request}]})
+    return result["messages"][-1].text
+
+@tool("search_agent", description="Recherche des informations et les résume avec leurs sources")
+def call_search(request: str) -> str:
+    return run_agent(search_agent, request)
+
+@tool("code_agent", description="Écrit ou corrige du code Python")
+def call_code(request: str) -> str:
+    return run_agent(code_agent, request)
+
+supervisor = create_agent(MODEL, tools=[call_search, call_code], system_prompt=(
+    "Tu es le supervisor. Délègue la recherche à search_agent et le code à code_agent. "
+    "Valide la qualité avant de retourner le résultat."
+))
 
 result = supervisor.invoke({"messages": [{"role": "user", "content": "..."}]})
 ```
+
+Le paquet `langgraph-supervisor` existe encore, mais ses auteurs recommandent le modèle ci-dessus. Code existant : `create_supervisor(...)` renvoie un graphe à compiler, `create_supervisor(...).compile().invoke(...)`.
 
 **CrewAI (Process.hierarchical) :**
 
 ```python
 from crewai import Agent, Crew, Process
-from langchain_openai import ChatOpenAI
+
+MODEL = "openai/gpt-6-luna"   # CrewAI attend "fournisseur/modèle" (ou son objet LLM), pas un ChatOpenAI LangChain
 
 manager = Agent(
     role="Supervisor Manager",
     goal="Coordonner les agents et garantir la qualité des outputs",
     backstory="Tu supervises une équipe d'agents spécialisés.",
-    llm=ChatOpenAI(model="gpt-4o")
+    llm=MODEL,
+    allow_delegation=True,    # désactivé par défaut
 )
-researcher = Agent(role="Researcher", goal="Rechercher des informations précises", ...)
-writer     = Agent(role="Writer", goal="Rédiger des contenus de qualité", ...)
+researcher = Agent(role="Researcher", goal="Rechercher des informations précises",
+                   backstory="Analyste rigoureux.", llm=MODEL)
+writer = Agent(role="Writer", goal="Rédiger des contenus de qualité",
+               backstory="Rédacteur clair et concis.", llm=MODEL)
 
 crew = Crew(
     agents=[researcher, writer],
@@ -297,23 +312,35 @@ crew = Crew(
 result = crew.kickoff()
 ```
 
-**AutoGen (pattern GroupChat avec admin) :**
+**Microsoft Agent Framework (group chat avec orchestrateur) :**
+
+AutoGen est archivé par Microsoft : plus aucun correctif, même de sécurité. Ne pas démarrer de projet dessus ; son successeur est Agent Framework ([guide de migration](https://learn.microsoft.com/en-us/agent-framework/migration-guide/from-autogen)). AG2 est un fork communautaire distinct.
 
 ```python
-import autogen
+# pip install agent-framework   (OPENAI_API_KEY dans l'environnement)
+from agent_framework import Agent
+from agent_framework.openai import OpenAIChatClient
+from agent_framework.orchestrations import GroupChatBuilder
 
-supervisor_llm = {"config_list": [{"model": "gpt-4o"}]}
+client = OpenAIChatClient(model="gpt-6-luna")
+researcher = Agent(client=client, name="Researcher", description="Cherche les faits.",
+                   instructions="Réunis des faits courts et sourcés.")
+writer = Agent(client=client, name="Writer", description="Rédige la réponse.",
+               instructions="Rédige une réponse claire à partir des notes.")
+supervisor = Agent(client=client, name="Supervisor", description="Choisit qui parle.",
+                   instructions="Commence par Researcher, puis Writer. Valide chaque output avant de continuer.")
 
-supervisor = autogen.AssistantAgent("supervisor", llm_config=supervisor_llm,
-    system_message="Tu coordonnes les agents. Valide chaque output avant de passer à l'étape suivante.")
-researcher = autogen.AssistantAgent("researcher", llm_config=supervisor_llm)
-user_proxy = autogen.UserProxyAgent("user", human_input_mode="NEVER",
-    max_consecutive_auto_reply=10, code_execution_config={"use_docker": False})
-
-chat = autogen.GroupChat(agents=[supervisor, researcher, user_proxy], messages=[], max_round=15)
-manager = autogen.GroupChatManager(groupchat=chat, llm_config=supervisor_llm)
-user_proxy.initiate_chat(manager, message="Lance la recherche sur X.")
+workflow = GroupChatBuilder(
+    participants=[researcher, writer],
+    orchestrator_agent=supervisor,
+    # Borne dure : l'orchestrateur décide normalement de la fin avant cette limite
+    termination_condition=lambda messages: sum(m.role == "assistant" for m in messages) >= 8,
+).build()
+result = await workflow.run("Lance la recherche sur X.")
+print(result.get_outputs()[-1])
 ```
+
+Si un agent exécute du code généré, toujours dans un conteneur isolé, jamais directement sur la machine hôte.
 
 ### 10. Reporting — métriques de session
 

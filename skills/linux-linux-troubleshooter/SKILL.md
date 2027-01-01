@@ -39,7 +39,7 @@ mpstat -P ALL 1 5
 perf top -s comm,dso
 
 # Trace appels système d'un PID (PROD : durée courte seulement)
-strace -c -p <PID>              # résumé des appels, moins intrusif que -p seul
+strace -c -p "<PID>"            # résumé des appels ; ralentit quand même le processus
 ```
 
 Critères :
@@ -65,7 +65,7 @@ journalctl -k --since "1h ago" | grep -i oom
 ps aux --sort=-%mem | head -12
 
 # Détail mémoire d'un processus
-cat /proc/<PID>/status | grep -E 'VmRSS|VmSwap'
+grep -E 'VmRSS|VmSwap' "/proc/<PID>/status"
 smem -rs pss | head -15         # si smem installé
 ```
 
@@ -80,7 +80,7 @@ Critères :
 
 ```bash
 # Saturation I/O
-iostat -xz 1 5                  # %util > 80 % = disque saturé
+iostat -xz 1 5                  # %util proche de 100 % = saturé (disque dur) ; SSD/NVMe/RAID : regarder await et aqu-sz
 iotop -o -b -n 3                # processus générateurs d'I/O
 
 # Trouver les gros fichiers
@@ -98,7 +98,7 @@ fsck -n /dev/sdX
 ```
 
 Critères :
-- `%util` iostat ≈ 100 % → ajouter du stockage ou passer à SSD/NVMe
+- `%util` iostat ≈ 100 % sur un disque dur → réduire les I/O ou passer à SSD/NVMe ; sur SSD/NVMe/RAID ce chiffre ne dit pas la limite réelle, se fier à la latence (`r_await`, `w_await`)
 - Inodes saturées → supprimer petits fichiers nombreux (logs, tmp, sockets)
 - Fichiers `deleted` encore ouverts → libération immédiate par restart du processus
 
@@ -123,7 +123,7 @@ ss -s
 ss -tn state time-wait | wc -l  # > 10 000 = possible épuisement ports
 
 # Capture réseau ciblée
-tcpdump -i eth0 -n -c 200 host <IP>
+tcpdump -i eth0 -n -c 200 host "<IP>"
 tcpdump -i eth0 -n -c 200 port 443 -w /tmp/cap.pcap
 
 # DNS
@@ -133,7 +133,7 @@ resolvectl status               # systemd-resolved
 
 Critères :
 - Drop packets dans `ip -s link` → problème hardware/driver
-- Beaucoup de `TIME_WAIT` → ajuster `net.ipv4.tcp_tw_reuse=1` + `tcp_fin_timeout`
+- Beaucoup de `TIME_WAIT` → réutiliser les connexions (keep-alive, pool) ; si les ports sortants s'épuisent, élargir `net.ipv4.ip_local_port_range` ou `net.ipv4.tcp_tw_reuse=1` (`tcp_fin_timeout` n'agit que sur `FIN_WAIT_2`, pas sur `TIME_WAIT`)
 - Latence DNS > 500 ms → changer resolver ou vérifier `/etc/resolv.conf`
 
 ---
@@ -171,8 +171,8 @@ ss -tulnp | grep ':80'
 
 ```bash
 # Redémarrage propre d'un service
-systemctl restart <service>
-systemctl status <service>
+systemctl restart nginx
+systemctl status nginx
 
 # Libérer le cache page (urgence RAM — PROD avec précaution)
 sync && echo 3 > /proc/sys/vm/drop_caches
@@ -188,7 +188,7 @@ fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /
 | Anti-pattern | Risque | Bonne pratique |
 |---|---|---|
 | `kill -9` sans investigation | Corruption de données, état inconsistant | Envoyer `SIGTERM` d'abord, attendre 10 s |
-| `strace -p <PID>` en prod longtemps | Ralentit le processus de 2x à 10x | Utiliser `strace -c` (résumé) ou `perf trace` |
+| `strace -p <PID>` en prod longtemps | Ralentit le processus de 2x à 10x | Durée courte, ou `perf trace` (bien moins intrusif) |
 | `echo 3 > /proc/sys/vm/drop_caches` en prod | Spike I/O brutal, latences en cascade | Réservé aux urgences RAM critique hors heure |
 | Modifier `/etc/sysctl.conf` sans tester | Régression réseau ou mémoire | Tester avec `sysctl -w` puis valider avant persistance |
 | Supprimer des logs pour libérer de l'espace | Perte de preuves pour l'audit | `truncate -s 0 /var/log/app.log` si actif, ou logrotate |
@@ -205,9 +205,9 @@ systemctl enable --now sysstat
 sar -u 1 10                     # CPU 10 dernières secondes
 
 # Alertes simples sans Prometheus
-# CPU > 80% pendant 5 min
+# Charge moyenne sur 5 min > 80 % du nombre de cœurs
 nohup sh -c 'while true; do
-  load=$(awk "{print \$1}" /proc/loadavg)
+  load=$(awk "{print \$2}" /proc/loadavg)
   ncpu=$(nproc)
   if awk "BEGIN{exit !($load > $ncpu * 0.8)}"; then
     echo "HIGH LOAD $load" | mail -s ALERT admin@example.com

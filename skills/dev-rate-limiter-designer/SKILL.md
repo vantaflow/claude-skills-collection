@@ -61,7 +61,7 @@ endpoints:
 #### ASP.NET Core 8+ (built-in `RateLimiter`)
 
 ```csharp
-// Program.cs
+// Program.cs — compteurs en mémoire, propres à chaque instance (voir section 6)
 builder.Services.AddRateLimiter(opt =>
 {
     opt.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
@@ -87,29 +87,32 @@ builder.Services.AddRateLimiter(opt =>
         }, ct);
     };
 });
-// Appliquer : app.UseRateLimiter();
+// Appliquer APRÈS UseAuthentication(), sinon ctx.User est vide et tout est compté par IP :
+// app.UseForwardedHeaders(); app.UseAuthentication(); app.UseAuthorization(); app.UseRateLimiter();
 ```
 
 #### Node.js / Express (`express-rate-limit` + Redis)
 
 ```typescript
-import rateLimit from 'express-rate-limit';
-import RedisStore from 'rate-limit-redis';
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
+import { RedisStore } from 'rate-limit-redis';
 import { createClient } from 'redis';
 
 const redis = createClient({ url: process.env.REDIS_URL });
+redis.on('error', (err) => console.error('redis', err)); // sans écouteur, une coupure arrête le process
 await redis.connect();
 
 export const apiLimiter = rateLimit({
   windowMs: 60_000,
-  max: 100,
-  standardHeaders: 'draft-7',   // RateLimit-* headers RFC 6585
+  limit: 100,                   // ex-`max`
+  standardHeaders: 'draft-7',   // en-tête RateLimit du brouillon IETF (pas encore une RFC)
   legacyHeaders: false,
-  store: new RedisStore({ sendCommand: (...args) => redis.sendCommand(args) }),
-  keyGenerator: (req) => req.user?.id ?? req.ip,
+  store: new RedisStore({ sendCommand: (...args: string[]) => redis.sendCommand(args) }),
+  // ipKeyGenerator regroupe une IPv6 par préfixe : sinon un client change d'adresse à volonté
+  keyGenerator: (req) => req.user?.id ?? ipKeyGenerator(req.ip!),
   handler: (req, res) => res.status(429).json({
     error: 'rate_limit_exceeded',
-    retry_after: Math.ceil(res.getHeader('RateLimit-Reset') as number - Date.now() / 1000)
+    retry_after: Number(res.getHeader('Retry-After')) // secondes, déjà posé par la librairie
   })
 });
 ```
@@ -127,7 +130,7 @@ local bucket   = redis.call('HMGET', key, 'tokens', 'last_refill')
 local tokens   = tonumber(bucket[1]) or capacity
 local last     = tonumber(bucket[2]) or now
 
-local elapsed  = (now - last) / 1000
+local elapsed  = math.max(0, now - last) / 1000  -- horloges décalées entre instances
 tokens = math.min(capacity, tokens + elapsed * rate)
 
 if tokens >= 1 then
@@ -150,7 +153,7 @@ Appel Go/Node/C# : `EVALSHA <sha> 1 user:42 100 1.67 <epoch_ms>`.
 HTTP/1.1 200 OK
 RateLimit-Limit: 100
 RateLimit-Remaining: 43
-RateLimit-Reset: 1719230460
+RateLimit-Reset: 17
 RateLimit-Policy: 100;w=60
 
 # Sur 429 :
@@ -158,6 +161,8 @@ HTTP/1.1 429 Too Many Requests
 Retry-After: 17
 Content-Type: application/json
 ```
+
+Les `RateLimit-*` viennent d'un [brouillon IETF](https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/) dont la syntaxe a changé entre versions ; `RateLimit-Reset` y est un nombre de secondes restantes, pas une date. Documenter le format choisi.
 
 Utiliser **RFC 9110 `Retry-After`** (secondes) sur tous les 429. Éviter d'exposer les compteurs précis sur les endpoints d'auth (aide les attaquants à calibrer leurs bots).
 
@@ -199,7 +204,7 @@ if (!success) return new Response("Too Many Requests", { status: 429 });
 
 | Piège | Conséquence | Correction |
 |-------|-------------|------------|
-| Compter par IP derrière un load balancer sans `X-Forwarded-For` | Tous les clients partagent la même IP (celle du LB) | Lire `X-Forwarded-For` ou `CF-Connecting-IP` ; configurer `trust proxy` |
+| Compter par IP derrière un load balancer sans `X-Forwarded-For` | Tous les clients partagent la même IP (celle du LB) | Lire `X-Forwarded-For` ou `CF-Connecting-IP` **seulement s'ils viennent de votre proxy** : sinon l'attaquant invente une IP à chaque requête. Express : `trust proxy` = nombre de proxies, jamais `true` ; ASP.NET Core : `KnownProxies` |
 | Fixed window sans décalage aléatoire | Thundering herd à chaque reset | Sliding window ou jitter sur le reset |
 | Pas de `Retry-After` sur 429 | Les clients retentent immédiatement, amplifiant la charge | Toujours retourner `Retry-After` |
 | Même limite pour toutes les routes | Endpoint léger et endpoint coûteux identiques | Coût variable (cost-per-request) ou limites par endpoint |

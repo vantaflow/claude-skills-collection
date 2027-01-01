@@ -52,7 +52,7 @@ struct ProfileView: View {
 
 **Critères de décision :**
 - `iOS 16+` cible minimale → SwiftUI first.
-- Composant sans équivalent SwiftUI (ex. `WKWebView`, `MKMapView` avancé) → `UIViewRepresentable`.
+- Composant sans équivalent SwiftUI (ex. `MKMapView` avancé, `WKWebView` avant iOS 26 qui apporte `WebView`) → `UIViewRepresentable`.
 - Migration progressive : wrapper les écrans SwiftUI dans `UIHostingController`.
 
 ```swift
@@ -148,10 +148,10 @@ func testFetchProfile() async throws {
 
 // Protocol pour le mock
 protocol ProfileRepository {
-    func fetch(_ id: String) async -> Profile
+    func fetch(id: String) async -> Profile
 }
 struct MockRepository: ProfileRepository {
-    func fetch(_ id: String) async -> Profile { Profile(name: "Alice") }
+    func fetch(id: String) async -> Profile { Profile(name: "Alice") }
 }
 ```
 
@@ -191,9 +191,9 @@ context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
 1. Activer Automatic Signing dans Xcode (ou configurer les profiles manuels).
 2. Renseigner **Privacy Nutrition Labels** dans App Store Connect (données collectées, utilisation).
 3. Justifier chaque `NSUsageDescription` dans `Info.plist` (caméra, micro, localisation…).
-4. Build via **Product → Archive** → Distribute App → App Store Connect.
+4. Build via **Product → Archive** → Distribute App → App Store Connect. Depuis le 28/04/2026, Xcode 26+ et le SDK iOS 26+ sont obligatoires (à revérifier sur <https://developer.apple.com/news/upcoming-requirements/>).
 5. TestFlight : group interne (jusqu'à 100 personnes, immédiat), groupe externe (review Beta ~24 h).
-6. Délai de review App Review : ~24–48 h en 2026 (accéléré possible via API).
+6. Délai de review App Review : 50 % des soumissions en moins de 24 h, 90 % en moins de 48 h selon Apple ; examen accéléré possible sur demande motivée (bug critique, événement).
 
 ---
 
@@ -201,7 +201,7 @@ context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
 
 | Piège | Conséquence | Remède |
 |---|---|---|
-| `URLSession` sur le main thread | UI gelée | `async/await` ou `.background` queue |
+| Appel synchrone sur le main thread (`Data(contentsOf:)`, décodage lourd) | UI gelée | `URLSession` avec `async/await`, décodage hors du main actor |
 | Capture `self` forte dans closure `@escaping` | Fuite mémoire | `[weak self]` systématique |
 | `@ObservedObject` sur un objet créé dans la View | Re-init à chaque rebuild | Passer via `@StateObject` ou `@Observable @State` |
 | `Core Data` sans `NSManagedObjectContext` per-thread | Crash aléatoire | `performAndWait` ou `@ModelActor` (SwiftData) |
@@ -211,9 +211,9 @@ context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
 
 ## Bonnes pratiques 2026
 
-- **Swift 6 mode strict** (`SWIFT_STRICT_CONCURRENCY = complete`) : activer tôt, corriger les data races à la compilation.
+- **Swift 6 mode strict** (`SWIFT_VERSION = 6`, ou d'abord `SWIFT_STRICT_CONCURRENCY = complete` en mode Swift 5) : activer tôt, corriger les data races à la compilation.
 - **Previews Xcode 15+** : utiliser `#Preview { ... }` (nouveau DSL) plutôt que `PreviewProvider`.
-- **Swift Testing** (Xcode 16 / iOS 17+) : framework officiel avec `@Test`, `#expect`, remplace XCTest pour les nouveaux tests.
+- **Swift Testing** (Xcode 16+) : framework officiel avec `@Test`, `#expect`, pour les nouveaux tests unitaires ; XCTest reste nécessaire pour les tests UI et de performance.
 - **Localization** : utiliser `String(localized:)` et le catalogue `.xcstrings` (Xcode 15) plutôt que `NSLocalizedString`.
 - **Accessibility** : `.accessibilityLabel`, `.accessibilityHint`, tester avec VoiceOver simulator dès le début.
 - **Memory** : profiler avec Instruments (Leaks + Allocations) avant chaque release ; surveiller les `deinit` des ViewModels.

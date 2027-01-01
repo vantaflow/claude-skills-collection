@@ -5,6 +5,8 @@ description: Développement d'applications Angular avec modules, composants, ser
 
 # Guide Angular (v17+)
 
+Versions maintenues au 01/01/2027 : **v22** (active) et **v21** (LTS) ; v20 et antérieures ne reçoivent plus de correctifs (à revérifier sur https://angular.dev/reference/releases).
+
 ## 1. Initialisation du projet
 
 ```bash
@@ -38,7 +40,7 @@ src/app/
 
 ```typescript
 // signal-counter.component.ts
-import { Component, signal, computed, effect } from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal, computed, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
 @Component({
@@ -63,7 +65,7 @@ export class SignalCounterComponent {
 }
 ```
 
-**Règle** : `ChangeDetectionStrategy.OnPush` est obligatoire. Avec les signals, la détection est automatiquement granulaire — pas besoin de `markForCheck()`.
+**Règle** : `ChangeDetectionStrategy.OnPush` est obligatoire (c'est le défaut depuis la v22 ; l'écrire explicitement avant). Avec les signals, la détection est automatiquement granulaire — pas besoin de `markForCheck()`.
 
 **Input typés (v17.1+)**
 ```typescript
@@ -132,7 +134,8 @@ data$ = combineLatest({
 **Éviter les memory leaks :**
 ```typescript
 // Option 1 — async pipe (recommandé dans les templates)
-// Option 2 — takeUntilDestroyed() dans le constructeur/ngOnInit
+// Option 2 — takeUntilDestroyed() dans le constructeur ou un initialiseur de champ ;
+//            ailleurs (ngOnInit…), passer un DestroyRef injecté : takeUntilDestroyed(this.destroyRef), sinon erreur NG0203
 // Option 3 — toSignal() convertit Observable → Signal (se désinscrit auto)
 readonly users = toSignal(this.userService.getAll(), { initialValue: [] });
 ```
@@ -186,6 +189,7 @@ export const ordersResolver: ResolveFn<Order[]> = () =>
 @Component({ standalone: true, imports: [ReactiveFormsModule] })
 export class UserFormComponent {
   private fb = inject(FormBuilder);
+  private userService = inject(UserService);
 
   form = this.fb.group({
     name: ['', [Validators.required, Validators.minLength(3)]],
@@ -224,13 +228,14 @@ Template affichage d'erreur :
 
 ```typescript
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
-  const token = inject(AuthService).getToken();
+  const auth = inject(AuthService);  // à injecter ici : dans catchError, inject() lève NG0203
+  const token = auth.getToken();
   const authReq = token
     ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } })
     : req;
   return next(authReq).pipe(
     catchError(err => {
-      if (err.status === 401) inject(AuthService).logout();
+      if (err.status === 401) auth.logout();
       return throwError(() => err);
     })
   );
@@ -252,7 +257,7 @@ export const appConfig: ApplicationConfig = {
 ```typescript
 // Service unitaire
 it('getUser retourne depuis cache', () => {
-  const { service } = TestBed.inject(UserService);
+  const service = TestBed.inject(UserService);
   // ...
 });
 
@@ -272,7 +277,8 @@ it('incrémenter le compteur', () => {
 
 Commandes :
 ```bash
-ng test --code-coverage          # Karma (défaut)
+ng test --coverage               # Vitest (défaut des nouveaux projets depuis v21 ; installer @vitest/coverage-v8)
+ng test --code-coverage          # Karma (projets plus anciens)
 # ou avec Jest :
 jest --coverage --watchAll=false
 ```
@@ -290,7 +296,7 @@ jest --coverage --watchAll=false
 | `NgModule` imports inutiles dans un standalone | Importer uniquement ce qui est utilisé dans le composant |
 | `ngOnDestroy` + `Subject`/`takeUntil` | Remplacer par `takeUntilDestroyed()` (plus simple, moins de code) |
 | Appeler une méthode dans le template `{{ getLabel() }}` | Utiliser `computed()` ou `pipe` pur pour éviter les re-exécutions |
-| `ChangeDetectionStrategy.Default` | Toujours `OnPush` — meilleure performance, détection contrôlée |
+| `ChangeDetectionStrategy.Default` (renommé `Eager`) | Toujours `OnPush` — meilleure performance, détection contrôlée |
 
 ---
 
@@ -303,7 +309,7 @@ ng generate guard core/auth --functional
 ng generate pipe shared/truncate --standalone
 ng build --configuration production   # bundle AOT + tree-shaking
 ng update @angular/core @angular/cli  # mise à jour majeure
-npx nx affected:test                  # si monorepo Nx
+npx nx affected -t test               # si monorepo Nx
 ```
 
 

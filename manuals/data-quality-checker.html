@@ -99,16 +99,20 @@ cp -r claude-skills-collection/skills/data-quality-checker ~/.claude/skills/</di
 <h2>Workflow en 5 étapes</h2>
 <h3>1. Profiler les données</h3>
 <p>Avant tout check, explorer la structure et la distribution réelle.</p>
-<pre><code class="lang-sql">-- Profil rapide d'une table (PostgreSQL / SQL Server compatible)
-SELECT
-    column_name,
-    data_type,
-    COUNT(*)                                                        AS total_rows,
-    SUM(CASE WHEN column_name IS NULL THEN 1 ELSE 0 END)           AS null_count,
-    COUNT(DISTINCT column_name)                                     AS distinct_count
+<pre><code class="lang-sql">-- 1. Lister les colonnes et leurs types (PostgreSQL / SQL Server compatible)
+SELECT column_name, data_type, is_nullable
 FROM information_schema.columns
-WHERE table_name = 'orders'
-GROUP BY column_name, data_type;</code></pre>
+WHERE table_name = 'orders';
+
+-- 2. Profiler les données elles-mêmes : une paire de lignes par colonne à contrôler
+SELECT
+    COUNT(*)                         AS total_rows,
+    COUNT(*) - COUNT(customer_id)    AS customer_id_nulls,
+    COUNT(DISTINCT customer_id)      AS customer_id_distinct,
+    COUNT(*) - COUNT(amount)         AS amount_nulls,
+    MIN(amount)                      AS amount_min,
+    MAX(amount)                      AS amount_max
+FROM orders;</code></pre>
 <pre><code class="lang-python"># Profil pandas — snapshot en 3 lignes
 import pandas as pd
 df = pd.read_sql(&quot;SELECT * FROM orders LIMIT 500000&quot;, con=engine)
@@ -184,18 +188,17 @@ GROUP BY CAST(created_at AS DATE)
 ORDER BY day DESC;</code></pre>
 <h3>4. Automatiser avec un framework</h3>
 <h4>Great Expectations (Python)</h4>
-<pre><code class="lang-bash">pip install great_expectations
-great_expectations init</code></pre>
+<pre><code class="lang-bash">pip install great_expectations   # 1.x : plus de commande `great_expectations init`, tout passe par Python</code></pre>
 <pre><code class="lang-python">import great_expectations as gx
 
 context = gx.get_context()
-ds = context.sources.add_pandas(&quot;orders_ds&quot;)
+ds = context.data_sources.add_pandas(&quot;orders_ds&quot;)
 da = ds.add_dataframe_asset(&quot;orders&quot;)
 batch = da.add_batch_definition_whole_dataframe(&quot;batch&quot;).get_batch(
     batch_parameters={&quot;dataframe&quot;: df}
 )
 
-suite = context.add_expectation_suite(&quot;orders_suite&quot;)
+suite = context.suites.add(gx.ExpectationSuite(name=&quot;orders_suite&quot;))
 suite.add_expectation(gx.expectations.ExpectColumnValuesToNotBeNull(column=&quot;customer_id&quot;))
 suite.add_expectation(gx.expectations.ExpectColumnValuesToBeUnique(column=&quot;order_id&quot;))
 suite.add_expectation(gx.expectations.ExpectColumnValuesToBeBetween(
@@ -208,27 +211,30 @@ suite.add_expectation(gx.expectations.ExpectTableRowCountToBeBetween(
 results = batch.validate(suite)
 print(results.success)  # False = au moins une règle KO</code></pre>
 <h4>dbt tests (si stack dbt)</h4>
-<pre><code class="lang-yaml"># models/schema.yml
+<pre><code class="lang-yaml"># models/schema.yml — syntaxe dbt 1.10.5+ (avant : `tests:` et paramètres sans `arguments:`)
 models:
   - name: orders
     columns:
       - name: order_id
-        tests: [unique, not_null]
+        data_tests: [unique, not_null]
       - name: amount
-        tests:
+        data_tests:
           - not_null
           - dbt_utils.accepted_range:
-              min_value: 0.01
-              max_value: 999999
+              arguments:
+                min_value: 0.01
+                max_value: 999999
       - name: status
-        tests:
+        data_tests:
           - accepted_values:
-              values: ['pending','processing','completed','cancelled']
+              arguments:
+                values: ['pending','processing','completed','cancelled']
       - name: customer_id
-        tests:
+        data_tests:
           - relationships:
-              to: ref('customers')
-              field: id</code></pre>
+              arguments:
+                to: ref('customers')
+                field: id</code></pre>
 <pre><code class="lang-bash">dbt test --select orders  # lancer les checks
 dbt test --select orders --store-failures  # stocker les lignes KO dans la BDD</code></pre>
 <h3>5. Monitorer et alerter</h3>
@@ -239,7 +245,7 @@ dbt test --select orders --store-failures  # stocker les lignes KO dans la BDD</
 </ul>
 <pre><code class="lang-sql">-- Table de suivi recommandée
 CREATE TABLE dq_metrics (
-    run_at         TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    run_at         TIMESTAMP DEFAULT CURRENT_TIMESTAMP,   -- SQL Server : DATETIME2 (TIMESTAMP y est un rowversion)
     table_name     VARCHAR(100),
     dimension      VARCHAR(50),   -- completeness / uniqueness / validity / ...
     metric_name    VARCHAR(100),
@@ -249,9 +255,9 @@ CREATE TABLE dq_metrics (
     status         VARCHAR(10)    -- OK / WARN / ERROR
 );</code></pre>
 <h2>Garde-fous et anti-patterns</h2>
-<table><thead><tr><th>Piège</th><th>Bonne pratique</th></tr></thead><tbody><tr><td>Checker seulement en amont (ingestion)</td><td>Checker aussi <strong>après</strong> les transformations</td></tr><tr><td>Seuils identiques pour toutes les colonnes</td><td>Adapter les seuils au <strong>contexte métier</strong> (email optionnel ≠ FK obligatoire)</td></tr><tr><td>Bloquer le pipeline sur tout KO</td><td>Distinguer <strong>warning</strong> (log + continue) vs <strong>error</strong> (arrêt pipeline)</td></tr><tr><td>Ignorer les valeurs vides <code>&quot;&quot;</code> vs NULL</td><td>Traiter les deux : <code>IS NULL OR TRIM(col) = ''</code></td></tr><tr><td>Checks ponctuels sans historique</td><td>Stocker les métriques pour détecter les <strong>dérives graduelles</strong></td></tr><tr><td>Valider uniquement le schéma</td><td>Valider aussi les <strong>distributions</strong> (z-score, percentiles)</td></tr><tr><td>Checks trop lents sur grande table</td><td>Utiliser le <strong>sampling</strong> sur &gt; 100 M lignes (<code>TABLESAMPLE 1 PERCENT</code>)</td></tr></tbody></table>
+<table><thead><tr><th>Piège</th><th>Bonne pratique</th></tr></thead><tbody><tr><td>Checker seulement en amont (ingestion)</td><td>Checker aussi <strong>après</strong> les transformations</td></tr><tr><td>Seuils identiques pour toutes les colonnes</td><td>Adapter les seuils au <strong>contexte métier</strong> (email optionnel ≠ FK obligatoire)</td></tr><tr><td>Bloquer le pipeline sur tout KO</td><td>Distinguer <strong>warning</strong> (log + continue) vs <strong>error</strong> (arrêt pipeline)</td></tr><tr><td>Ignorer les valeurs vides <code>&quot;&quot;</code> vs NULL</td><td>Traiter les deux : <code>IS NULL OR TRIM(col) = ''</code></td></tr><tr><td>Checks ponctuels sans historique</td><td>Stocker les métriques pour détecter les <strong>dérives graduelles</strong></td></tr><tr><td>Valider uniquement le schéma</td><td>Valider aussi les <strong>distributions</strong> (z-score, percentiles)</td></tr><tr><td>Checks trop lents sur grande table</td><td>Utiliser le <strong>sampling</strong> sur &gt; 100 M lignes (SQL Server : <code>TABLESAMPLE (1 PERCENT)</code> ; PostgreSQL : <code>TABLESAMPLE SYSTEM (1)</code>)</td></tr></tbody></table>
 <h2>Critères de choix d'outil</h2>
-<table><thead><tr><th>Contexte</th><th>Outil recommandé</th></tr></thead><tbody><tr><td>Stack Python/Pandas ad hoc</td><td>Great Expectations</td></tr><tr><td>Pipeline dbt existant</td><td>dbt tests + dbt-utils</td></tr><tr><td>SQL pur, sans dépendance</td><td>Requêtes custom + table <code>dq_metrics</code></td></tr><tr><td>Scala/Spark</td><td>Deequ (AWS) ou spark-dq</td></tr><tr><td>Cloud AWS</td><td>AWS Glue Data Quality</td></tr><tr><td>Cloud Azure</td><td>Azure Purview / DQ rules</td></tr></tbody></table>
+<table><thead><tr><th>Contexte</th><th>Outil recommandé</th></tr></thead><tbody><tr><td>Stack Python/Pandas ad hoc</td><td>Great Expectations</td></tr><tr><td>Pipeline dbt existant</td><td>dbt tests + dbt-utils</td></tr><tr><td>SQL pur, sans dépendance</td><td>Requêtes custom + table <code>dq_metrics</code></td></tr><tr><td>Scala/Spark</td><td>Deequ (AWS) ou spark-dq</td></tr><tr><td>Cloud AWS</td><td>AWS Glue Data Quality</td></tr><tr><td>Cloud Azure</td><td>Microsoft Purview Data Quality</td></tr></tbody></table>
 </article>
 </main>
 <footer>Fait par <a href="https://github.com/vantaflow" target="_blank">@vantaflow</a> — MIT License</footer>

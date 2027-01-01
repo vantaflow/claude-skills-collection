@@ -11,9 +11,9 @@ description: Planification de migration vers le cloud incluant assessment, strat
 Cartographier chaque application : stack technique, dépendances inter-services, flux réseau, volumes de données, SLAs.
 
 Outils recommandés :
-- **AWS** : AWS Application Discovery Service (`aws discovery start-import-task`)
-- **Azure** : Azure Migrate (`az migrate project create`)
-- **GCP** : Migrate to Virtual Machines + Service Catalog
+- **AWS** : AWS Transform (Application Discovery Service n'accepte plus de nouveaux clients)
+- **Azure** : Azure Migrate (projet créé dans le portail, puis `az migrate get-discovered-server`)
+- **GCP** : Migration Center (inventaire, estimation), puis Migrate to Virtual Machines
 
 Livrable minimal : tableur avec colonnes `App | Stack | Deps | Trafic (Go/mois) | RTO | RPO | Owner`.
 
@@ -65,7 +65,7 @@ On-premise ──[ VPN IPSec / ExpressRoute / Direct Connect ]──► VPC/VNet
 - Chiffrement at-rest (KMS/CMK) et in-transit (TLS 1.2+)
 - WAF + DDoS protection dès la 1ère vague
 
-**Conformité RGPD** : choisir une région EU (`eu-west-*`, `westeurope`, `europe-west1`). Activer audit logs.
+**Conformité RGPD** : choisir une région de l'UE (`eu-west-1`, `eu-west-3`, `eu-central-1`, `westeurope`, `europe-west1`) — `eu-west-2` est à Londres, hors UE. Activer audit logs.
 
 ---
 
@@ -104,14 +104,14 @@ az network vpn-connection create \
   --resource-group rg-migration \
   --vnet-gateway1 vgw-prod \
   --local-gateway2 lng-onprem \
-  --shared-key "ChangeMe!2026"
+  --shared-key "$VPN_SHARED_KEY"   # clé longue et aléatoire, lue depuis un coffre
 ```
 
 **GCP** :
 ```bash
 gcloud compute vpn-tunnels create onprem-tunnel \
   --peer-address=<IP_ONPREM> \
-  --shared-secret=<SECRET> \
+  --shared-secret="$VPN_SHARED_KEY" \
   --target-vpn-gateway=vpn-gw-prod \
   --region=europe-west1
 ```
@@ -145,7 +145,7 @@ Actions systématiques à J+30 :
 ```bash
 # AWS — rapport de recommandations de sizing
 aws compute-optimizer get-ec2-instance-recommendations \
-  --filters Name=Finding,Values=OVER_PROVISIONED
+  --filters name=Finding,values=Overprovisioned
 ```
 
 ---

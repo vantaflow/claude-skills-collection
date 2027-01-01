@@ -131,13 +131,15 @@ type: application          # ou &quot;library&quot; pour un chart utilitaire
 version: 1.3.0             # SemVer du chart (indépendant de l'app)
 appVersion: &quot;3.2.0&quot;        # version de l'image applicative
 dependencies:
-  - name: postgresql
-    version: &quot;15.x.x&quot;
-    repository: &quot;oci://registry-1.docker.io/bitnamicharts&quot;
+  - name: postgres
+    alias: postgresql               # garde la clé `postgresql:` dans values.yaml
+    version: &quot;0.24.3&quot;
+    repository: &quot;oci://registry-1.docker.io/cloudpirates&quot;
     condition: postgresql.enabled   # désactivable via values</code></pre>
+<blockquote><strong>Charts Bitnami</strong> : depuis fin août 2025, les images versionnées ne sont plus gratuites sous <code>docker.io/bitnami</code> ; les anciennes sont figées, sans correctif, sous <code>bitnamilegacy</code>. Un chart Bitnami épinglé échoue donc en <code>ImagePullBackOff</code>. Pour une base de dev, prendre un chart fondé sur l'image officielle <code>postgres</code> (ci-dessus) ; en production, un opérateur (CloudNativePG) ou une base managée. Ne basculer sur <code>bitnamilegacy</code> que le temps de migrer.</blockquote>
 <blockquote><strong>Critère</strong> : incrémenter <code>version</code> à chaque changement de template ; incrémenter <code>appVersion</code> à chaque release applicative.</blockquote>
 <h2><code>_helpers.tpl</code> — base minimale</h2>
-<pre><code class="lang-yaml">{{- define &quot;mychart.fullname&quot; -}}
+<pre><code class="lang-gotmpl">{{- define &quot;mychart.fullname&quot; -}}
 {{- printf &quot;%s-%s&quot; .Release.Name .Chart.Name | trunc 63 | trimSuffix &quot;-&quot; }}
 {{- end }}
 
@@ -154,7 +156,7 @@ app.kubernetes.io/name: {{ .Chart.Name }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}</code></pre>
 <h2>Deployment — template de référence</h2>
-<pre><code class="lang-yaml">apiVersion: apps/v1
+<pre><code class="lang-gotmpl">apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ include &quot;mychart.fullname&quot; . }}
@@ -225,9 +227,8 @@ service:
 
 ingress:
   enabled: false   # activé par values-prod.yaml
-  className: nginx
-  annotations:
-    nginx.ingress.kubernetes.io/rewrite-target: /
+  className: &quot;&quot;    # contrôleur du cluster ; ingress-nginx n'est plus maintenu depuis mars 2026
+  annotations: {}
   hosts:
     - host: api.company.com
       paths:
@@ -273,8 +274,10 @@ helm upgrade --install myrelease ./mychart \
   --set image.tag=v3.2.0 \
   --namespace prod \
   --create-namespace \
-  --atomic \           # rollback auto si échec
+  --rollback-on-failure \
   --timeout 5m
+# --rollback-on-failure (Helm 4) : rollback auto si échec. En Helm 3, l'option s'appelle --atomic ;
+# Helm 3 ne reçoit plus que des correctifs de sécurité, jusqu'au 10/02/2027
 
 # Différences avant upgrade (plugin helm-diff requis)
 helm diff upgrade myrelease ./mychart -f values-prod.yaml --set image.tag=v3.2.0
@@ -294,14 +297,14 @@ helm history myrelease -n prod
 helm push mychart-1.3.0.tgz oci://myregistry.azurecr.io/charts
 helm install myrelease oci://myregistry.azurecr.io/charts/mychart --version 1.3.0</code></pre>
 <h2>Critères de décision</h2>
-<table><thead><tr><th>Besoin</th><th>Solution recommandée</th></tr></thead><tbody><tr><td>Secret sensible en prod</td><td>ExternalSecret (ESO) ou Vault Agent Injector, pas <code>kind: Secret</code> en clair</td></tr><tr><td>Multi-environnements</td><td><code>values-&lt;env&gt;.yaml</code> + <code>-f</code> à l'install, pas de Helm templating conditionnel excessif</td></tr><tr><td>Dépendance DB locale en dev</td><td><code>postgresql.enabled: true</code> dans <code>values-dev.yaml</code></td></tr><tr><td>App stateful (DB, Kafka…)</td><td><code>StatefulSet</code> + PVC dans le template, pas <code>Deployment</code></td></tr><tr><td>Chart réutilisable entre équipes</td><td>Chart de type <code>library</code> dans un registry OCI partagé</td></tr><tr><td>Rollout zero-downtime</td><td><code>strategy.type: RollingUpdate</code> + <code>minReadySeconds</code> + probes correctes</td></tr></tbody></table>
+<table><thead><tr><th>Besoin</th><th>Solution recommandée</th></tr></thead><tbody><tr><td>Secret sensible en prod</td><td>ExternalSecret (ESO) ou Vault Agent Injector, pas <code>kind: Secret</code> en clair</td></tr><tr><td>Multi-environnements</td><td><code>values-&lt;env&gt;.yaml</code> + <code>-f</code> à l'install, pas de Helm templating conditionnel excessif</td></tr><tr><td>Dépendance DB locale en dev</td><td><code>postgresql.enabled: true</code> dans <code>values-dev.yaml</code></td></tr><tr><td>App stateful (DB, Kafka…)</td><td><code>StatefulSet</code> + PVC dans le template, pas <code>Deployment</code></td></tr><tr><td>Chart réutilisable entre équipes</td><td>Chart de type <code>library</code> dans un registry OCI partagé</td></tr><tr><td>Exposition HTTP</td><td>Gateway API, ou Ingress avec un contrôleur maintenu (Traefik, HAProxy, NGINX de F5…) ; pas de nouvelle installation d'<code>ingress-nginx</code></td></tr><tr><td>Rollout zero-downtime</td><td><code>strategy.type: RollingUpdate</code> + <code>minReadySeconds</code> + probes correctes</td></tr></tbody></table>
 <h2>Anti-patterns / pièges</h2>
 <ul>
 <li><strong><code>image.tag: latest</code></strong> — non reproductible. Toujours passer <code>--set image.tag=$CI_SHA</code>.</li>
 <li><strong>Secrets en clair dans values.yaml</strong> — ne jamais committer des credentials ; utiliser ESO, Vault ou <code>--set secret.password=$VAR</code> depuis CI.</li>
-<li><strong><code>helm install</code> sans <code>--atomic</code></strong> — laisse une release en état <code>FAILED</code> ; préférer <code>--atomic</code> en CI/CD.</li>
+<li><strong><code>helm install</code> sans <code>--rollback-on-failure</code></strong> (<code>--atomic</code> en Helm 3) — laisse une release en état <code>FAILED</code> ; l'activer en CI/CD.</li>
 <li><strong>Omettre <code>checksum/config</code></strong> — le pod ne redémarre pas quand la ConfigMap change sans cette annotation.</li>
-<li><strong>Oublier <code>helm dependency update</code></strong> — dossier <code>charts/</code> vide → install échoue silencieusement.</li>
+<li><strong>Oublier <code>helm dependency update</code></strong> — dossier <code>charts/</code> vide → <code>found in Chart.yaml, but missing in charts/ directory</code>.</li>
 <li><strong>Versioning mal séparé</strong> — ne pas synchroniser <code>version</code> (chart) et <code>appVersion</code> (image) : les deux bougent indépendamment.</li>
 <li><strong>Templates trop conditionnels</strong> — <code>{{- if .Values.featureX }}…{{- end }}</code> partout rend le chart illisible ; préférer des charts séparés ou des overlays Kustomize pour des variantes majeures.</li>
 <li><strong>Pas de <code>NOTES.txt</code></strong> — priver les utilisateurs du mode d'emploi post-install.</li>
@@ -313,7 +316,7 @@ helm install myrelease oci://myregistry.azurecr.io/charts/mychart --version 1.3.
 <li>Coupler avec <strong><code>ct</code> (chart-testing)</strong> pour le lint et les tests d'intégration automatisés.</li>
 <li>Activer <strong><code>NetworkPolicy</code></strong> par défaut dans le chart pour limiter le blast radius.</li>
 <li>Générer la <strong>documentation</strong> des values avec <code>helm-docs</code> (annotations <code># -- description</code>).</li>
-<li>Préférer <strong><code>--atomic --timeout</code></strong> en CD pour garantir un rollback automatique en cas d'échec de rollout.</li>
+<li>Préférer <strong><code>--rollback-on-failure --timeout</code></strong> en CD pour garantir un rollback automatique en cas d'échec de rollout.</li>
 </ul>
 </article>
 </main>

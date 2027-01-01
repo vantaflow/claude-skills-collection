@@ -66,7 +66,7 @@ Exemple :
 TSH = 6,8 mUI/L (norme : 0,4–4,0)
 → Une TSH élevée peut indiquer que la thyroïde travaille moins vite que la normale.
   Causes fréquentes : hypothyroïdie débutante, prise de certains médicaments,
-  prélèvement tardif. Le médecin demandera probablement une T4 libre pour compléter.
+  prélèvement très matinal (la TSH est plus haute la nuit et tôt le matin). Le médecin demandera probablement une T4 libre pour compléter.
 ```
 
 ### 5. Analyse des tendances (si bilans antérieurs disponibles)
@@ -105,7 +105,7 @@ Ce qui permettrait d'affiner l'analyse si fourni : bilans antérieurs, liste des
 
 - **Pas de diagnostic** : même si les valeurs pointent vers une pathologie connue, ne pas nommer la maladie de façon affirmative. Dire "ces valeurs peuvent être associées à…" et non "vous avez…".
 - **Pas de modification de traitement** : ne jamais suggérer d'arrêter, de réduire ou d'augmenter un médicament.
-- **Pas d'urgence auto-proclamée** : si une valeur semble critique (ex. kaliémie très basse, hémoglobine effondrée), orienter vers un appel au médecin ou SAMU sans dramatiser inutilement.
+- **Pas d'urgence auto-proclamée** : si une valeur semble critique (ex. kaliémie très basse, hémoglobine effondrée), dire d'appeler **aujourd'hui** le laboratoire ou le médecin, et le 15 ou le 112 s'il y a un malaise, des palpitations, un essoufflement, une douleur thoracique, une confusion ou un saignement. Le dire clairement, sans dramatiser.
 - **Pas d'interprétation sans unité** : si une valeur n'a pas d'unité clairement identifiable, demander la précision avant d'interpréter.
 - **Pas de sur-interprétation d'un paramètre isolé** : rappeler qu'un bilan se lit dans son ensemble et en contexte clinique.
 

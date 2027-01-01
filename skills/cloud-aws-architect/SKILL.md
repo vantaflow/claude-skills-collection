@@ -82,7 +82,7 @@ aws lambda update-function-code \
 | Relationnel managed, multi-AZ | RDS Aurora PostgreSQL (auto-scaling storage) |
 | Relationnel classique, budget limité | RDS PostgreSQL/MySQL |
 | Clé-valeur / latence <10 ms | DynamoDB (on-demand ou provisionné) |
-| Cache applicatif | ElastiCache Redis (Serverless depuis 2024) |
+| Cache applicatif | ElastiCache Valkey ou Redis OSS (Serverless depuis novembre 2023) |
 | Search full-text | OpenSearch Service |
 
 ```bash
@@ -97,7 +97,7 @@ aws rds modify-db-instance \
 
 Principe : **jamais de credentials long-lived sur les instances**.
 
-```json
+```jsonc
 // Politique IAM — accès S3 en lecture seule sur un bucket précis
 {
   "Version": "2012-10-17",
@@ -123,6 +123,7 @@ Préférer **AWS CDK v2** (TypeScript) en 2026 pour les nouveaux projets :
 
 ```typescript
 // CDK v2 — Bucket S3 avec versioning et chiffrement
+import * as cdk from 'aws-cdk-lib';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 
 const bucket = new s3.Bucket(this, 'DataBucket', {
@@ -161,7 +162,7 @@ aws cloudwatch put-metric-alarm \
   --threshold 5 \
   --comparison-operator GreaterThanOrEqualToThreshold \
   --evaluation-periods 1 \
-  --alarm-actions arn:aws:sns:eu-west-3:123456789:AlertsTopic
+  --alarm-actions arn:aws:sns:eu-west-3:123456789012:AlertsTopic
 ```
 
 Stratégie de résilience :
@@ -186,10 +187,10 @@ Stratégie de résilience :
 
 ## Bonnes pratiques 2026
 
-- **Cost optimization** : AWS Cost Anomaly Detection + Budgets avec alertes ; Graviton4 (ARM) pour EC2/RDS = -40 % coût
+- **Cost optimization** : AWS Cost Anomaly Detection + Budgets avec alertes ; Graviton (ARM) pour EC2/RDS : meilleur rapport prix-performance que x86, gain à mesurer sur sa propre charge
 - **Sécurité** : AWS Security Hub centralisé multi-comptes ; GuardDuty activé partout ; IMDSv2 obligatoire sur EC2
-- **Observabilité** : CloudWatch Logs Insights pour queries ad-hoc ; AWS X-Ray ou OpenTelemetry pour le tracing distribué
-- **Réseau** : AWS PrivateLink pour exposer des services sans Internet ; VPC Lattice (2024+) pour communication service-to-service
+- **Observabilité** : CloudWatch Logs Insights pour queries ad-hoc ; OpenTelemetry vers AWS X-Ray pour le tracing distribué (SDK et démon X-Ray en maintenance depuis le 25/02/2026)
+- **Réseau** : AWS PrivateLink pour exposer des services sans Internet ; VPC Lattice (disponible depuis mars 2023) pour communication service-to-service
 - **IaC** : CDK Aspects pour appliquer des politiques transverses (tags, chiffrement) à toute la stack automatiquement
 
 

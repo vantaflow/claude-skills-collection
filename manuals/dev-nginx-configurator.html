@@ -142,6 +142,12 @@ http {
 <hr>
 <h3>3. Bloc serveur de base + reverse proxy</h3>
 <pre><code class="lang-nginx"># /etc/nginx/sites-enabled/monapp.conf
+# WebSocket : « upgrade » seulement si le client le demande, sinon le keepalive vers le backend est perdu
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      '';
+}
+
 upstream backend {
     least_conn;
     server 127.0.0.1:3000 weight=3;
@@ -150,7 +156,8 @@ upstream backend {
 }
 
 server {
-    listen 443 ssl http2;
+    listen 443 ssl;
+    http2 on;                  # nginx ≥ 1.25.1 ; avant : listen 443 ssl http2;
     server_name app.exemple.com;
 
     access_log /var/log/nginx/app.access.log main;
@@ -164,7 +171,7 @@ server {
         proxy_pass         http://backend;
         proxy_http_version 1.1;
         proxy_set_header   Upgrade $http_upgrade;
-        proxy_set_header   Connection &quot;upgrade&quot;;  # WebSocket support
+        proxy_set_header   Connection $connection_upgrade;  # WebSocket support
         proxy_set_header   Host              $host;
         proxy_set_header   X-Real-IP         $remote_addr;
         proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
@@ -180,6 +187,8 @@ server {
     location /static/ {
         alias /var/www/app/static/;
         expires 1y;
+        # Un add_header ici annule tous ceux des niveaux supérieurs (HSTS, CSP…) :
+        # les répéter, ou add_header_inherit merge; (nginx ≥ 1.29.3)
         add_header Cache-Control &quot;public, immutable&quot;;
     }
 }
@@ -192,17 +201,17 @@ server {
 }</code></pre>
 <hr>
 <h3>4. SSL/TLS — configuration durcie</h3>
-<pre><code class="lang-nginx"># conf.d/ssl.conf — inclure dans chaque vhost HTTPS
+<pre><code class="lang-nginx"># conf.d/ssl.conf — chargé par nginx.conf, s'applique à tous les vhosts HTTPS
 ssl_protocols              TLSv1.2 TLSv1.3;
 ssl_prefer_server_ciphers  on;
-ssl_ciphers                ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384;
+ssl_ciphers                ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384;  # TLS 1.2 ; ceux de TLS 1.3 sont gérés par OpenSSL
 ssl_session_cache          shared:SSL:10m;
 ssl_session_timeout        1d;
 ssl_session_tickets        off;
-ssl_stapling               on;
-ssl_stapling_verify        on;
-resolver                   8.8.8.8 1.1.1.1 valid=300s;
-add_header Strict-Transport-Security &quot;max-age=63072000; includeSubDomains; preload&quot; always;</code></pre>
+# Pas de ssl_stapling avec Let's Encrypt : service OCSP arrêté le 06/08/2025
+# HSTS : commencer par max-age=300, puis augmenter ; includeSubDomains et preload seulement
+# si tous les sous-domaines sont en HTTPS (retrait très lent)
+add_header Strict-Transport-Security &quot;max-age=63072000&quot; always;</code></pre>
 <p>Obtenir un certificat Let's Encrypt :</p>
 <pre><code class="lang-bash">certbot --nginx -d app.exemple.com --email admin@exemple.com --agree-tos --non-interactive
 # Renouvellement automatique (cron ou systemd timer déjà créé par certbot)
@@ -216,7 +225,7 @@ certbot renew --dry-run</code></pre>
     server 10.0.0.1:8080 max_fails=3 fail_timeout=30s;
     server 10.0.0.2:8080 max_fails=3 fail_timeout=30s;
 }</code></pre>
-<p>Health check actif → nécessite <strong>nginx-plus</strong> ou module <code>ngx_http_upstream_hc_module</code> compilé.</p>
+<p>Health check actif (<code>health_check</code>, module <code>ngx_http_upstream_hc_module</code>) → réservé à <strong>NGINX Plus</strong> (abonnement commercial).</p>
 <hr>
 <h3>6. Caching proxy</h3>
 <pre><code class="lang-nginx"># conf.d/cache.conf
@@ -227,14 +236,17 @@ proxy_cache_path /var/cache/nginx/app
                  inactive=60m
                  use_temp_path=off;
 
-# Dans le location block :
+# Dans le bloc server du vhost (un location est refusé dans conf.d/, chargé au niveau http) :
 location /api/ {
     proxy_pass        http://backend;
     proxy_cache       app_cache;
     proxy_cache_key   &quot;$scheme$host$request_uri&quot;;
     proxy_cache_valid 200 302 10m;
     proxy_cache_valid 404      1m;
-    proxy_cache_bypass $http_pragma $http_authorization;
+    # bypass = ne pas LIRE le cache ; no_cache = ne pas y ÉCRIRE. Il faut les deux, sinon la
+    # réponse privée est enregistrée puis servie aux autres. Ajouter le cookie de session de l'app.
+    proxy_cache_bypass $http_pragma $http_authorization $cookie_session;
+    proxy_no_cache     $http_pragma $http_authorization $cookie_session;
     add_header X-Cache-Status $upstream_cache_status;  # debug : HIT/MISS
 }</code></pre>
 <p>Ne jamais cacher : requêtes authentifiées (<code>Authorization</code> header), méthodes POST/PUT/DELETE, endpoints <code>/logout</code>, <code>/pay</code>.</p>
@@ -251,7 +263,7 @@ add_header Content-Security-Policy   &quot;default-src 'self'; script-src 'self'
 limit_req_zone $binary_remote_addr zone=api:10m rate=20r/s;
 limit_conn_zone $binary_remote_addr zone=conn:10m;
 
-# Appliquer dans le location :
+# Dans le bloc server du vhost (pas dans conf.d/) :
 location /api/ {
     limit_req  zone=api burst=40 nodelay;
     limit_conn conn 20;
@@ -259,8 +271,8 @@ location /api/ {
     proxy_pass http://backend;
 }
 
-# Bloquer méthodes non désirées
-if ($request_method !~ ^(GET|POST|PUT|PATCH|DELETE|OPTIONS)$) {
+# Bloquer méthodes non désirées (dans le bloc server ; HEAD sert à curl -I et aux sondes)
+if ($request_method !~ ^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$) {
     return 405;
 }</code></pre>
 <hr>
@@ -285,14 +297,14 @@ ab -n 10000 -c 200 https://app.exemple.com/
 curl -I https://app.exemple.com/api/items | grep X-Cache-Status</code></pre>
 <hr>
 <h2>Garde-fous / Anti-patterns</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Correction</th></tr></thead><tbody><tr><td><code>proxy_pass http://backend/</code> avec <code>/</code> final</td><td>Rewrite du path — <code>/api/foo</code> devient <code>/foo</code></td><td>Omettre le <code>/</code> final si on veut préserver le path</td></tr><tr><td><code>add_header</code> dans un bloc <code>if</code></td><td>Hérite mal, écrase les headers parents</td><td>Utiliser <code>always</code> dans le bloc <code>server</code> ou <code>location</code></td></tr><tr><td><code>worker_processes 1</code> en production</td><td>Sous-utilisation CPU</td><td><code>worker_processes auto;</code></td></tr><tr><td><code>client_max_body_size</code> à 0</td><td>Upload illimité, risque DoS</td><td>Fixer à la taille max métier (ex: <code>50m</code>)</td></tr><tr><td>HSTS sans <code>preload</code> testé</td><td>Difficile à révoquer</td><td>Tester d'abord sans <code>preload</code>, ajouter après validation</td></tr><tr><td>Cache sans <code>proxy_cache_bypass $http_authorization</code></td><td>Servir du contenu privé à d'autres</td><td>Toujours bypass si header <code>Authorization</code> présent</td></tr><tr><td><code>ssl_protocols TLSv1 TLSv1.1</code></td><td>Protocoles dépréciés (CVE)</td><td>TLSv1.2 + TLSv1.3 uniquement</td></tr><tr><td>Logs désactivés en prod</td><td>Impossible de diagnostiquer</td><td>Conserver access + error log, rotation via logrotate</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Correction</th></tr></thead><tbody><tr><td><code>proxy_pass http://backend/</code> avec <code>/</code> final</td><td>Rewrite du path — <code>/api/foo</code> devient <code>/foo</code></td><td>Omettre le <code>/</code> final si on veut préserver le path</td></tr><tr><td><code>add_header</code> dans un <code>location</code> ou un <code>if</code></td><td>Annule tous les <code>add_header</code> des niveaux supérieurs</td><td>Répéter les headers de sécurité (fichier <code>include</code>), ou <code>add_header_inherit merge;</code> (≥ 1.29.3) ; <code>always</code> ne change rien à l'héritage</td></tr><tr><td><code>worker_processes 1</code> en production</td><td>Sous-utilisation CPU</td><td><code>worker_processes auto;</code></td></tr><tr><td><code>client_max_body_size</code> à 0</td><td>Upload illimité, risque DoS</td><td>Fixer à la taille max métier (ex: <code>50m</code>)</td></tr><tr><td>HSTS sans <code>preload</code> testé</td><td>Difficile à révoquer</td><td>Tester d'abord sans <code>preload</code>, ajouter après validation</td></tr><tr><td>Cache sans <code>proxy_no_cache $http_authorization</code></td><td>Servir du contenu privé à d'autres</td><td>Toujours <code>proxy_no_cache</code> ET <code>proxy_cache_bypass</code> si header <code>Authorization</code> ou cookie de session présent</td></tr><tr><td><code>ssl_protocols TLSv1 TLSv1.1</code></td><td>Protocoles dépréciés (CVE)</td><td>TLSv1.2 + TLSv1.3 uniquement</td></tr><tr><td>Logs désactivés en prod</td><td>Impossible de diagnostiquer</td><td>Conserver access + error log, rotation via logrotate</td></tr></tbody></table>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>HTTP/3 (QUIC)</strong> : <code>listen 443 quic reuseport;</code> + <code>add_header Alt-Svc 'h3=&quot;:443&quot;; ma=86400';</code> si nginx ≥ 1.25 compilé avec BoringSSL.</li>
-<li><strong>Brotli</strong> : préférer à gzip seul — module <code>ngx_brotli</code> (compilation) ou image Docker <code>nginxinc/nginx-unprivileged</code> avec Brotli inclus.</li>
+<li><strong>HTTP/3 (QUIC)</strong> : <code>listen 443 quic reuseport;</code> + <code>add_header Alt-Svc 'h3=&quot;:443&quot;; ma=86400';</code> si nginx ≥ 1.25 — inclus dans les paquets Linux officiels de nginx.org ; ouvrir aussi 443/UDP sur le pare-feu.</li>
+<li><strong>Brotli</strong> : préférer à gzip seul — module tiers <code>ngx_brotli</code>, absent des images officielles : à compiler (<a href="https://github.com/nginx/docker-nginx/tree/master/modules" target="_blank" rel="noopener">méthode des images Docker</a>).</li>
 <li><strong>Docker/K8s</strong> : utiliser <code>nginx:alpine</code> (image officielle), monter la config via ConfigMap, exposer <code>/healthz</code> avec <code>stub_status</code> pour les liveness probes.</li>
-<li><strong>Observabilité</strong> : exporter les métriques avec <code>nginx-prometheus-exporter</code> + scraper Prometheus ; dasboard Grafana ID 12708.</li>
-<li><strong>Mise à jour</strong> : patcher régulièrement — suivre <a href="https://nginx.org/en/CHANGES" target="_blank" rel="noopener">nginx.org/en/CHANGES</a> ; en distro, <code>apt-get upgrade nginx</code> sans supprimer les configs.</li>
+<li><strong>Observabilité</strong> : exporter les métriques avec <code>nginx-prometheus-exporter</code> + scraper Prometheus ; dashboard Grafana ID 12708.</li>
+<li><strong>Mise à jour</strong> : patcher régulièrement — suivre <a href="https://nginx.org/en/CHANGES" target="_blank" rel="noopener">nginx.org/en/CHANGES</a> ; en distro, <code>apt-get install --only-upgrade nginx</code> sans supprimer les configs.</li>
 </ul>
 </article>
 </main>

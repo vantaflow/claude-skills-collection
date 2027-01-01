@@ -140,9 +140,12 @@ Format recommandé :
 ```bash
 pip install sphinx sphinx-autodoc-typehints
 sphinx-quickstart docs/
-# Dans conf.py :
+```
+```python
+# docs/conf.py
 extensions = ["sphinx.ext.autodoc", "sphinx_autodoc_typehints"]
-# Générer :
+```
+```bash
 make -C docs html
 ```
 
@@ -153,29 +156,41 @@ npx typedoc --entryPointStrategy expand src --out docs/api
 
 **CI GitHub Actions :**
 ```yaml
+# Le job demande : permissions: { contents: write }
 - name: Generate docs
-  run: npx typedoc --out docs/api
+  run: npx typedoc --entryPointStrategy expand src --out docs/api
 - name: Deploy to GitHub Pages
-  uses: peaceiris/actions-gh-pages@v4
+  uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
   with:
+    github_token: ${{ secrets.GITHUB_TOKEN }}
     publish_dir: docs/api
 ```
 
 ### 7. Linter la documentation
 
 ```bash
-# Python
-pip install pydocstyle
-pydocstyle --convention=google src/
+# Python : règles « D » de Ruff (pydocstyle est abandonné)
+pip install ruff
+ruff check --select D --config 'lint.pydocstyle.convention = "google"' src/
 
 # TypeScript (ESLint)
-npm install eslint-plugin-jsdoc
-# .eslintrc : "plugins": ["jsdoc"], "extends": ["plugin:jsdoc/recommended"]
-npx eslint src/ --rule 'jsdoc/require-jsdoc: warn'
-
-# C# (via Roslyn analyzer, dans .csproj)
-# <GenerateDocumentationFile>true</GenerateDocumentationFile>
+npm install -D eslint typescript-eslint eslint-plugin-jsdoc
+npx eslint src/
 ```
+
+```js
+// eslint.config.js — ESLint 10 ne lit plus .eslintrc
+import { defineConfig } from 'eslint/config';
+import tseslint from 'typescript-eslint';
+import jsdoc from 'eslint-plugin-jsdoc';
+
+export default defineConfig([{
+  files: ['**/*.ts', '**/*.tsx'],
+  extends: [tseslint.configs.base, jsdoc.configs['flat/recommended-typescript']],
+}]);
+```
+
+C# (analyseur Roslyn) : `<GenerateDocumentationFile>true</GenerateDocumentationFile>` dans le `.csproj`.
 
 ### 8. Documenter l'architecture au niveau module
 

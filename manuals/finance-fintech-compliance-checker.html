@@ -106,7 +106,8 @@ cp -r claude-skills-collection/skills/finance-fintech-compliance-checker ~/.clau
 </ol>
 <hr>
 <h2>1. Sélection des référentiels applicables</h2>
-<table><thead><tr><th>Service</th><th>Réglementations applicables</th></tr></thead><tbody><tr><td>Paiement par carte</td><td>PCI-DSS v4, PSD2, RGPD</td></tr><tr><td>Wallet / compte de paiement</td><td>KYC/AML (DLTF/5AMLD), PSD2, RGPD</td></tr><tr><td>Transfert d'argent (remittance)</td><td>Règlement UE 2015/847, KYC/AML, RGPD</td></tr><tr><td>Prêt / crédit consommation</td><td>Directive 2023/2225, RGPD</td></tr><tr><td>Crypto-actifs</td><td>MiCA (applicable depuis déc. 2024), KYC/AML, RGPD</td></tr><tr><td>Open Banking / AISP-PISP</td><td>PSD2, Berlin Group API, RGPD</td></tr></tbody></table>
+<table><thead><tr><th>Service</th><th>Réglementations applicables</th></tr></thead><tbody><tr><td>Paiement par carte</td><td>PCI-DSS v4, PSD2, RGPD</td></tr><tr><td>Wallet / compte de paiement</td><td>KYC/AML (DLTF/5AMLD), PSD2, RGPD</td></tr><tr><td>Transfert d'argent (remittance)</td><td>Règlement UE 2023/1113 (remplace 2015/847 depuis le 30/12/2024), KYC/AML, RGPD</td></tr><tr><td>Prêt / crédit consommation</td><td>Directive 2023/2225 (applicable depuis le 20/11/2026), RGPD</td></tr><tr><td>Crypto-actifs</td><td>MiCA (applicable depuis déc. 2024), KYC/AML, RGPD</td></tr><tr><td>Open Banking / AISP-PISP</td><td>PSD2, Berlin Group API, RGPD</td></tr></tbody></table>
+<blockquote>Textes à venir (état au 01/01/2027 — à revérifier sur eur-lex.europa.eu) : le règlement AML 2024/1624 s'applique à partir du 10/07/2027 ; PSD3 et le règlement PSR, adoptés par le Parlement européen en décembre 2026, remplaceront PSD2 après une période de transition.</blockquote>
 <hr>
 <h2>2. PCI-DSS v4 — Checklist développeur</h2>
 <h3>Données de carte : ce qui est interdit</h3>
@@ -123,9 +124,10 @@ INTERDIT :
 Client (browser/app)
   └─► Stripe.js / Hosted Fields
         └─► PSP (hors scope PCI)
-              └─► token  tok_live_xxxxx  → votre backend
+              └─► PaymentMethod  pm_xxxxx  → votre backend
                           ↓
-              api.stripe.com/v1/charges { source: tok_live_xxxxx }</code></pre>
+              api.stripe.com/v1/payment_intents { payment_method: pm_xxxxx }
+              (l'ancienne API /v1/charges ne gère pas la SCA)</code></pre>
 <p>Votre backend ne voit jamais le PAN. Scope réduit à SAQ A ou SAQ A-EP.</p>
 <h3>Niveaux PCI-DSS et obligations</h3>
 <table><thead><tr><th>Niveau</th><th>Volume annuel</th><th>Exigence minimale</th></tr></thead><tbody><tr><td>1</td><td>&gt; 6 M transactions</td><td>Audit QSA sur site + ASV scan trimestriel</td></tr><tr><td>2</td><td>1–6 M</td><td>SAQ + ASV scan trimestriel</td></tr><tr><td>3</td><td>20 K–1 M (e-commerce)</td><td>SAQ A-EP ou SAQ D</td></tr><tr><td>4</td><td>&lt; 20 K (e-commerce)</td><td>SAQ A (si full-redirect PSP)</td></tr></tbody></table>
@@ -153,9 +155,11 @@ def screen_customer(name: str, dob: str) -&gt; dict:
         headers={&quot;Authorization&quot;: f&quot;Token {API_KEY}&quot;},
         json={
             &quot;search_term&quot;: name,
-            &quot;filters&quot;: {&quot;birth_year&quot;: dob[:4]},
-            &quot;share_url&quot;: False,
-            &quot;types&quot;: [&quot;sanction&quot;, &quot;pep&quot;, &quot;warning&quot;, &quot;adverse-media&quot;],
+            &quot;filters&quot;: {
+                &quot;birth_year&quot;: dob[:4],
+                &quot;types&quot;: [&quot;sanction&quot;, &quot;pep&quot;, &quot;warning&quot;, &quot;adverse-media&quot;],
+            },
+            &quot;share_url&quot;: 0,
         },
         timeout=10,
     )
@@ -168,7 +172,7 @@ def screen_customer(name: str, dob: str) -&gt; dict:
 <li>[ ] Screening initial à l'onboarding + re-screening périodique (min. annuel)</li>
 <li>[ ] Détection PEP (Personne Politiquement Exposée) et membres de famille</li>
 <li>[ ] Monitoring transactionnel : règles de seuil + modèle comportemental</li>
-<li>[ ] Déclaration de soupçon automatisée vers Tracfin (FR) / CRF (TN) / FinCEN (US)</li>
+<li>[ ] Déclaration de soupçon automatisée vers Tracfin (FR) / CTAF (TN) / FinCEN (US)</li>
 <li>[ ] Conservation des données KYC : 5 ans après fin de relation (obligation légale)</li>
 <li>[ ] Gel des avoirs : blocage immédiat si match sanctions confirmé</li>
 </ul>
@@ -193,7 +197,7 @@ const { error, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
   payment_method: { card: cardElement },
 });
 if (error?.code === &quot;authentication_required&quot;) {
-  // Redemander la SCA via stripe.handleNextAction(clientSecret)
+  // Redemander la SCA via stripe.handleNextAction({ clientSecret })
 }</code></pre>
 <hr>
 <h2>5. RGPD — Données financières</h2>
@@ -214,7 +218,7 @@ def pseudonymize(value: str, salt: bytes = None) -&gt; str:
     return hashlib.blake2b(value.encode(), key=salt, digest_size=32).hexdigest()</code></pre>
 <hr>
 <h2>6. Garde-fous et anti-patterns fréquents</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Correction</th></tr></thead><tbody><tr><td>Logger <code>request.body</code> sur un endpoint de paiement</td><td>PCI-DSS violation, amende + perte certification</td><td>Filtrer les champs sensibles avant log (<code>pan</code>, <code>cvv</code>, <code>card_number</code>)</td></tr><tr><td>KYC &quot;one-shot&quot; sans re-screening</td><td>Passer à côté d'une sanction ajoutée après onboarding</td><td>Cron de re-screening hebdomadaire sur la base clients active</td></tr><tr><td>SCA contournée côté backend pour &quot;améliorer l'UX&quot;</td><td>Fraude, responsabilité acquéreur, amende ABE</td><td>Utiliser les exemptions officielles PSD2, documenter le choix</td></tr><tr><td>Conservation infinie des données &quot;au cas où&quot;</td><td>RGPD — amende CNIL jusqu'à 4 % du CA mondial</td><td>Mettre en place une politique de purge automatique par type de donnée</td></tr><tr><td>Secrets d'API PSP dans le code source</td><td>Compromission PSP, fraude directe</td><td>Vault (HashiCorp / AWS Secrets Manager) + rotation automatique</td></tr><tr><td>Validation KYC uniquement côté client</td><td>Contournement trivial</td><td>Toujours re-valider côté serveur, renvoyer le statut KYC depuis le backend</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Correction</th></tr></thead><tbody><tr><td>Logger <code>request.body</code> sur un endpoint de paiement</td><td>PCI-DSS violation, amende + perte certification</td><td>Filtrer les champs sensibles avant log (<code>pan</code>, <code>cvv</code>, <code>card_number</code>)</td></tr><tr><td>KYC &quot;one-shot&quot; sans re-screening</td><td>Passer à côté d'une sanction ajoutée après onboarding</td><td>Cron de re-screening hebdomadaire sur la base clients active</td></tr><tr><td>SCA contournée côté backend pour &quot;améliorer l'UX&quot;</td><td>Fraude, responsabilité acquéreur, sanction de l'autorité nationale (ACPR en France)</td><td>Utiliser les exemptions officielles PSD2, documenter le choix</td></tr><tr><td>Conservation infinie des données &quot;au cas où&quot;</td><td>RGPD — amende CNIL jusqu'à 4 % du CA mondial</td><td>Mettre en place une politique de purge automatique par type de donnée</td></tr><tr><td>Secrets d'API PSP dans le code source</td><td>Compromission PSP, fraude directe</td><td>Vault (HashiCorp / AWS Secrets Manager) + rotation automatique</td></tr><tr><td>Validation KYC uniquement côté client</td><td>Contournement trivial</td><td>Toujours re-valider côté serveur, renvoyer le statut KYC depuis le backend</td></tr></tbody></table>
 <hr>
 <h2>7. Commandes d'audit utiles</h2>
 <pre><code class="lang-bash"># Scanner les secrets dans le code (clés API, PANs…)
@@ -227,8 +231,9 @@ curl -I https://api.monservice.com/v1/payments | grep -E &quot;Strict-Transport|
 nmap --script ssl-enum-ciphers -p 443 api.monservice.com
 
 # Vérifier l'inventaire des scripts de paiement (PCI v4 req. 6.4.3)
-# Générer les SRI hashes pour les scripts tiers
-curl -s https://cdn.js.stripe.com/v3/ | openssl dgst -sha384 -binary | openssl base64 -A</code></pre>
+# Générer les SRI hashes pour les scripts à version figée
+# (pas pour Stripe.js : il change sans préavis, le charger depuis https://js.stripe.com et l'autoriser par CSP)
+curl -s https://cdn.monservice.com/checkout-1.4.2.js | openssl dgst -sha384 -binary | openssl base64 -A</code></pre>
 <hr>
 <blockquote>Ce skill fournit des orientations techniques et opérationnelles. Pour des décisions de conformité engageant la responsabilité légale de l'entreprise, consulter un juriste spécialisé en droit financier et/ou un QSA PCI certifié.</blockquote>
 </article>

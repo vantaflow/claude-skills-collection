@@ -22,7 +22,7 @@ Organization
 ```bash
 gcloud projects create my-app-prod --folder=FOLDER_ID
 gcloud billing projects link my-app-prod --billing-account=BILLING_ID
-gcloud alpha billing budgets create \
+gcloud billing budgets create \
   --billing-account=BILLING_ID \
   --display-name="my-app-prod budget" \
   --budget-amount=500USD \
@@ -52,7 +52,7 @@ gcloud projects add-iam-policy-binding PROJECT_ID \
 |---|---|
 | API HTTP / microservice conteneurisé, trafic variable | **Cloud Run** |
 | Workloads Kubernetes existants, GPU, état local | **GKE Autopilot** |
-| Traitement event-driven simple (<10 min) | **Cloud Functions 2nd gen** |
+| Traitement event-driven simple (<10 min) | **Cloud Run functions** (ex-Cloud Functions 2nd gen) |
 | Batch HPC ou ML training | **Batch** + GPU/TPU |
 | VM legacy ou contrôle OS total | **Compute Engine** |
 
@@ -117,7 +117,7 @@ gcloud compute firewall-rules create allow-internal \
 ```
 
 - Active **VPC Service Controls** pour confiner BigQuery / GCS dans un périmètre.
-- Chiffrement CMEK obligatoire pour les données sensibles (clés dans Cloud KMS).
+- Chiffrement CMEK recommandé pour les données sensibles (clés dans Cloud KMS) ; par défaut, Google chiffre déjà au repos avec ses propres clés.
 - Active **Cloud Armor** devant les Load Balancers exposés à Internet.
 
 ### 6. Pipeline de données événementiels
@@ -136,6 +136,8 @@ gcloud pubsub subscriptions create events-sub \
   --dead-letter-topic=events-dead-letter \
   --max-delivery-attempts=5 \
   --ack-deadline=60
+# Indispensable : donner à l'agent de service Pub/Sub le rôle publisher sur events-dead-letter et
+# subscriber sur events-sub, et créer un abonnement sur events-dead-letter (sans lui, messages perdus)
 ```
 
 Utilise **Dataflow** (Apache Beam managé) pour les transformations à fort volume ; **Cloud Composer** (Airflow) pour l'orchestration batch planifiée.
@@ -146,7 +148,7 @@ Utilise **Dataflow** (Apache Beam managé) pour les transformations à fort volu
 # provider.tf
 terraform {
   required_providers {
-    google = { source = "hashicorp/google", version = "~> 5.0" }
+    google = { source = "hashicorp/google", version = "~> 8.0" }
   }
   backend "gcs" {
     bucket = "tfstate-my-app-prod"
@@ -168,13 +170,13 @@ resource "google_cloud_run_v2_service" "api" {
 }
 ```
 
-- Un workspace Terraform par environnement (ou modules + `tfvars`).
+- Un state distinct par environnement (un dossier et un `prefix` chacun) ; workspaces réservés aux environnements éphémères.
 - Stocke le state dans **GCS** avec versioning activé.
 
 ### 8. Observabilité
 
 ```bash
-# Voir les logs Cloud Run en temps réel
+# Lire les logs Cloud Run de la dernière heure (flux continu : gcloud beta run services logs tail my-api)
 gcloud logging read \
   'resource.type="cloud_run_revision" AND resource.labels.service_name="my-api"' \
   --project=PROJECT_ID \
@@ -192,7 +194,7 @@ gcloud monitoring policies create --policy-from-file=alert-5xx.yaml
 
 ## Critères de décision rapides
 
-- **Cloud Run vs GKE** : préfère Cloud Run si pas de dépendance Kubernetes-native (DaemonSet, CRD, GPU) ; GKE sinon.
+- **Cloud Run vs GKE** : préfère Cloud Run si pas de dépendance Kubernetes-native (DaemonSet, CRD) ; GKE sinon. Cloud Run prend aussi en charge des GPU.
 - **Firestore vs Cloud SQL** : Firestore si schéma flexible et accès mobile/web direct ; Cloud SQL si SQL strict et transactions complexes.
 - **Région** : `europe-west1` (Belgique) ou `europe-west9` (Paris) pour la conformité RGPD Europe.
 
@@ -212,12 +214,12 @@ gcloud monitoring policies create --policy-from-file=alert-5xx.yaml
 
 ## Bonnes pratiques 2026
 
-- **Artifact Registry** remplace Container Registry (GCR deprecated) ; migrer les images existantes.
+- **Artifact Registry** remplace Container Registry, arrêté le 18 mars 2025 (écriture impossible) ; les noms `gcr.io` sont désormais servis par Artifact Registry.
 - **Cloud Run Jobs** pour les tâches batch ponctuelles sans serveur Kubernetes.
-- **AlloyDB Omni** si besoin Postgres ultra-performant avec cache columnar intégré.
-- **Gemini in BigQuery** (Vertex AI intégré) pour les analyses ML directement dans le data warehouse.
+- **AlloyDB** si besoin Postgres ultra-performant avec cache columnar intégré (**AlloyDB Omni** : version à installer soi-même, hors Google Cloud compris).
+- **Gemini in BigQuery** (avec les modèles de l'ex-Vertex AI, devenu Gemini Enterprise Agent Platform en avril 2026) pour les analyses ML directement dans le data warehouse.
 - **Assured Workloads** pour les projets sous contrainte réglementaire (FedRAMP, C5, RGPD souverain).
-- Chiffrement **CMEK + Cloud KMS** obligatoire pour tout stockage de données personnelles en production.
+- Chiffrement **CMEK + Cloud KMS** pour les données personnelles quand le contrat ou la politique interne exige de maîtriser les clés (le RGPD ne l'impose pas).
 
 
 ## Communication Rules — MANDATORY

@@ -54,7 +54,7 @@ Reformuler mot pour mot ce que le client a exprimé, puis compléter avec les en
 - Inclure un schéma textuel ou ASCII si un vrai diagramme n'est pas disponible :
 
 ```
-[Frontend React] → [API Gateway (Kong)] → [Microservices .NET 8]
+[Frontend React] → [API Gateway (Kong)] → [Microservices .NET 10]
                                                     ↓
                                           [PostgreSQL 16] + [Redis cache]
 ```

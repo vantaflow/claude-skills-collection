@@ -47,7 +47,7 @@ Le hook détermine si l'audience reste. 4 types efficaces :
 > "Et si vous aviez fait faillite trois fois avant de réussir ?"
 
 **Statistique contre-intuitive**
-> "83% des projets échouent non par manque de budget, mais par manque de clarté."
+> "83% des projets échouent non par manque de budget, mais par manque de clarté." (chiffre d'illustration : n'utiliser qu'une statistique sourcée)
 
 **Anecdote in medias res**
 > "C'était 3h du matin. Mon téléphone sonnait. Le client annulait le contrat."

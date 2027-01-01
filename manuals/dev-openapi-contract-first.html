@@ -98,7 +98,7 @@ cp -r claude-skills-collection/skills/dev-openapi-contract-first ~/.claude/skill
 <h1>Design API Contract-First avec OpenAPI</h1>
 <h2>Workflow en étapes</h2>
 <ol>
-<li><strong>Choisir la version OpenAPI</strong> — utiliser <strong>3.1.0</strong> pour tout nouveau projet (support JSON Schema complet, <code>nullable</code> remplacé par <code>type: [string, 'null']</code>). Rester sur 3.0.x uniquement si l'outillage cible ne supporte pas encore 3.1.</li>
+<li><strong>Choisir la version OpenAPI</strong> — utiliser <strong>3.1.0</strong> pour tout nouveau projet (support JSON Schema complet, <code>nullable</code> remplacé par <code>type: [string, 'null']</code>). Rester sur 3.0.x uniquement si l'outillage cible ne supporte pas encore 3.1 ; ne passer à la 3.2 qu'après avoir vérifié tous les outils de la chaîne.</li>
 <li><strong>Rédiger la spec avant le code</strong> — commencer par les paths, les schemas <code>required</code>, les codes d'erreur. Ne pas générer la spec depuis le code existant : c'est du code-first déguisé.</li>
 <li><strong>Valider et linter</strong> la spec (Spectral) avant tout commit.</li>
 <li><strong>Faire reviewer par les consommateurs</strong> — frontend, mobile, partenaires — avant de freezer le contrat.</li>
@@ -281,8 +281,8 @@ security:
 <pre><code class="lang-bash"># Linting Spectral (règles OpenAPI + règles customs)
 npx @stoplight/spectral-cli lint openapi.yaml --ruleset .spectral.yaml
 
-# Valider la syntaxe seule
-npx @apidevtools/swagger-parser validate openapi.yaml
+# Valider la structure (et les exemples) ; @apidevtools/swagger-parser est une bibliothèque, sans commande
+npx @redocly/cli lint openapi.yaml
 
 # Détecter les breaking changes entre deux versions
 oasdiff breaking openapi-v1.yaml openapi-v2.yaml
@@ -311,13 +311,16 @@ nswag openapi2cscontroller \
   /namespace:MyApp.Controllers \
   /controllerBaseClass:ControllerBase</code></pre>
 <h3>TypeScript</h3>
-<pre><code class="lang-bash"># Types seuls (léger, recommandé pour fetch natif)
+<pre><code class="lang-bash"># Types seuls (léger, pour fetch natif) — projet en mode maintenance, sans correctif à venir
 npx openapi-typescript openapi.yaml -o ./src/api/schema.d.ts
+
+# Types + client, projet actif (version 0.x : figer la version exacte)
+npx @hey-api/openapi-ts -i openapi.yaml -o ./src/api/client
 
 # Client complet (fetch)
 npx @openapitools/openapi-generator-cli generate \
   -i openapi.yaml -g typescript-fetch -o ./src/api/client \
-  --additional-properties=supportsES6=true,npmVersion=10</code></pre>
+  --additional-properties=npmName=@acme/payment-api,npmVersion=1.0.0  # version de VOTRE paquet</code></pre>
 <h3>Java / Spring Boot</h3>
 <pre><code class="lang-bash">openapi-generator-cli generate \
   -i openapi.yaml -g spring \
@@ -334,9 +337,9 @@ npx @openapitools/openapi-generator-cli generate \
 <li>Schemas inline dans les paths — toujours utiliser <code>$ref '#/components/schemas/...'</code>.</li>
 <li>Omettre <code>operationId</code> — les générateurs produiront des noms aléatoires et instables.</li>
 <li>Marquer tous les champs response comme optionels par prudence — les clients ne sauront pas sur quoi compter.</li>
-<li>Mettre des exemples incohérents avec les schemas (ne valident pas Spectral mais trompent les développeurs).</li>
+<li>Mettre des exemples incohérents avec les schemas (une doc fausse trompe les développeurs ; Spectral et Redocly le détectent).</li>
 <li>Versionner la spec dans le code applicatif sans pipeline de détection de breaking changes — un champ renommé casse silencieusement les clients.</li>
-<li>Utiliser <code>additionalProperties: false</code> sur les requêtes mais pas sur les réponses — évolutivité compromise côté consommateur.</li>
+<li>Mettre <code>additionalProperties: false</code> sur les réponses — ajouter un champ casse alors les clients qui valident. Le réserver aux requêtes, pour rejeter les champs inconnus.</li>
 </ul>
 <p><strong>Pièges courants :</strong></p>
 <ul>
@@ -349,7 +352,7 @@ npx @openapitools/openapi-generator-cli generate \
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>Scalar</strong> remplace Swagger UI comme UI de doc interactive standard (DX bien supérieure, thème moderne, Try-it intégré).</li>
-<li><strong>openapi-typescript v7+</strong> génère des types avec <code>paths</code>, <code>components</code>, <code>operations</code> bien séparés — utiliser <code>createFetch</code> de <code>openapi-fetch</code> pour des appels typés bout-en-bout sans génération de client lourd.</li>
+<li><strong>openapi-typescript v7</strong> génère des types avec <code>paths</code>, <code>components</code>, <code>operations</code> bien séparés, à utiliser avec <code>createClient</code> de <code>openapi-fetch</code> pour des appels typés bout-en-bout. Les deux sont en mode maintenance : pour un nouveau projet, préférer un générateur actif (<code>@hey-api/openapi-ts</code>, openapi-generator).</li>
 <li>Stocker la spec dans un dépôt dédié ou <code>api/</code> à la racine du monorepo, versionné avec Git.</li>
 <li>Taguer chaque release de spec avec la version (<code>git tag api-v1.2.0</code>).</li>
 <li>Intégrer <code>oasdiff</code> en CI sur la branche principale pour bloquer les breaking changes non intentionnels.</li>

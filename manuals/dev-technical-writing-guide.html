@@ -110,14 +110,14 @@ cp -r claude-skills-collection/skills/dev-technical-writing-guide ~/.claude/skil
 <p><strong>Règle de test</strong> : si tu ne peux pas répondre à ces trois questions, n'écris pas encore.</p>
 <hr>
 <h3>2. README — structure minimale copiable</h3>
-<pre><code class="lang-markdown"># Nom du projet
+<pre><code># Nom du projet
 
 Badge CI · Badge coverage · Badge version
 
 &gt; Une ligne : ce que fait le projet et pourquoi.
 
 ## Prérequis
-- Node 20+ / Java 21+ / Python 3.12+
+- Node 24+ / Java 21+ / Python 3.12+
 - Variables d'env : `cp .env.example .env`
 
 ## Installation</code></pre>
@@ -154,7 +154,7 @@ MIT</code></pre>
 
 **Statut** : Accepted
 **Date** : 2026-03-15
-**Auteur** : @khalil
+**Auteur** : @alice
 **Remplacé par** : —
 
 ## Contexte
@@ -167,8 +167,8 @@ Adopter PostgreSQL 16 (géré via RDS), avec schéma versionné par Flyway.
 ## Alternatives écartées
 | Option | Raison d'exclusion |
 |---|---|
-| MySQL 8 | JSON support moins mature, window functions limitées |
-| MongoDB | Pas d'ACID multi-document natif (pré-4.0) |
+| MySQL 8 | Support JSON et indexation moins riches que `jsonb` + GIN |
+| MongoDB | Jointures limitées ; transactions multi-documents possibles (4.0+) mais plus coûteuses |
 | DynamoDB | Modèle de coût imprévisible, jointures impossibles |
 
 ## Conséquences
@@ -184,7 +184,7 @@ Adopter PostgreSQL 16 (géré via RDS), avec schéma versionné par Flyway.
 
 **Statut** : Draft | In Review | Accepted | Rejected
 **Deadline feedback** : 2026-07-01
-**Auteur** : @khalil
+**Auteur** : @alice
 **Reviewers** : @ops-lead, @security-team
 
 ## Résumé (TL;DR)
@@ -277,12 +277,12 @@ paths:
 <p><strong>CI checks à ajouter</strong> :</p>
 <pre><code class="lang-yaml"># .github/workflows/docs.yml
 - name: Vérifier liens cassés
-  uses: lycheeverse/lychee-action@v1
+  uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
   with:
     args: --verbose --no-progress './**/*.md'
 
 - name: Spell check
-  uses: streetsidesoftware/cspell-action@v6
+  uses: streetsidesoftware/cspell-action@8b9cb07fd664a567beafb195df6be8dd0e0aa510 # v10.0.0
   with:
     files: &quot;**/*.md&quot;</code></pre>
 <p><strong>Règles de maintenance</strong> :</p>

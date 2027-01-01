@@ -82,10 +82,10 @@ DATENAME('weekday', [Order Date])               // nom du jour
 
 // Total global sans la dimension Mois (EXCLUDE)
 { EXCLUDE [Order Month] : SUM([Revenue]) }
-// → utiliser pour calculer un % du total : SUM([Revenue]) / [Total sans mois]
+// → utiliser pour calculer un % du total : SUM([Revenue]) / ATTR([Total sans mois])
 ```
 
-**Piège fréquent :** les FIXED ignorent les filtres dimensionnels mais **pas les filtres de contexte** (`Add to Context`). Si le résultat semble faux, vérifier l'ordre d'évaluation : Extract → Data Source → Context → FIXED → LOD INCLUDE/EXCLUDE → Table Calc.
+**Piège fréquent :** les FIXED ignorent les filtres dimensionnels mais **pas les filtres de contexte** (`Add to Context`). Si le résultat semble faux, vérifier l'ordre d'évaluation : Extract → Data Source → Context → FIXED → filtres de dimension → INCLUDE/EXCLUDE → filtres de mesure → Table Calc.
 
 ### 5. Construire les visualisations
 
@@ -101,7 +101,7 @@ DATENAME('weekday', [Order Date])               // nom du jour
 | Part du tout | Treemap / Stacked bar | Donut chart |
 
 **Bonnes pratiques visuelles :**
-- Palette : max 4 couleurs sémantiques ; utiliser la palette divergente pour les écarts (rouge = négatif, vert = positif).
+- Palette : max 4 couleurs sémantiques ; utiliser la palette divergente pour les écarts (orange = négatif, bleu = positif : lisible par les daltoniens, contrairement au couple rouge/vert).
 - Axes : commencer à 0 pour les barres, laisser libre pour les courbes de tendance.
 - Tooltips enrichis : ajouter des métriques secondaires et un `ATTR([Context info])` pour le diagnostic rapide.
 - Taille de police minimale : 10 pt pour les labels, 12 pt pour les titres.
@@ -127,9 +127,10 @@ DATENAME('weekday', [Order Date])               // nom du jour
 ### 7. Publier et gouverner sur Tableau Server / Cloud
 
 ```bash
-# Publier via tabcmd (CLI)
-tabcmd login -s https://tableau.monentreprise.com -u admin -p MotDePasse
-tabcmd publish "MonDashboard.twbx" -r "Projet/Sous-projet" --overwrite
+# Publier via tabcmd (CLI) — jeton d'accès personnel lu dans l'environnement, jamais de mot de passe en clair
+tabcmd login -s https://tableau.monentreprise.com --site "monsite" \
+  --token-name "ci-publish" --token-value "$TABLEAU_PAT"
+tabcmd publish "MonDashboard.twbx" --project "Sous-projet" --parent-project-path "Projet" --overwrite
 
 # Rafraîchissement manuel d'un extract
 tabcmd refreshextracts --workbook "NomClasseur"

@@ -113,7 +113,7 @@ Données sensibles/EDW    → ETL (transformer avant chargement)</code></pre>
 <h3>CDC avec Debezium (PostgreSQL → Kafka)</h3>
 <pre><code class="lang-yaml"># docker-compose snippet
 debezium:
-  image: debezium/connect:2.5
+  image: quay.io/debezium/connect:3.8   # Docker Hub n'est plus alimenté
   environment:
     BOOTSTRAP_SERVERS: kafka:9092
     GROUP_ID: debezium-group
@@ -129,15 +129,18 @@ curl -X POST http://localhost:8083/connectors -H 'Content-Type: application/json
     &quot;database.user&quot;: &quot;replicator&quot;,
     &quot;database.password&quot;: &quot;secret&quot;,
     &quot;database.dbname&quot;: &quot;mydb&quot;,
+    &quot;topic.prefix&quot;: &quot;mydb&quot;,
     &quot;table.include.list&quot;: &quot;public.orders&quot;,
     &quot;plugin.name&quot;: &quot;pgoutput&quot;
   }
 }'</code></pre>
 <h3>API polling avec pagination</h3>
-<pre><code class="lang-python">def fetch_all_pages(base_url: str, headers: dict) -&gt; list[dict]:
+<pre><code class="lang-python">import requests
+
+def fetch_all_pages(base_url: str, headers: dict) -&gt; list[dict]:
     results, page = [], 1
     while True:
-        r = requests.get(base_url, params={&quot;page&quot;: page, &quot;per_page&quot;: 100}, headers=headers)
+        r = requests.get(base_url, params={&quot;page&quot;: page, &quot;per_page&quot;: 100}, headers=headers, timeout=30)
         r.raise_for_status()
         data = r.json()
         if not data:
@@ -168,7 +171,7 @@ WHERE o.created_at &gt; (SELECT MAX(created_at) FROM {{ this }})
 {% endif %}
 GROUP BY 1, 2, 3</code></pre>
 <pre><code class="lang-bash">dbt run --select orders_enriched --vars '{&quot;start_date&quot;: &quot;2026-01-01&quot;}'
-dbt test --select orders_enriched  # great_expectations intégré via dbt-expectations</code></pre>
+dbt test --select orders_enriched  # tests façon Great Expectations : paquet dbt-expectations (fork maintenu : metaplane)</code></pre>
 <h3>PySpark — lecture Parquet partitionné</h3>
 <pre><code class="lang-python">from pyspark.sql import SparkSession
 from pyspark.sql.functions import col, to_date
@@ -185,14 +188,17 @@ df = (
 (
     df.write
     .mode(&quot;overwrite&quot;)
+    # Sans ce réglage (défaut : static), overwrite efface TOUTES les partitions, même celles absentes de df.
+    # En dynamic, chaque partition présente dans df est remplacée en entier : relire des jours complets.
+    .option(&quot;partitionOverwriteMode&quot;, &quot;dynamic&quot;)
     .partitionBy(&quot;order_date&quot;)
     .parquet(&quot;s3a://datalake/processed/orders/&quot;)
 )</code></pre>
 <hr>
 <h2>5. Orchestration</h2>
 <h3>Airflow DAG — pattern recommandé</h3>
-<pre><code class="lang-python">from airflow.decorators import dag, task
-from airflow.utils.dates import days_ago
+<pre><code class="lang-python">from datetime import timedelta
+from airflow.sdk import dag, task  # Airflow 3 ; Airflow 2 (airflow.decorators) n'est plus maintenu depuis avril 2026
 from pendulum import datetime
 
 @dag(
@@ -220,7 +226,7 @@ def orders_pipeline():
 
     extract_result = extract()
     transform_result = transform(extract_result)
-    validate()  # déclenché après transform
+    transform_result &gt;&gt; validate()  # sans &gt;&gt;, validate tournerait en parallèle
 
 orders_pipeline()</code></pre>
 <p><strong>Critères de choix d'orchestrateur</strong> :</p>
@@ -233,19 +239,21 @@ orders_pipeline()</code></pre>
 <hr>
 <h2>6. Data Quality intégrée</h2>
 <p>Ne pas valider uniquement en fin de pipeline — insérer les checks à chaque étape.</p>
-<pre><code class="lang-python"># Avec Great Expectations
+<pre><code class="lang-python"># Avec Great Expectations (GX Core 1.x)
 import great_expectations as gx
+import great_expectations.expectations as gxe
 
 context = gx.get_context()
-batch = context.sources.pandas_default.read_dataframe(df)
+batch = context.data_sources.pandas_default.read_dataframe(df)
 
-suite = context.add_expectation_suite(&quot;orders_suite&quot;)
-batch.expect_column_values_to_not_be_null(&quot;order_id&quot;)
-batch.expect_column_values_to_be_between(&quot;total_amount&quot;, min_value=0, max_value=1_000_000)
-batch.expect_column_values_to_be_unique(&quot;order_id&quot;)
+suite = gx.ExpectationSuite(name=&quot;orders_suite&quot;, expectations=[
+    gxe.ExpectColumnValuesToNotBeNull(column=&quot;order_id&quot;),
+    gxe.ExpectColumnValuesToBeBetween(column=&quot;total_amount&quot;, min_value=0, max_value=1_000_000),
+    gxe.ExpectColumnValuesToBeUnique(column=&quot;order_id&quot;),
+])
 
-results = context.run_checkpoint(&quot;orders_checkpoint&quot;)
-if not results[&quot;success&quot;]:
+results = batch.validate(suite)
+if not results.success:
     raise ValueError(f&quot;Data quality failed: {results}&quot;)</code></pre>
 <hr>
 <h2>7. Storage layer</h2>
@@ -257,11 +265,11 @@ DeltaTable.forPath(spark, &quot;s3a://datalake/processed/orders/&quot;).optimize
 <hr>
 <h2>8. Monitoring et alerting</h2>
 <pre><code class="lang-python"># Mesure de fraîcheur — à exposer dans Prometheus/Datadog
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 def check_freshness(table: str, max_delay: timedelta) -&gt; bool:
-    last_updated = get_max_timestamp(table)  # requête warehouse
-    return datetime.utcnow() - last_updated &lt; max_delay</code></pre>
+    last_updated = get_max_timestamp(table)  # requête warehouse, horodatage avec fuseau
+    return datetime.now(timezone.utc) - last_updated &lt; max_delay</code></pre>
 <p>Métriques clés à suivre :</p>
 <ul>
 <li><strong>Data freshness</strong> : délai depuis la dernière mise à jour vs SLA</li>
@@ -279,7 +287,7 @@ conn.execute(&quot;&quot;&quot;
 &quot;&quot;&quot;, [run_date])</code></pre>
 <ul>
 <li><strong>Backfill</strong> : toujours prévoir <code>--start-date</code> / <code>--end-date</code> pour rejouer l'historique</li>
-<li><strong>Retry avec backoff</strong> : <code>retries=3, retry_exponential_backoff=True</code> dans Airflow</li>
+<li><strong>Retry avec backoff</strong> : <code>retries=3, retry_exponential_backoff=2.0</code> dans Airflow 3 (multiplicateur du délai)</li>
 <li><strong>Schema evolution</strong> : Iceberg/Delta Lake gèrent <code>ADD COLUMN</code> sans réécriture ; documenter la compatibilité backward/forward dans les ADRs</li>
 <li><strong>Dead-letter queue</strong> : messages Kafka non traitables → topic <code>*.dlq</code> pour traitement manuel</li>
 </ul>

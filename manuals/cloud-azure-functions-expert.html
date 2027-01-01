@@ -97,11 +97,11 @@ cp -r claude-skills-collection/skills/cloud-azure-functions-expert ~/.claude/ski
 <h1 style="margin-top:2.5rem">📖 Manuel</h1>
 <h1>Azure Functions Expert</h1>
 <h2>1. Choisir le plan d'hébergement</h2>
-<table><thead><tr><th>Plan</th><th>Cold start</th><th>Timeout max</th><th>VNET</th><th>Quand l'utiliser</th></tr></thead><tbody><tr><td>Consumption</td><td>Oui (~2-5 s .NET)</td><td>10 min</td><td>Non (outbound via NAT GW)</td><td>Workloads sporadiques, faible coût</td></tr><tr><td>Flex Consumption (2025)</td><td>Partiel</td><td>60 min</td><td>Oui</td><td>Remplacement progressif du Premium</td></tr><tr><td>Premium (EP1-EP3)</td><td>Non (pre-warm)</td><td>Illimité</td><td>Oui (inbound + outbound)</td><td>Accès ressources privées, latence critique</td></tr><tr><td>Dedicated (App Service)</td><td>Non</td><td>Illimité</td><td>Oui</td><td>Coexistence avec une App Service existante</td></tr></tbody></table>
-<p><strong>Décision rapide :</strong> accès à un VNet privé → Flex Consumption ou Premium. Latence &lt; 200 ms en P99 → Premium EP2+. Budget strict, trafic &lt; 1 M invocations/mois → Consumption.</p>
+<table><thead><tr><th>Plan</th><th>Cold start</th><th>Timeout max</th><th>VNET</th><th>Quand l'utiliser</th></tr></thead><tbody><tr><td>Flex Consumption (Linux)</td><td>Réduit (instances <em>always ready</em>)</td><td>Illimité (30 min par défaut)</td><td>Oui</td><td>Choix par défaut pour toute nouvelle app serverless</td></tr><tr><td>Consumption (ancien plan)</td><td>Oui (~2-5 s .NET)</td><td>10 min (5 par défaut)</td><td>Non</td><td>Apps existantes ; sous Linux : pas de .NET 10+, arrêt le 30/09/2028</td></tr><tr><td>Premium (EP1-EP3)</td><td>Non (pre-warm)</td><td>Illimité</td><td>Oui (inbound + outbound)</td><td>Accès ressources privées, latence critique</td></tr><tr><td>Dedicated (App Service)</td><td>Non</td><td>Illimité</td><td>Oui</td><td>Coexistence avec une App Service existante</td></tr></tbody></table>
+<p><strong>Décision rapide :</strong> accès à un VNet privé → Flex Consumption ou Premium. Latence &lt; 200 ms en P99 → Premium EP2+. Budget strict, trafic faible → Flex Consumption. Sur tous les plans, une fonction HTTP doit répondre en moins de 230 s : au-delà, Durable Functions.</p>
 <h2>2. Créer et structurer un projet</h2>
-<pre><code class="lang-bash"># .NET 8 isolated worker (modèle recommandé 2026)
-func init MyFunctionApp --worker-runtime dotnet-isolated --target-framework net8.0
+<pre><code class="lang-bash"># .NET 10 (LTS) isolated worker
+func init MyFunctionApp --worker-runtime dotnet-isolated --target-framework net10.0
 cd MyFunctionApp
 func new --name HttpTriggerExample --template &quot;HTTP trigger&quot; --authlevel anonymous
 
@@ -121,11 +121,11 @@ func start</code></pre>
 └── local.settings.json ← JAMAIS commité</code></pre>
 <h2>3. Configurer les triggers et bindings</h2>
 <p>Règle : déclarer les bindings en attributs, pas de SDK explicite dans la fonction.</p>
-<pre><code class="lang-csharp">// HTTP → Blob output binding (isolated .NET 8)
+<pre><code class="lang-csharp">// HTTP → Blob output binding (isolated) ; {name} vient de la route
 [Function(&quot;ProcessUpload&quot;)]
 [BlobOutput(&quot;output-container/{name}.json&quot;, Connection = &quot;AzureWebJobsStorage&quot;)]
 public string Run(
-    [HttpTrigger(AuthorizationLevel.Function, &quot;post&quot;)] HttpRequestData req,
+    [HttpTrigger(AuthorizationLevel.Function, &quot;post&quot;, Route = &quot;uploads/{name}&quot;)] HttpRequestData req,
     string name,
     FunctionContext context)
 {
@@ -136,7 +136,7 @@ public string Run(
 <p>Triggers courants et leurs pièges :</p>
 <table><thead><tr><th>Trigger</th><th>Piège principal</th></tr></thead><tbody><tr><td>Timer (CRON)</td><td><code>0 <em>/5 </em> * * *</code> = toutes les 5 min ; expression à 6 champs (secondes en tête)</td></tr><tr><td>Service Bus</td><td><code>maxConcurrentCalls</code> par défaut = 16 ; throttler selon la charge aval</td></tr><tr><td>Cosmos DB change feed</td><td>Checkpoint stocké dans un conteneur lease dédié — le créer avant le déploiement</td></tr><tr><td>Event Grid</td><td>Valider le webhook endpoint avec la réponse 200 + <code>validationResponse</code></td></tr><tr><td>Blob (polling)</td><td>Latence jusqu'à 10 min sur Consumption ; préférer Event Grid Blob Created</td></tr></tbody></table>
 <h2>4. Implémenter avec injection de dépendances</h2>
-<pre><code class="lang-csharp">// Program.cs — .NET 8 isolated
+<pre><code class="lang-csharp">// Program.cs — isolated worker
 var host = new HostBuilder()
     .ConfigureFunctionsWorkerDefaults(worker =&gt;
     {
@@ -145,8 +145,12 @@ var host = new HostBuilder()
     .ConfigureServices((ctx, services) =&gt;
     {
         services.AddSingleton&lt;IMyService, MyService&gt;();
-        services.AddSecretClient(new Uri(ctx.Configuration[&quot;KeyVaultUri&quot;]!));
-        services.AddApplicationInsightsTelemetryWorkerService();
+        // paquet Microsoft.Extensions.Azure
+        services.AddAzureClients(clients =&gt;
+            clients.AddSecretClient(new Uri(ctx.Configuration[&quot;KeyVaultUri&quot;]!)));
+        // Application Insights via OpenTelemetry (Microsoft.Azure.Functions.Worker.OpenTelemetry
+        // + Azure.Monitor.OpenTelemetry.Exporter)
+        services.AddOpenTelemetry().UseFunctionsWorkerDefaults().UseAzureMonitorExporter();
     })
     .Build();
 
@@ -166,16 +170,17 @@ public async Task&lt;List&lt;string&gt;&gt; Run(
 }
 
 // Attente événement externe (human-in-the-loop)
+// Délai dépassé → TaskCanceledException, à intercepter pour traiter l'absence de réponse
 var approved = await ctx.WaitForExternalEvent&lt;bool&gt;(&quot;ApprovalEvent&quot;,
     timeout: TimeSpan.FromDays(3));
 if (!approved) ctx.SetCustomStatus(&quot;Rejected&quot;);</code></pre>
 <p>Choisir le bon pattern :</p>
 <table><thead><tr><th>Besoin</th><th>Pattern Durable</th></tr></thead><tbody><tr><td>Enchaîner N étapes séquentielles</td><td>Function chaining</td></tr><tr><td>Paralléliser puis agréger</td><td>Fan-out/fan-in</td></tr><tr><td>Poller un état externe</td><td>Monitor pattern (retry avec timer)</td></tr><tr><td>Approbation humaine</td><td>External event + timeout</td></tr><tr><td>Compteurs distribués</td><td>Durable Entities</td></tr></tbody></table>
 <h2>6. Sécuriser</h2>
-<pre><code class="lang-bash"># Activer la managed identity et donner accès au Key Vault
+<pre><code class="lang-bash"># Activer la managed identity et lui donner accès au Key Vault (RBAC, défaut des nouveaux coffres)
 az functionapp identity assign --name MyFunc --resource-group MyRG
-az keyvault set-policy --name MyKV \
-  --object-id &lt;principalId&gt; --secret-permissions get list
+az role assignment create --assignee &lt;principalId&gt; --role &quot;Key Vault Secrets User&quot; \
+  --scope &quot;$(az keyvault show --name MyKV --query id --output tsv)&quot;
 
 # Référencer un secret dans App Settings (pas de code pour lire le KV)
 az functionapp config appsettings set --name MyFunc --resource-group MyRG \
@@ -188,7 +193,7 @@ az functionapp config appsettings set --name MyFunc --resource-group MyRG \
 <h2>7. Déployer</h2>
 <pre><code class="lang-yaml"># GitHub Actions — déploiement zero-downtime avec slots
 - name: Deploy to staging slot
-  uses: Azure/functions-action@v1
+  uses: Azure/functions-action@c5060b3b8bb1ebbcb531abd00c822ecbaa8ea656  # v1.5.7
   with:
     app-name: MyFunctionApp
     slot-name: staging
@@ -199,7 +204,7 @@ az functionapp config appsettings set --name MyFunc --resource-group MyRG \
     az functionapp deployment slot swap \
       --name MyFunctionApp --resource-group MyRG \
       --slot staging --target-slot production</code></pre>
-<p>Flex Consumption : pas de slots en GA (juin 2026) — utiliser des resource groups séparés staging/prod.</p>
+<p>Flex Consumption : pas de deployment slots (au 01/01/2027) — utiliser la stratégie <em>rolling updates</em> (en préversion) et une application séparée pour le staging.</p>
 <pre><code class="lang-bash"># Déploiement Bicep (IaC recommandé)
 az deployment group create \
   --resource-group MyRG \
@@ -208,30 +213,29 @@ az deployment group create \
 <h2>8. Monitorer</h2>
 <pre><code class="lang-bash"># Activer Application Insights
 az functionapp config appsettings set --name MyFunc --resource-group MyRG \
-  --settings APPLICATIONINSIGHTS_CONNECTION_STRING=&quot;&lt;connexion_string&gt;&quot;
-
-# KQL — top 5 fonctions les plus lentes (30 dernières minutes)
+  --settings APPLICATIONINSIGHTS_CONNECTION_STRING=&quot;&lt;connexion_string&gt;&quot;</code></pre>
+<pre><code class="lang-kusto">// Top 5 fonctions les plus lentes (30 dernières minutes)
 requests
 | where timestamp &gt; ago(30m)
 | summarize avg(duration), p99=percentile(duration, 99), count() by name
 | order by p99 desc | take 5</code></pre>
 <p>Métriques à alerter :</p>
-<table><thead><tr><th>Métrique</th><th>Seuil indicatif</th></tr></thead><tbody><tr><td><code>FunctionExecutionCount</code> failures</td><td>&gt; 1 % → alerte critique</td></tr><tr><td><code>InstanceCount</code> (Premium)</td><td>Proche du max configuré → scale-out</td></tr><tr><td>Cold start duration</td><td>&gt; 3 s en moyenne → passer Premium</td></tr><tr><td><code>WorkflowActionsCompleted</code> (Durable)</td><td>Stagnation → vérifier les leases</td></tr></tbody></table>
+<table><thead><tr><th>Métrique</th><th>Seuil indicatif</th></tr></thead><tbody><tr><td>Taux d'échec (<code>requests</code> avec <code>success == false</code>)</td><td>&gt; 1 % → alerte critique</td></tr><tr><td><code>InstanceCount</code> (Premium)</td><td>Proche du max configuré → scale-out</td></tr><tr><td>Cold start duration</td><td>&gt; 3 s en moyenne → passer Premium</td></tr><tr><td>Instances Durable anciennes en <code>Running</code> / <code>Pending</code></td><td>Stagnation → vérifier les leases</td></tr></tbody></table>
 <h2>Garde-fous et anti-patterns</h2>
 <ul>
 <li><strong>Ne jamais stocker d'état dans des champs statiques</strong> — les instances sont recyclées; utiliser Durable Entities, Redis ou Cosmos DB.</li>
-<li><strong>Ne pas dépasser 10 min sur Consumption</strong> (5 min avant la v4) — découper avec Durable Functions.</li>
+<li><strong>Ne pas dépasser 10 min sur Consumption</strong> (5 min par défaut, à relever dans <code>host.json</code>) — découper avec Durable Functions.</li>
 <li><strong>Éviter le polling Blob trigger sur Consumption</strong> pour des événements temps réel — latence jusqu'à 10 min; préférer Event Grid.</li>
 <li><strong>Ne pas hard-coder les connection strings</strong> — toujours passer par Application Settings + Key Vault reference.</li>
-<li><strong>Ne pas utiliser le in-process model .NET</strong> pour de nouveaux projets — déprécié, fin de support novembre 2026.</li>
+<li><strong>Ne pas utiliser le in-process model .NET</strong> — support terminé le 10 novembre 2026 ; migrer les apps restantes vers l'isolated worker.</li>
 <li><strong>Attention aux cold starts Cosmos DB change feed</strong> — le conteneur <code>leases</code> doit exister avant le premier démarrage, sinon l'exception est silencieuse.</li>
-<li><strong>Ne pas ignorer <code>maxDequeueCount</code></strong> sur les triggers Queue/Service Bus — sans DLQ configurée, les messages empoisonnés bloquent la file.</li>
+<li><strong>Surveiller les messages empoisonnés</strong> — après 5 essais (<code>maxDequeueCount</code>), un message Queue Storage part dans <code>&lt;file&gt;-poison</code> ; sur Service Bus, <code>MaxDeliveryCount</code> (10 par défaut) l'envoie en dead-letter queue. Sans alerte sur ces files, la perte passe inaperçue.</li>
 <li><strong>Éviter les <code>Task.Delay</code> dans les orchestrators Durable</strong> — utiliser <code>ctx.CreateTimer</code> pour garantir la rejouabilité.</li>
 </ul>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li>Migrer vers <strong>Flex Consumption</strong> dès que le support VNET est requis — meilleure densité et scaling que Premium à coût équivalent.</li>
-<li>Adopter le <strong>modèle isolated worker</strong> partout en .NET 8/9 — middleware, DI propre, tests unitaires sans dépendance au SDK host.</li>
+<li>Adopter le <strong>modèle isolated worker</strong> partout, en .NET 10 (LTS ; .NET 8 et 9 ne sont plus supportés depuis le 10/11/2026) — middleware, DI propre, tests unitaires sans dépendance au SDK host.</li>
 <li>Utiliser <strong>Deployment Stacks</strong> (Bicep) pour gérer les ressources Functions + Storage + APIM comme une unité atomique.</li>
 <li>Activer <strong>Managed Identity</strong> systématiquement — supprimer toutes les connection strings avec clé d'accès au profit du rôle RBAC (ex : <code>Storage Blob Data Contributor</code>).</li>
 <li>Configurer <strong>Health Check endpoint</strong> sur le Premium Plan pour le swap automatique des slots avec validation.</li>

@@ -112,7 +112,7 @@ cp -r claude-skills-collection/skills/testing-chaos-engineering-guide ~/.claude/
 </ul>
 <hr>
 <h3>3. Choisir l'outil adapté</h3>
-<table><thead><tr><th>Contexte</th><th>Outil</th><th>Installation</th></tr></thead><tbody><tr><td>Kubernetes</td><td>Litmus Chaos</td><td><code>helm install litmuschaos litmuschaos/litmus</code></td></tr><tr><td>AWS EC2/ECS</td><td>AWS Fault Injection Simulator (FIS)</td><td>Console AWS ou CLI</td></tr><tr><td>Réseau (latence/perte)</td><td>Toxiproxy</td><td><code>docker run -d -p 8474:8474 shopify/toxiproxy</code></td></tr><tr><td>Microservices génériques</td><td>Gremlin</td><td>SaaS, agent installé sur le host</td></tr><tr><td>Process kill (Linux)</td><td><code>kill</code> / <code>stress-ng</code></td><td>Natif</td></tr><tr><td>Service mesh</td><td>Istio fault injection</td><td>Config YAML sur VirtualService</td></tr></tbody></table>
+<table><thead><tr><th>Contexte</th><th>Outil</th><th>Installation</th></tr></thead><tbody><tr><td>Kubernetes</td><td>Litmus Chaos</td><td><code>helm repo add litmuschaos https://litmuschaos.github.io/litmus-helm/</code> puis <code>helm install chaos litmuschaos/litmus --namespace litmus --create-namespace</code></td></tr><tr><td>AWS EC2/ECS</td><td>AWS Fault Injection Service (FIS)</td><td>Console AWS ou CLI</td></tr><tr><td>Réseau (latence/perte)</td><td>Toxiproxy</td><td><code>docker run -d -p 127.0.0.1:8474:8474 -p 127.0.0.1:5433:5433 ghcr.io/shopify/toxiproxy</code> (API sans authentification : ne pas l'exposer)</td></tr><tr><td>Microservices génériques</td><td>Gremlin</td><td>SaaS, agent installé sur le host</td></tr><tr><td>Process kill (Linux)</td><td><code>kill</code> / <code>stress-ng</code></td><td>Natif</td></tr><tr><td>Service mesh</td><td>Istio fault injection</td><td>Config YAML sur VirtualService</td></tr></tbody></table>
 <p><strong>Critère de choix</strong> : Kubernetes → Litmus ; AWS managed → FIS ; test réseau isolé → Toxiproxy ; budget SaaS → Gremlin.</p>
 <hr>
 <h3>4. Concevoir l'expérience</h3>
@@ -131,8 +131,9 @@ metadata:
   name: pod-kill-test
   namespace: default
 spec:
+  engineState: active          # « stop » = arrêt immédiat de l'expérience
   appinfo:
-    appns: production
+    appns: staging             # production seulement après validation en staging
     applabel: &quot;app=payment-service&quot;
     appkind: deployment
   chaosServiceAccount: litmus-admin
@@ -152,12 +153,12 @@ spec:
 toxiproxy-cli create --listen 0.0.0.0:5433 --upstream db:5432 db-proxy
 
 # Ajouter 300 ms de latence
-toxiproxy-cli toxic add db-proxy -t latency -a latency=300 -a jitter=50
+toxiproxy-cli toxic add -t latency -a latency=300 -a jitter=50 db-proxy
 
 # Supprimer après le test
-toxiproxy-cli toxic remove db-proxy -n latency_downstream</code></pre>
+toxiproxy-cli toxic remove -n latency_downstream db-proxy</code></pre>
 <p>Exemple Istio (fault injection HTTP) :</p>
-<pre><code class="lang-yaml">apiVersion: networking.istio.io/v1alpha3
+<pre><code class="lang-yaml">apiVersion: networking.istio.io/v1
 kind: VirtualService
 metadata:
   name: payment-fault
@@ -220,14 +221,18 @@ Owner      : @sre-team | Sprint N+1</code></pre>
         run: |
           kubectl apply -f chaos/pod-kill-test.yaml
           sleep 60
-          kubectl get chaosresult pod-kill-test-pod-delete \
-            -o jsonpath='{.status.experimentStatus.verdict}'
+          VERDICT=$(kubectl get chaosresult pod-kill-test-pod-delete \
+            -o jsonpath='{.status.experimentStatus.verdict}')
+          echo &quot;Verdict : $VERDICT&quot;
+          [ &quot;$VERDICT&quot; = &quot;Pass&quot; ]   # sans ce test, l'étape réussit quel que soit le résultat
       - name: Assert SLO not breached
         run: |
-          ERROR_RATE=$(curl -s &quot;http://prometheus/api/v1/query&quot; \
-            --data 'query=rate(http_requests_total{status=~&quot;5..&quot;}[1m])' \
-            | jq '.data.result[0].value[1]')
-          [ $(echo &quot;$ERROR_RATE &lt; 0.01&quot; | bc) -eq 1 ]</code></pre>
+          # Part d'erreurs 5xx, et non un nombre d'erreurs par seconde
+          QUERY='(sum(rate(http_requests_total{status=~&quot;5..&quot;}[5m])) or vector(0)) / sum(rate(http_requests_total[5m]))'
+          ERROR_RATE=$(curl -sf &quot;http://prometheus/api/v1/query&quot; \
+            --data-urlencode &quot;query=$QUERY&quot; | jq -r '.data.result[0].value[1] // &quot;NaN&quot;')
+          echo &quot;Taux d'erreur : $ERROR_RATE&quot;
+          awk -v r=&quot;$ERROR_RATE&quot; 'BEGIN { exit !(r ~ /^[0-9.e+-]+$/ &amp;&amp; r + 0 &lt; 0.01) }'   # NaN = échec</code></pre>
 <hr>
 <h2>Garde-fous et anti-patterns</h2>
 <h3>Ne jamais faire</h3>

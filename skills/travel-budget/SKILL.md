@@ -75,9 +75,9 @@ Marge recommandée :
 **Formule rapide (markdown copiable)** :
 
 ```
-Total = (Hébgt + Alim + Transport + Activités + Shopping + SIM) × N_jours
-      + Vol_AR + Visa + Assurance
-      + Total × 0.15   ← marge 15 %
+Sous-total = (Hébgt + Alim + Transport + Activités + Shopping + SIM) × N_jours
+           + Vol_AR + Visa + Assurance
+Total      = Sous-total × 1,15   ← marge 15 %
 ```
 
 ---

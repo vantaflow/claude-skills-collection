@@ -99,7 +99,7 @@ cp -r claude-skills-collection/skills/dev-flutter-helper ~/.claude/skills/</div>
 <h2>1. Diagnostic initial</h2>
 <p>Avant tout, collecter :</p>
 <ul>
-<li><code>flutter --version</code> → version SDK (cible : Flutter 3.22+, Dart 3.4+)</li>
+<li><code>flutter --version</code> → version SDK (cible : la version stable courante — Flutter 3.50, Dart 3.14 au 01/01/2027, à revérifier sur https://docs.flutter.dev/release/archive)</li>
 <li><code>flutter doctor -v</code> → chaîne outils (Xcode, Android SDK, etc.)</li>
 <li>Message d'erreur complet (stack trace si disponible)</li>
 <li>Plateforme cible (Android / iOS / Web / Desktop)</li>
@@ -122,15 +122,14 @@ cp -r claude-skills-collection/skills/dev-flutter-helper ~/.claude/skills/</div>
 <p>Critère de choix : si &gt; 3 features ou &gt; 2 devs → feature-first obligatoire.</p>
 <hr>
 <h2>3. State management — décision</h2>
-<table><thead><tr><th>Taille projet</th><th>Solution recommandée</th><th>Quand éviter</th></tr></thead><tbody><tr><td>Prototype / très petit</td><td><code>Provider</code></td><td>&gt; 3 features</td></tr><tr><td>Moyen</td><td><strong>Riverpod 2.x</strong></td><td>jamais — convient toujours</td></tr><tr><td>Grande logique métier</td><td><strong>BLoC/Cubit</strong></td><td>sur-architecture sur petits cas</td></tr><tr><td>Full-stack léger</td><td><code>GetX</code></td><td>maintainability sacrifiée</td></tr></tbody></table>
+<table><thead><tr><th>Taille projet</th><th>Solution recommandée</th><th>Quand éviter</th></tr></thead><tbody><tr><td>Prototype / très petit</td><td><code>Provider</code></td><td>&gt; 3 features</td></tr><tr><td>Moyen</td><td><strong>Riverpod 3.x</strong></td><td>jamais — convient toujours</td></tr><tr><td>Grande logique métier</td><td><strong>BLoC/Cubit</strong></td><td>sur-architecture sur petits cas</td></tr><tr><td>Full-stack léger</td><td><code>GetX</code></td><td>maintainability sacrifiée</td></tr></tbody></table>
 <p><strong>Riverpod — pattern minimal fonctionnel :</strong></p>
-<pre><code class="lang-dart">// counter_provider.dart
-final counterProvider = StateNotifierProvider&lt;CounterNotifier, int&gt;(
-  (ref) =&gt; CounterNotifier(),
-);
+<pre><code class="lang-dart">// counter_provider.dart — Riverpod 3 : StateNotifierProvider est passé dans « legacy.dart »
+final counterProvider = NotifierProvider&lt;CounterNotifier, int&gt;(CounterNotifier.new);
 
-class CounterNotifier extends StateNotifier&lt;int&gt; {
-  CounterNotifier() : super(0);
+class CounterNotifier extends Notifier&lt;int&gt; {
+  @override
+  int build() =&gt; 0;
   void increment() =&gt; state++;
 }
 
@@ -182,7 +181,7 @@ ListView.builder(
 <h2>5. Navigation — GoRouter (recommandé 2025+)</h2>
 <pre><code class="lang-yaml"># pubspec.yaml
 dependencies:
-  go_router: ^14.0.0</code></pre>
+  go_router: ^18.0.0</code></pre>
 <pre><code class="lang-dart">final router = GoRouter(
   initialLocation: '/home',
   redirect: (context, state) {
@@ -207,19 +206,20 @@ context.go('/home/detail/42');
 context.push('/home/detail/42');  // ajoute au back stack</code></pre>
 <hr>
 <h2>6. Networking + modèles</h2>
-<pre><code class="lang-yaml">dependencies:
-  dio: ^5.4.0
-  retrofit: ^4.1.0
-  freezed_annotation: ^2.4.1
-  json_annotation: ^4.9.0
+<pre><code class="lang-yaml"># Versions au 01/01/2027 — à revérifier sur https://pub.dev
+dependencies:
+  dio: ^5.12.0
+  retrofit: ^4.10.0
+  freezed_annotation: ^3.1.0
+  json_annotation: ^4.12.0
 dev_dependencies:
-  build_runner: ^2.4.9
-  freezed: ^2.4.7
-  json_serializable: ^6.7.1
-  retrofit_generator: ^8.1.0</code></pre>
-<pre><code class="lang-dart">// model généré via freezed
+  build_runner: ^2.17.0
+  freezed: ^4.0.0
+  json_serializable: ^6.15.0
+  retrofit_generator: ^10.3.0</code></pre>
+<pre><code class="lang-dart">// model généré via freezed (depuis freezed 3, la classe doit être abstract ou sealed)
 @freezed
-class User with _$User {
+abstract class User with _$User {
   const factory User({
     required int id,
     required String name,
@@ -228,7 +228,7 @@ class User with _$User {
   factory User.fromJson(Map&lt;String, dynamic&gt; json) =&gt; _$UserFromJson(json);
 }
 
-// génération : flutter pub run build_runner build --delete-conflicting-outputs</code></pre>
+// génération : dart run build_runner build</code></pre>
 <p>Intercepteur Dio pour token :</p>
 <pre><code class="lang-dart">dio.interceptors.add(InterceptorsWrapper(
   onRequest: (options, handler) {
@@ -281,7 +281,8 @@ flutter build apk --split-per-abi
 flutter build ipa --release
 
 # Versions automatiques
-flutter pub version          # avec package cider</code></pre>
+dart pub global activate cider
+cider bump patch             # incrémente la version du pubspec.yaml</code></pre>
 <p>Flavors dans le code :</p>
 <pre><code class="lang-dart">const env = String.fromEnvironment('ENV', defaultValue: 'dev');</code></pre>
 <hr>

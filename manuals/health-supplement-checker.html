@@ -117,6 +117,7 @@ cp -r claude-skills-collection/skills/health-supplement-checker ~/.claude/skills
 <p>Vérifie ces catégories systématiquement :</p>
 <h3>Interactions médicamenteuses fréquentes à signaler</h3>
 <ul>
+<li><strong>Millepertuis : à vérifier en premier.</strong> Il accélère l'élimination de nombreux médicaments et leur fait perdre leur effet : pilule et autres contraceptifs hormonaux, anticoagulants, antirejet (ciclosporine, tacrolimus), antirétroviraux, digoxine. Avec un traitement en cours : ni le commencer, ni l'arrêter d'un coup sans avis du médecin ou du pharmacien.</li>
 <li><strong>Anticoagulants</strong> (warfarine, rivaroxaban) : oméga-3, gingembre, vitamine E, ail → potentiel effet additif.</li>
 <li><strong>Antidépresseurs (ISRS)</strong> : millepertuis → syndrome sérotoninergique.</li>
 <li><strong>Immunosuppresseurs</strong> : échinacée, curcuma haute dose → modulation immunitaire.</li>
@@ -135,7 +136,7 @@ cp -r claude-skills-collection/skills/health-supplement-checker ~/.claude/skills
 <p>Si l'utilisateur décrit des effets indésirables, dresse la liste des liens <strong>possibles</strong> sans conclure :</p>
 <p>Formulation recommandée :</p>
 <blockquote>« Certains utilisateurs rapportent des troubles digestifs lors d'une prise de magnésium oxyde à jeun. Passer au bisglycinate ou au malate, pris au repas, peut limiter ce désagrément — à vérifier avec votre pharmacien. »</blockquote>
-<p>Ne jamais formuler : « C'est causé par… » ou « Arrêtez ce supplément. »</p>
+<p>Ne jamais formuler : « C'est causé par… » ou « Arrêtez ce supplément » — sauf drapeau rouge (étape 6), où l'arrêt et l'avis médical sont immédiats.</p>
 <hr>
 <h2>Étape 5 — Tableau de suivi personnel</h2>
 <p>Propose ce tableau à copier-coller dans un carnet ou une app :</p>
@@ -148,8 +149,8 @@ cp -r claude-skills-collection/skills/health-supplement-checker ~/.claude/skills
 <h2>Étape 6 — Drapeaux rouges et jaunes</h2>
 <h3>Drapeaux rouges — arrêt et consultation urgente</h3>
 <ul>
-<li>Réaction allergique (urticaire, gonflement, dyspnée).</li>
-<li>Douleurs thoraciques, palpitations inhabituelles.</li>
+<li>Gonflement du visage ou de la gorge, gêne respiratoire, malaise, douleur thoracique → <strong>15 ou 112 tout de suite</strong>.</li>
+<li>Autre réaction allergique (urticaire), palpitations inhabituelles.</li>
 <li>Jaunisse, urines foncées (signe hépatique).</li>
 <li>Symptômes neurologiques nouveaux (vertiges intenses, tremblements).</li>
 </ul>
@@ -183,7 +184,7 @@ cp -r claude-skills-collection/skills/health-supplement-checker ~/.claude/skills
 <p><strong>Pièges courants :</strong></p>
 <ul>
 <li>Les &quot;études&quot; citées sur les emballages sont souvent des financements fabricants — préciser cette limite.</li>
-<li>La forme galénique change radicalement la biodisponibilité (ex. magnésium oxyde ~4% vs bisglycinate ~40%).</li>
+<li>La forme galénique change radicalement la biodisponibilité (ex. le magnésium oxyde s'absorbe moins bien que le citrate, le lactate ou le chlorure — source : NIH ODS).</li>
 <li>Les dosages &quot;naturels&quot; ne signifient pas sans risque à haute dose (ex. vitamine A, fer, vitamine D).</li>
 <li>Un supplément &quot;sans ordonnance&quot; peut interagir avec des médicaments sur ordonnance.</li>
 </ul>

@@ -110,7 +110,7 @@ cp -r claude-skills-collection/skills/agent-conflict-resolver ~/.claude/skills/<
 <h2>Workflow en 10 étapes</h2>
 <h3>1. Détecter le conflit</h3>
 <p>Implémente une couche de comparaison après chaque <code>gather</code> parallèle. Classe chaque conflit par <strong>type</strong> et <strong>sévérité</strong> avant toute action.</p>
-<table><thead><tr><th>Type</th><th>Exemple</th><th>Sévérité par défaut</th></tr></thead><tbody><tr><td><code>direct_contradiction</code></td><td>True vs False</td><td>critical</td></tr><tr><td><code>numerical_inconsistency</code></td><td>1500€ vs 2300€ (&gt;10%)</td><td>major</td></tr><tr><td><code>logical_conflict</code></td><td>Deux conclusions mutuellement exclusives</td><td>major</td></tr><tr><td><code>priority_conflict</code></td><td>Action X incompatible avec action Y</td><td>minor → critical selon domaine</td></tr></tbody></table>
+<table><thead><tr><th>Type</th><th>Exemple</th><th>Sévérité par défaut</th></tr></thead><tbody><tr><td><code>direct_contradiction</code></td><td>True vs False</td><td>critical</td></tr><tr><td><code>numerical_inconsistency</code></td><td>1500€ vs 2300€ (écart &gt;10%)</td><td>major si &gt;30%, sinon minor</td></tr><tr><td><code>logical_conflict</code></td><td>Deux conclusions mutuellement exclusives</td><td>major</td></tr><tr><td><code>priority_conflict</code></td><td>Action X incompatible avec action Y</td><td>minor → critical selon domaine</td></tr></tbody></table>
 <pre><code class="lang-python">from dataclasses import dataclass
 from typing import Any
 
@@ -126,6 +126,13 @@ class ConflictDetectionResult:
     description: str
 
 def detect_conflict(output_a: Any, agent_a: str, output_b: Any, agent_b: str) -&gt; ConflictDetectionResult:
+    # Détection booléenne — avant le numérique : en Python, bool est un sous-type de int
+    if isinstance(output_a, bool) and isinstance(output_b, bool) and output_a != output_b:
+        return ConflictDetectionResult(
+            has_conflict=True, conflict_type=&quot;direct_contradiction&quot;, severity=&quot;critical&quot;,
+            agent_a=agent_a, agent_b=agent_b, output_a=output_a, output_b=output_b,
+            description=f&quot;{agent_a} dit {output_a}, {agent_b} dit {output_b}&quot;
+        )
     # Détection numérique
     if isinstance(output_a, (int, float)) and isinstance(output_b, (int, float)):
         diff_pct = abs(output_a - output_b) / max(abs(output_a), abs(output_b), 1)
@@ -137,13 +144,6 @@ def detect_conflict(output_a: Any, agent_a: str, output_b: Any, agent_b: str) -&
                 output_a=output_a, output_b=output_b,
                 description=f&quot;Écart de {diff_pct:.1%} entre {agent_a} et {agent_b}&quot;
             )
-    # Détection booléenne
-    if isinstance(output_a, bool) and isinstance(output_b, bool) and output_a != output_b:
-        return ConflictDetectionResult(
-            has_conflict=True, conflict_type=&quot;direct_contradiction&quot;, severity=&quot;critical&quot;,
-            agent_a=agent_a, agent_b=agent_b, output_a=output_a, output_b=output_b,
-            description=f&quot;{agent_a} dit {output_a}, {agent_b} dit {output_b}&quot;
-        )
     return ConflictDetectionResult(
         has_conflict=False, conflict_type=&quot;none&quot;, severity=&quot;none&quot;,
         agent_a=agent_a, agent_b=agent_b, output_a=output_a, output_b=output_b, description=&quot;&quot;
@@ -182,8 +182,14 @@ def detect_conflict(output_a: Any, agent_a: str, output_b: Any, agent_b: str) -&
     @staticmethod
     def source_verification(conflict: ConflictDetectionResult, external_source) -&gt; dict:
         ground_truth = external_source.lookup(conflict.output_a, conflict.output_b)
-        winner = &quot;agent_a&quot; if ground_truth == conflict.output_a else &quot;agent_b&quot;
-        return {&quot;winner&quot;: winner, &quot;method&quot;: &quot;source_verification&quot;, &quot;ground_truth&quot;: ground_truth}</code></pre>
+        if ground_truth == conflict.output_a:
+            winner = &quot;agent_a&quot;
+        elif ground_truth == conflict.output_b:
+            winner = &quot;agent_b&quot;
+        else:  # les deux agents se trompent, ou la source ne répond pas
+            winner = None
+        return {&quot;winner&quot;: winner, &quot;method&quot;: &quot;source_verification&quot;, &quot;ground_truth&quot;: ground_truth,
+                &quot;needs_escalation&quot;: winner is None}</code></pre>
 <hr>
 <h3>5. Arbitrage LLM (fallback si déterministe insuffisant)</h3>
 <p>L'arbitre doit être <strong>neutre</strong> (pas un agent en conflit), idéalement un modèle plus puissant. Maximum <strong>2 rounds</strong> d'arbitrage — si le conflit persiste, escalation humaine obligatoire.</p>
@@ -276,7 +282,7 @@ Réponds en JSON strict :
 <table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Correctif</th></tr></thead><tbody><tr><td>Prendre le premier résultat (fastest-wins)</td><td>Le plus rapide n'est pas le plus fiable</td><td>Toujours comparer après gather</td></tr><tr><td>Ignorer les conflits &quot;mineurs&quot;</td><td>Révèlent des problèmes systémiques, deviennent critiques</td><td>Logger et analyser tous</td></tr><tr><td>Boucle d'arbitrage infinie</td><td>Coût exponentiel, pas de convergence</td><td>Max 2 rounds, puis escalation</td></tr><tr><td>Arbitre = agent en conflit</td><td>Biais inévitable</td><td>Toujours un agent tiers ou modèle distinct</td></tr><tr><td>Résolution sans logging</td><td>Aucun apprentissage possible</td><td>Logger systématiquement, même les triviaux</td></tr><tr><td>Merge aveugle</td><td>Produit des incohérences silencieuses</td><td>Valider la cohérence du résultat mergé</td></tr><tr><td>Score de confiance auto-déclaré comme oracle</td><td>Les agents sur-évaluent souvent leur confiance</td><td>Pondérer avec le win_rate historique</td></tr></tbody></table>
 <hr>
 <h2>Adaptation par framework</h2>
-<table><thead><tr><th>Framework</th><th>Point d'intégration recommandé</th></tr></thead><tbody><tr><td><strong>LangGraph</strong></td><td>Node <code>conflict_detector</code> + branches conditionnelles <code>resolve</code> / <code>escalate</code></td></tr><tr><td><strong>CrewAI</strong></td><td>Task de validation croisée après les tasks parallèles</td></tr><tr><td><strong>AutoGen</strong></td><td>Agent <code>ConflictResolver</code> dans le <code>GroupChat</code> avec rôle d'arbitre</td></tr><tr><td><strong>Custom asyncio</strong></td><td>Middleware de comparaison après <code>asyncio.gather(*agent_tasks)</code></td></tr><tr><td><strong>LangChain LCEL</strong></td><td>Branche <code>RunnableBranch</code> avec condition de conflit</td></tr></tbody></table>
+<table><thead><tr><th>Framework</th><th>Point d'intégration recommandé</th></tr></thead><tbody><tr><td><strong>LangGraph</strong></td><td>Node <code>conflict_detector</code> + branches conditionnelles <code>resolve</code> / <code>escalate</code></td></tr><tr><td><strong>CrewAI</strong></td><td>Task de validation croisée après les tasks parallèles</td></tr><tr><td><strong>AG2 Classic (ex-AutoGen)</strong></td><td>Agent <code>ConflictResolver</code> dans le <code>GroupChat</code> avec rôle d'arbitre</td></tr><tr><td><strong>Custom asyncio</strong></td><td>Middleware de comparaison après <code>asyncio.gather(*agent_tasks)</code></td></tr><tr><td><strong>LangChain LCEL</strong></td><td>Branche <code>RunnableBranch</code> avec condition de conflit</td></tr></tbody></table>
 <hr>
 <h2>Règles non négociables</h2>
 <ol>

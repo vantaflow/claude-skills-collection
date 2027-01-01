@@ -107,7 +107,7 @@ cp -r claude-skills-collection/skills/dev-ui-design-system-builder ~/.claude/ski
 <hr>
 <h3>2. Design Tokens — single source of truth</h3>
 <p>Définir les tokens en JSON (style-dictionary) ou en CSS custom properties.</p>
-<p><strong>Structure recommandée (style-dictionary 4.x) :</strong></p>
+<p><strong>Structure recommandée (style-dictionary 5.x ; le format DTCG <code>$value</code>/<code>$type</code> est aussi accepté) :</strong></p>
 <pre><code class="lang-json">{
   &quot;color&quot;: {
     &quot;brand&quot;: { &quot;primary&quot;: { &quot;value&quot;: &quot;#1A73E8&quot; } },
@@ -115,6 +115,8 @@ cp -r claude-skills-collection/skills/dev-ui-design-system-builder ~/.claude/ski
       &quot;100&quot;: { &quot;value&quot;: &quot;#F5F5F5&quot; },
       &quot;900&quot;: { &quot;value&quot;: &quot;#1A1A1A&quot; }
     },
+    &quot;green&quot;: { &quot;500&quot;: { &quot;value&quot;: &quot;#1E8E3E&quot; } },
+    &quot;red&quot;:   { &quot;600&quot;: { &quot;value&quot;: &quot;#D93025&quot; } },
     &quot;semantic&quot;: {
       &quot;success&quot;: { &quot;value&quot;: &quot;{color.green.500}&quot; },
       &quot;error&quot;:   { &quot;value&quot;: &quot;{color.red.600}&quot; }
@@ -150,11 +152,11 @@ cp -r claude-skills-collection/skills/dev-ui-design-system-builder ~/.claude/ski
 <p><strong>Checklist WCAG 2.1 :</strong></p>
 <ul>
 <li>Texte normal sur fond : ratio ≥ 4.5:1 (AA) ou ≥ 7:1 (AAA)</li>
-<li>Texte large (≥18px bold) : ratio ≥ 3:1</li>
+<li>Texte large (≥ 18 pt soit 24 px, ou ≥ 14 pt gras soit ~18,7 px) : ratio ≥ 3:1</li>
 <li>Composants UI et icônes : ratio ≥ 3:1</li>
 </ul>
-<pre><code class="lang-bash"># Vérification rapide
-npx @adobe/leonardo-contrast-colors --bg &quot;#FFFFFF&quot; --fg &quot;#1A73E8&quot;</code></pre>
+<pre><code class="lang-bash"># Vérification rapide (API publique de WebAIM, couleurs sans le #)
+curl -s &quot;https://webaim.org/resources/contrastchecker/?fcolor=1A73E8&amp;bcolor=FFFFFF&amp;api&quot;</code></pre>
 <p><strong>Structure de palette :</strong></p>
 <ul>
 <li>Primitifs (50–950 pour chaque teinte)</li>
@@ -203,7 +205,7 @@ interface ButtonProps {
 </ol>
 <hr>
 <h3>7. Documentation — Storybook</h3>
-<pre><code class="lang-bash">npx storybook@latest init
+<pre><code class="lang-bash">npm create storybook@latest
 # stories colocalisées : Button.stories.tsx à côté de Button.tsx</code></pre>
 <p><strong>Structure d'une story minimale :</strong></p>
 <pre><code class="lang-tsx">export default {
@@ -223,7 +225,8 @@ export const AllVariants = () =&gt; (
 <hr>
 <h3>8. Intégration Tailwind / CSS Variables</h3>
 <p><strong>Option A — Tailwind config depuis tokens :</strong></p>
-<pre><code class="lang-js">// tailwind.config.js
+<pre><code class="lang-js">// tailwind.config.js (v3 ; en v4 : bloc @theme dans le CSS, ou ce fichier chargé avec @config)
+// JSON à plat produits par Style Dictionary, pas les sources { &quot;value&quot;: … }
 module.exports = {
   theme: {
     colors: require('./tokens/colors.json'),
@@ -258,9 +261,9 @@ npm version minor -m &quot;feat(button): add loading state&quot;</code></pre>
 <h2>Références 2025-2026</h2>
 <ul>
 <li><strong>Radix UI</strong> + <strong>shadcn/ui</strong> : composants headless + copier-coller, approche recommandée pour React</li>
-<li><strong>Style Dictionary 4.x</strong> : génération multi-plateforme depuis un JSON de tokens</li>
+<li><strong>Style Dictionary 5.x</strong> : génération multi-plateforme depuis un JSON de tokens</li>
 <li><strong>Tokens Studio</strong> (Figma plugin) : sync bidirectionnel Figma ↔ repo Git</li>
-<li><strong>Storybook 8.x</strong> : test visuel, a11y, interaction testing intégrés</li>
+<li><strong>Storybook</strong> (11.x au 01/01/2027) : test visuel, a11y, interaction testing intégrés</li>
 <li><strong>WCAG 2.2</strong> (2023) : nouveaux critères focus appearance, target size minimum 24×24px</li>
 </ul>
 </article>

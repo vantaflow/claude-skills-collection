@@ -59,13 +59,17 @@ def sliding_window(messages: list, max_messages: int = 20) -> list:
 **Stratégie 2 — Summarization progressive (recommandée en production)**
 ```python
 def compress_history(messages: list, max_tokens: int, llm) -> list:
-    while count_tokens(messages) > max_tokens:
+    system = [m for m in messages if m["role"] == "system"]   # jamais résumé
+    rest = [m for m in messages if m["role"] != "system"]
+    while count_tokens(system + rest) > max_tokens and len(rest) > 2:
         # Résume la première moitié, garde la seconde intacte
-        mid = len(messages) // 2
-        summary = llm.invoke(f"Résume cette conversation en 3 phrases max :\n{format(messages[:mid])}")
-        messages = [{"role": "system", "content": f"[Résumé antérieur] {summary}"}] + messages[mid:]
-    return messages
+        mid = len(rest) // 2
+        summary = llm.invoke(f"Résume cette conversation en 3 phrases max :\n{format_messages(rest[:mid])}")
+        rest = [{"role": "user", "content": f"[Résumé antérieur] {summary}"}] + rest[mid:]
+    return system + rest
 ```
+
+Ne jamais couper entre un appel d'outil et son résultat : les API refusent un résultat d'outil orphelin.
 
 **Stratégie 3 — Importance-based pruning**
 Score chaque message (longueur, présence d'entités nommées, marqueur "IMPORTANT:"), supprime les messages au score le plus bas.
@@ -79,20 +83,23 @@ Règle : réserve **max 20 %** du budget de tokens pour la mémoire injectée.
 ### Pattern de base (ChromaDB local)
 
 ```python
+import hashlib, time
 import chromadb
 from sentence_transformers import SentenceTransformer
 
 client = chromadb.PersistentClient(path="./memory_db")
 collection = client.get_or_create_collection("agent_memory")
-model = SentenceTransformer("all-MiniLM-L6-v2")
+model = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2")  # all-MiniLM-L6-v2 : anglais seulement
 
-def remember(user_id: str, content: str, metadata: dict = {}):
+def remember(user_id: str, content: str, metadata: dict | None = None):
     vec = model.encode(content).tolist()
-    collection.add(
-        ids=[f"{user_id}_{hash(content)}"],
+    # hash() change à chaque processus Python : un SHA-256 donne un identifiant stable
+    digest = hashlib.sha256(content.encode()).hexdigest()[:16]
+    collection.upsert(
+        ids=[f"{user_id}_{digest}"],
         embeddings=[vec],
         documents=[content],
-        metadatas=[{"user_id": user_id, "ts": datetime.utcnow().isoformat(), **metadata}]
+        metadatas=[{**(metadata or {}), "user_id": user_id, "ts": time.time()}]  # epoch : filtrable avec $lt
     )
 
 def recall(user_id: str, query: str, top_k: int = 5) -> list[str]:
@@ -189,12 +196,13 @@ Sans maintenance, la mémoire se dégrade. Automatise ces opérations :
 ```python
 def compact_memories(user_id: str, llm, threshold_days: int = 30):
     # Récupérer les vieux souvenirs, les fusionner/résumer
-    old = collection.get(where={"user_id": user_id, "age_days": {"$gt": threshold_days}})
+    cutoff = time.time() - threshold_days * 86400
+    old = collection.get(where={"$and": [{"user_id": user_id}, {"ts": {"$lt": cutoff}}]})
     if len(old["documents"]) > 10:
         summary = llm.invoke(f"Résume ces souvenirs en bullet points concis :\n{old['documents']}")
-        # Supprimer les anciens, stocker le résumé
-        collection.delete(ids=old["ids"])
+        # Stocker le résumé d'abord, supprimer les anciens ensuite : pas de perte si l'écriture échoue
         remember(user_id, summary, {"type": "summary"})
+        collection.delete(ids=old["ids"])
 ```
 
 Fréquence recommandée : quotidienne pour les agents actifs, hebdomadaire pour les autres.
@@ -203,7 +211,7 @@ Fréquence recommandée : quotidienne pour les agents actifs, hebdomadaire pour 
 
 ## Anti-patterns et pièges
 
-- **Tout mémoriser** : sans filtre d'importance, le retrieval se noie dans le bruit. Applique un seuil de score de similarité minimum (ex: > 0.7) avant de stocker.
+- **Tout mémoriser** : sans filtre d'importance, le retrieval se noie dans le bruit. Filtre à l'écriture (fait durable ou non), puis applique un seuil de similarité minimum au rappel, avant d'injecter (à calibrer sur ton modèle d'embedding).
 - **Mémoire sans user_id** : mélange les données entre utilisateurs. Toujours namespaced.
 - **Souvenirs obsolètes non invalidés** : une information peut changer. Ajoute un TTL ou un champ `valid_until` ; invalide explicitement les faits remplacés.
 - **Latence retrieval synchrone** : ne bloque pas le pipeline principal. Lancer le recall en parallèle du traitement de la requête (`asyncio.gather`).

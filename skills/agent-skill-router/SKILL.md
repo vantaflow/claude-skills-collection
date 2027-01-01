@@ -48,8 +48,8 @@ Skill(skill: "dev-dotnet-csharp-advisor")
 **Parallele** (taches vraiment independantes) :
 ```
 // Lancer simultanement :
-Agent(prompt: "Utilise le skill dev-pencil-ui-designer pour generer l'ecran de login", subagent_type: "general-purpose")
-Agent(prompt: "Utilise le skill dev-system-design-helper pour l'architecture", subagent_type: "general-purpose")
+Agent(description: "Ecran de login", prompt: "Utilise le skill dev-pencil-ui-designer pour generer l'ecran de login", subagent_type: "general-purpose")
+Agent(description: "Architecture", prompt: "Utilise le skill dev-system-design-helper pour l'architecture", subagent_type: "general-purpose")
 ```
 
 ### Etape 4 — Verifier et enchainer
@@ -136,7 +136,7 @@ Apres chaque skill active :
 | "CrewAI" | `agent-crewai-expert` |
 | "LangGraph" | `agent-langgraph-designer` |
 | "AutoGen" | `agent-autogen-guide` |
-| "Semantic Kernel" | `agent-semantic-kernel-guide` |
+| "Semantic Kernel" / "Microsoft Agent Framework" | `agent-semantic-kernel-guide` |
 | "burnout" | `psy-burnout-assessment` |
 | "anxiete" / "anxiety" / "panique" | `psy-anxiety-debrief` |
 | "CV" / "curriculum vitae" | `career-cv-builder` |
@@ -318,7 +318,7 @@ Apres chaque skill active :
 | LangGraph | `agent-langgraph-designer` |
 | AutoGen | `agent-autogen-guide` |
 | Semantic Kernel | `agent-semantic-kernel-guide` |
-| OpenAI Assistants | `agent-openai-assistants-builder` |
+| Agent heberge OpenAI (Responses API, ex-Assistants) | `agent-openai-assistants-builder` |
 | Sous-agents (API, DB, fichiers, code, web) | `agent-api-caller-subagent`, `agent-database-query-subagent`, `agent-file-processor-subagent`, `agent-code-review-subagent`, `agent-web-scraper-subagent` |
 | AI workflow orchestration | `dev-ai-workflow-orchestrator` |
 | AI agent builder generique | `dev-ai-agent-builder` |

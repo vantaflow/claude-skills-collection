@@ -122,7 +122,7 @@ endpoints:
 <hr>
 <h3>4. Implémenter — snippets copiables</h3>
 <h4>ASP.NET Core 8+ (built-in <code>RateLimiter</code>)</h4>
-<pre><code class="lang-csharp">// Program.cs
+<pre><code class="lang-csharp">// Program.cs — compteurs en mémoire, propres à chaque instance (voir section 6)
 builder.Services.AddRateLimiter(opt =&gt;
 {
     opt.GlobalLimiter = PartitionedRateLimiter.Create&lt;HttpContext, string&gt;(ctx =&gt;
@@ -148,25 +148,28 @@ builder.Services.AddRateLimiter(opt =&gt;
         }, ct);
     };
 });
-// Appliquer : app.UseRateLimiter();</code></pre>
+// Appliquer APRÈS UseAuthentication(), sinon ctx.User est vide et tout est compté par IP :
+// app.UseForwardedHeaders(); app.UseAuthentication(); app.UseAuthorization(); app.UseRateLimiter();</code></pre>
 <h4>Node.js / Express (<code>express-rate-limit</code> + Redis)</h4>
-<pre><code class="lang-typescript">import rateLimit from 'express-rate-limit';
-import RedisStore from 'rate-limit-redis';
+<pre><code class="lang-typescript">import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
+import { RedisStore } from 'rate-limit-redis';
 import { createClient } from 'redis';
 
 const redis = createClient({ url: process.env.REDIS_URL });
+redis.on('error', (err) =&gt; console.error('redis', err)); // sans écouteur, une coupure arrête le process
 await redis.connect();
 
 export const apiLimiter = rateLimit({
   windowMs: 60_000,
-  max: 100,
-  standardHeaders: 'draft-7',   // RateLimit-* headers RFC 6585
+  limit: 100,                   // ex-`max`
+  standardHeaders: 'draft-7',   // en-tête RateLimit du brouillon IETF (pas encore une RFC)
   legacyHeaders: false,
-  store: new RedisStore({ sendCommand: (...args) =&gt; redis.sendCommand(args) }),
-  keyGenerator: (req) =&gt; req.user?.id ?? req.ip,
+  store: new RedisStore({ sendCommand: (...args: string[]) =&gt; redis.sendCommand(args) }),
+  // ipKeyGenerator regroupe une IPv6 par préfixe : sinon un client change d'adresse à volonté
+  keyGenerator: (req) =&gt; req.user?.id ?? ipKeyGenerator(req.ip!),
   handler: (req, res) =&gt; res.status(429).json({
     error: 'rate_limit_exceeded',
-    retry_after: Math.ceil(res.getHeader('RateLimit-Reset') as number - Date.now() / 1000)
+    retry_after: Number(res.getHeader('Retry-After')) // secondes, déjà posé par la librairie
   })
 });</code></pre>
 <h4>Redis — Token Bucket en Lua (atomique)</h4>
@@ -180,7 +183,7 @@ local bucket   = redis.call('HMGET', key, 'tokens', 'last_refill')
 local tokens   = tonumber(bucket[1]) or capacity
 local last     = tonumber(bucket[2]) or now
 
-local elapsed  = (now - last) / 1000
+local elapsed  = math.max(0, now - last) / 1000  -- horloges décalées entre instances
 tokens = math.min(capacity, tokens + elapsed * rate)
 
 if tokens &gt;= 1 then
@@ -197,13 +200,14 @@ end</code></pre>
 <pre><code class="lang-http">HTTP/1.1 200 OK
 RateLimit-Limit: 100
 RateLimit-Remaining: 43
-RateLimit-Reset: 1719230460
+RateLimit-Reset: 17
 RateLimit-Policy: 100;w=60
 
 # Sur 429 :
 HTTP/1.1 429 Too Many Requests
 Retry-After: 17
 Content-Type: application/json</code></pre>
+<p>Les <code>RateLimit-*</code> viennent d'un <a href="https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/" target="_blank" rel="noopener">brouillon IETF</a> dont la syntaxe a changé entre versions ; <code>RateLimit-Reset</code> y est un nombre de secondes restantes, pas une date. Documenter le format choisi.</p>
 <p>Utiliser <strong>RFC 9110 <code>Retry-After</code></strong> (secondes) sur tous les 429. Éviter d'exposer les compteurs précis sur les endpoints d'auth (aide les attaquants à calibrer leurs bots).</p>
 <hr>
 <h3>6. Rate limiting distribué (multi-instance / multi-région)</h3>
@@ -234,7 +238,7 @@ if (!success) return new Response(&quot;Too Many Requests&quot;, { status: 429 }
 </ul>
 <hr>
 <h2>Anti-patterns et pièges</h2>
-<table><thead><tr><th>Piège</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td>Compter par IP derrière un load balancer sans <code>X-Forwarded-For</code></td><td>Tous les clients partagent la même IP (celle du LB)</td><td>Lire <code>X-Forwarded-For</code> ou <code>CF-Connecting-IP</code> ; configurer <code>trust proxy</code></td></tr><tr><td>Fixed window sans décalage aléatoire</td><td>Thundering herd à chaque reset</td><td>Sliding window ou jitter sur le reset</td></tr><tr><td>Pas de <code>Retry-After</code> sur 429</td><td>Les clients retentent immédiatement, amplifiant la charge</td><td>Toujours retourner <code>Retry-After</code></td></tr><tr><td>Même limite pour toutes les routes</td><td>Endpoint léger et endpoint coûteux identiques</td><td>Coût variable (cost-per-request) ou limites par endpoint</td></tr><tr><td>In-memory sur instances multiples</td><td>Chaque instance a son propre compteur → 10× la limite réelle</td><td>Redis partagé obligatoire dès la deuxième instance</td></tr><tr><td>Rate limiting sans auth</td><td>L'attaquant tourne les IPs librement</td><td>Coupler auth + rate limiting ; CAPTCHA sur les endpoints publics sensibles</td></tr><tr><td>Limites trop strictes sans whitelist</td><td>Blocage des crawlers légitimes, monitoring, CI/CD</td><td>API keys internes exemptées, whitelist CIDR</td></tr></tbody></table>
+<table><thead><tr><th>Piège</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td>Compter par IP derrière un load balancer sans <code>X-Forwarded-For</code></td><td>Tous les clients partagent la même IP (celle du LB)</td><td>Lire <code>X-Forwarded-For</code> ou <code>CF-Connecting-IP</code> <strong>seulement s'ils viennent de votre proxy</strong> : sinon l'attaquant invente une IP à chaque requête. Express : <code>trust proxy</code> = nombre de proxies, jamais <code>true</code> ; ASP.NET Core : <code>KnownProxies</code></td></tr><tr><td>Fixed window sans décalage aléatoire</td><td>Thundering herd à chaque reset</td><td>Sliding window ou jitter sur le reset</td></tr><tr><td>Pas de <code>Retry-After</code> sur 429</td><td>Les clients retentent immédiatement, amplifiant la charge</td><td>Toujours retourner <code>Retry-After</code></td></tr><tr><td>Même limite pour toutes les routes</td><td>Endpoint léger et endpoint coûteux identiques</td><td>Coût variable (cost-per-request) ou limites par endpoint</td></tr><tr><td>In-memory sur instances multiples</td><td>Chaque instance a son propre compteur → 10× la limite réelle</td><td>Redis partagé obligatoire dès la deuxième instance</td></tr><tr><td>Rate limiting sans auth</td><td>L'attaquant tourne les IPs librement</td><td>Coupler auth + rate limiting ; CAPTCHA sur les endpoints publics sensibles</td></tr><tr><td>Limites trop strictes sans whitelist</td><td>Blocage des crawlers légitimes, monitoring, CI/CD</td><td>API keys internes exemptées, whitelist CIDR</td></tr></tbody></table>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>Cost-based limiting</strong> : chaque requête consomme N tokens selon sa complexité (LLM = coût élevé, <code>/ping</code> = 0).</li>

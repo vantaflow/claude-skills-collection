@@ -14,13 +14,13 @@ description: Gestion avancée du contexte pour agents IA — fenêtre de context
 
 ---
 
-## Fenêtres de contexte de référence (2026)
+## Fenêtres de contexte de référence (au 01/01/2027 — à revérifier chez chaque fournisseur)
 
 | Modèle | Fenêtre | Prompt cache natif |
 |---|---|---|
 | Claude Opus 5.6 / Sonnet 5.6 / Haiku 5.5 | 1 M tokens | Oui (Anthropic API) |
-| GPT-4o | 128 k tokens | Oui (OpenAI API) |
-| Gemini 2.0 Flash | 1 M tokens | Oui (Google AI) |
+| GPT-6.2 Sol / GPT-6 Luna | 1,05 M tokens (922 k max en entrée) | Oui (OpenAI API) |
+| Gemini Helium / Gemini 3.8 Flash | 1 M tokens | Oui (Google AI) |
 | Llama 3.3 70B | 128 k tokens | Non (self-hosted) |
 
 ---
@@ -47,10 +47,9 @@ Définis deux seuils : **alerte 80 %** (log warning), **action 90 %** (compressi
 ### 2. Compter les tokens précisément
 
 ```python
-# OpenAI / tiktoken
-import tiktoken
-enc = tiktoken.encoding_for_model("gpt-4o")
-n_tokens = len(enc.encode(text))
+# OpenAI — compte exact, outils et images compris (tiktoken : estimation locale, texte seul)
+from openai import OpenAI
+n_tokens = OpenAI().responses.input_tokens.count(model="gpt-6.2-sol", input=text).input_tokens
 
 # Anthropic SDK
 import anthropic
@@ -88,13 +87,15 @@ def build_history(messages: list[dict], max_tokens: int) -> list[dict]:
     if not older:
         return recent
 
-    summary = summarize_with_cheap_model(older)  # gpt-4o-mini, claude-haiku
+    summary = summarize_with_cheap_model(older)  # gpt-6-luna, claude-haiku-5-5
     summary_msg = {
-        "role": "system",
+        "role": "system",  # Claude : "user" (le premier message ne peut pas être "system")
         "content": f"[RÉSUMÉ DES ÉCHANGES PRÉCÉDENTS]\n{summary}"
     }
     return [summary_msg] + recent
 ```
+
+**Claude et blocs `thinking`** : sur les modèles 5.x récents (Opus 5.6, Sonnet 5.6, Haiku 5.5…), modifier ou retirer d'anciens messages invalide les blocs `thinking` qui suivent et peut renvoyer une erreur 400. En réécrivant l'historique, retirer aussi tous les blocs `thinking` conservés, ou laisser l'API compacter ([prefix checks](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks), [compaction](https://platform.claude.com/docs/en/build-with-claude/compaction)).
 
 Format du résumé attendu du modèle léger :
 ```
@@ -110,7 +111,8 @@ Ne pas injecter tous les documents au départ. Injecter uniquement ce dont la re
 
 ```python
 def inject_rag_context(query: str, vector_store, top_k=5, min_score=0.75):
-    results = vector_store.similarity_search_with_score(query, k=top_k)
+    # Score de pertinence 0..1 (similarity_search_with_score renvoie souvent une distance : plus petit = mieux)
+    results = vector_store.similarity_search_with_relevance_scores(query, k=top_k)
     relevant = [doc for doc, score in results if score >= min_score]
 
     if not relevant:
@@ -169,6 +171,8 @@ Ordre optimal d'injection dans le prompt :
   → Message utilisateur actuel
 ```
 
+Le cache de prompt s'arrête au premier bloc qui change : si le contexte RAG varie à chaque requête, le placer après l'historique, juste avant la requête courante, pour garder l'historique en cache.
+
 Utilise des délimiteurs XML explicites (`<memory>`, `<context>`, `<history>`) pour améliorer la compréhension par le modèle et faciliter le debug.
 
 ### 8. Prompt caching — activer systématiquement
@@ -189,8 +193,8 @@ messages = [
     }
 ]
 
-# OpenAI — automatique sur les 1024 premiers tokens identiques
-# Pas de configuration requise, vérifier via usage.prompt_tokens_details.cached_tokens
+# OpenAI — automatique pour un préfixe identique d'au moins 1024 tokens
+# (écriture en cache facturée 1,25x l'entrée depuis GPT-5.6) ; vérifier via usage.prompt_tokens_details.cached_tokens
 ```
 
 Le prompt caching est **rentable dès 2 appels** avec le même préfixe. Priorité : system prompt, descriptions d'outils, documents de référence.
@@ -267,7 +271,7 @@ metrics = {
 - **Informations critiques non-compressibles** : marque explicitement les segments interdits à la compression (contraintes de sécurité, instructions système, données PII déclarées). Vérifie leur présence après chaque compression.
 - **Tests de near-overflow obligatoires** : simule des conversations de 50+ tours en CI/CD. Les bugs de contexte n'apparaissent qu'à la limite, jamais en dev.
 - **Recalibrer au changement de modèle** : les coûts par token, la fenêtre disponible et la qualité de la compression changent à chaque migration de modèle. Rejoue les benchmarks.
-- **Ne jamais faire confiance au comptage approximatif** : les estimations "1 token ≈ 4 caractères" sont fausses sur du code, des langues non-latines ou du JSON. Utilise toujours `tiktoken` ou l'API de comptage native.
+- **Ne jamais faire confiance au comptage approximatif** : les estimations "1 token ≈ 4 caractères" sont fausses sur du code, des langues non-latines ou du JSON. Utilise l'API de comptage native du fournisseur ; `tiktoken` ne vaut que pour OpenAI, jamais pour Claude.
 
 
 ## Communication Rules — MANDATORY

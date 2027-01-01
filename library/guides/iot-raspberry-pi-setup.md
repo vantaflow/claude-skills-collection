@@ -26,8 +26,9 @@ Critère décisif : si le projet nécessite Docker, Python avec libs ML ou un se
 # Via CLI (Linux/macOS) avec rpi-imager ou directement dd :
 # Recommandé : rpi-imager GUI → choisir "Raspberry Pi OS Lite 64-bit" pour headless
 
-# Options à configurer AVANT flashage (bouton roue dentée dans Imager) :
-# - Hostname : monpi.local
+# Options à configurer AVANT flashage (étape « Personnalisation » d'Imager) :
+# - Nom d'utilisateur et mot de passe (il n'y a plus de compte « pi » par défaut)
+# - Hostname : monpi
 # - SSH activé, clé publique injectée
 # - Wi-Fi SSID + mot de passe
 # - Locale fr_FR, timezone Europe/Paris
@@ -35,18 +36,21 @@ Critère décisif : si le projet nécessite Docker, Python avec libs ML ou un se
 
 Choix OS :
 - **Raspberry Pi OS Lite 64-bit** : headless, léger, recommandé pour serveurs/GPIO
-- **Ubuntu Server 24.04 LTS** : si besoin snap, cloud-init, écosystème standard
+- **Ubuntu Server LTS** (24.04 ou 26.04) : si besoin snap, cloud-init, écosystème standard
 - **DietPi** : footprint minimal (~500 Mo RAM), optimisé IoT
 - **Home Assistant OS** : uniquement si dédiée domotique (ne pas mélanger)
 
 ## 3. Configuration réseau et SSH
 
 ```bash
-# Premier accès SSH
+# Premier accès SSH (pi = le nom d'utilisateur choisi dans Imager)
 ssh pi@monpi.local          # mDNS via avahi-daemon
 ssh pi@192.168.x.x          # IP fixe si mDNS indisponible
 
-# IP statique via NetworkManager (Bookworm 2023+)
+# IP statique via NetworkManager (Bookworm 2023+) — vérifier d'abord le nom exact de la connexion
+nmcli con show
+# Le "con up" final coupe la session SSH : se reconnecter sur la nouvelle adresse.
+# Une passerelle ou un masque faux rend le Pi injoignable : prévoir écran + clavier, ou une réservation DHCP sur la box
 sudo nmcli con mod "Wired connection 1" \
   ipv4.addresses 192.168.1.100/24 \
   ipv4.gateway 192.168.1.1 \
@@ -64,14 +68,18 @@ sudo nmcli con up "Wired connection 1"
 ## 4. Sécurisation (obligatoire avant exposition réseau)
 
 ```bash
-# Changer le mot de passe pi ou créer un nouvel utilisateur
-sudo adduser khalil
-sudo usermod -aG sudo khalil
+# Créer un nouvel utilisateur si besoin
+sudo adduser alice
+sudo usermod -aG sudo alice
 
-# Désactiver login par mot de passe SSH — /etc/ssh/sshd_config :
-sudo sed -i 's/^#PasswordAuthentication yes/PasswordAuthentication no/' /etc/ssh/sshd_config
-sudo sed -i 's/^#PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config
-sudo systemctl restart ssh
+# AVANT de désactiver les mots de passe : depuis le poste client, déposer la clé et tester la connexion
+#   ssh-copy-id alice@monpi.local && ssh alice@monpi.local
+
+# Désactiver login par mot de passe SSH (fichier lu avant les autres : il l'emporte)
+printf 'PasswordAuthentication no\nPermitRootLogin no\n' | sudo tee /etc/ssh/sshd_config.d/00-durcissement.conf
+sudo sshd -t && sudo systemctl restart ssh
+sudo sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '   # valeurs réellement appliquées
+# Garder cette session ouverte et tester une nouvelle connexion avant de la fermer
 
 # Pare-feu minimal
 sudo apt install -y ufw
@@ -81,8 +89,11 @@ sudo ufw allow 80/tcp    # si serveur web
 sudo ufw enable
 
 # Fail2ban
-sudo apt install -y fail2ban
-sudo systemctl enable --now fail2ban
+sudo apt install -y fail2ban python3-systemd
+# Bookworm n'a plus /var/log/auth.log : lire le journal systemd, sinon fail2ban ne démarre pas
+printf '[sshd]\nenabled = true\nbackend = systemd\n' | sudo tee /etc/fail2ban/jail.d/sshd.local
+sudo systemctl enable fail2ban && sudo systemctl restart fail2ban
+sudo fail2ban-client status sshd
 
 # Mises à jour automatiques de sécurité
 sudo apt install -y unattended-upgrades
@@ -105,25 +116,33 @@ i2cdetect -y 1
 
 ```python
 # LED clignotante — gpiozero (Pi 4/5, BCM numbering)
-from gpiozero import LED
-from time import sleep
+from gpiozero import LED, Button
+from signal import pause
 
 led = LED(17)          # GPIO17 = pin 11
-while True:
-    led.on(); sleep(0.5)
-    led.off(); sleep(0.5)
+led.blink(on_time=0.5, off_time=0.5)  # en arrière-plan
 
 # Bouton avec callback
-from gpiozero import Button
 btn = Button(18, pull_up=True)
 btn.when_pressed = lambda: print("Appui détecté")
+
+pause()                # garde le programme actif
 ```
 
 ```python
 # Lecture capteur DHT22 (température/humidité)
-import board, adafruit_dht
+# Dans un venv : pip install adafruit-circuitpython-dht
+import time
+import adafruit_dht
+import board
+
 dht = adafruit_dht.DHT22(board.D4)
-print(f"Temp: {dht.temperature}°C  Hum: {dht.humidity}%")
+while True:
+    try:
+        print(f"Temp: {dht.temperature}°C  Hum: {dht.humidity}%")
+    except RuntimeError as e:  # lecture ratée : fréquent sur ce capteur, réessayer
+        print(e)
+    time.sleep(2)
 ```
 
 ## 6. Services système avec systemd
@@ -137,8 +156,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=khalil
-WorkingDirectory=/home/khalil/monapp
+User=alice
+WorkingDirectory=/home/alice/monapp
 ExecStart=/usr/bin/python3 main.py
 Restart=on-failure
 RestartSec=5
@@ -158,16 +177,22 @@ journalctl -u monapp -f        # logs en temps réel
 ## 7. Sauvegarde carte SD
 
 ```bash
-# Sauvegarde image compressée (depuis une autre machine)
+# Sauvegarde image compressée (depuis une autre machine) — copie à chaud : arrêter avant les services qui écrivent
+# (bases de données), sinon l'image peut être incohérente. Plus sûr : carte retirée, lue sur un autre PC
 ssh pi@monpi.local "sudo dd if=/dev/mmcblk0 bs=4M status=progress" \
   | gzip > backup-$(date +%Y%m%d).img.gz
 
 # Outil recommandé : rpi-clone (sauvegarde à chaud vers autre SD/USB)
-git clone https://github.com/billw2/rpi-clone.git
+# (fork maintenu, compatible NVMe ; l'original billw2/rpi-clone ne l'est plus)
+git clone https://github.com/geerlingguy/rpi-clone.git
+sudo cp rpi-clone/rpi-clone rpi-clone/rpi-clone-setup /usr/local/sbin/
+lsblk                           # vérifier la cible : son contenu est EFFACÉ
 sudo rpi-clone sda              # clone vers /dev/sda
+```
 
-# Cron sauvegarde hebdomadaire
-0 3 * * 0 root rpi-clone -f sda >> /var/log/rpi-clone.log 2>&1
+```text
+# /etc/cron.d/rpi-clone — sauvegarde hebdomadaire (-u : sans confirmation)
+0 3 * * 0 root /usr/local/sbin/rpi-clone -u sda >> /var/log/rpi-clone.log 2>&1
 ```
 
 ## 8. Cas d'usage courants — commandes clés
@@ -176,12 +201,11 @@ sudo rpi-clone sda              # clone vers /dev/sda
 # Pi-hole (bloqueur DNS réseau local)
 curl -sSL https://install.pi-hole.net | bash
 
-# Home Assistant Supervised (sur Debian Bookworm)
-curl -Lo haos_rpi4.img.xz https://github.com/home-assistant/operating-system/releases/...
-# Mieux : flasher Home Assistant OS directement depuis Imager
+# Home Assistant : flasher Home Assistant OS directement depuis Imager, ou l'image conteneur
+# (l'installation « Supervised » n'est plus prise en charge depuis la version 2025.12)
 
-# Node-RED
-bash <(curl -sL https://raw.githubusercontent.com/node-red/linux-installers/master/deb/update-nodejs-and-nodered)
+# Node-RED (l'éditeur, port 1880, est sans mot de passe par défaut : configurer adminAuth dans settings.js)
+bash <(curl -sL https://github.com/node-red/linux-installers/releases/latest/download/install-update-nodered-deb)
 sudo systemctl enable --now nodered
 
 # Monitoring ressources
@@ -200,7 +224,7 @@ cat /sys/class/thermal/thermal_zone0/temp   # universel, /1000 = °C
 - **Ne pas couper l'alimentation brutalement** : toujours `sudo shutdown -h now`. Mettre en place un onduleur ou un bouton GPIO avec script systemd pour Pi headless.
 - **GPIO 3.3V uniquement** : les GPIOs Pi tolèrent max 3.3V. Un signal 5V (Arduino, capteur non adapté) détruit le SoC. Utiliser un level shifter.
 - **Ne pas utiliser RPi.GPIO sur Pi 5** : RPi.GPIO ne supporte pas le Pi 5 (RP1 chip). Utiliser `lgpio` ou `gpiozero` avec backend `lgpio`.
-- **Overlocking sans refroidissement** : le Pi 5 peut dépasser 85°C sans dissipateur. Activer `arm_freq=2400` uniquement avec refroidissement actif.
+- **Overlocking sans refroidissement** : le Pi 5 atteint vite sa limite sans dissipateur et réduit sa fréquence à partir de 80 °C. 2400 MHz est sa fréquence d'origine : ne dépasser cette valeur (`arm_freq`) qu'avec un refroidissement actif.
 - **Ne pas exposer SSH sur IP publique** sans fail2ban + clés. Préférer un VPN WireGuard ou Tailscale.
 - **Raspberry Pi Imager efface** : vérifier deux fois le device cible — une erreur formate le mauvais disque.
 

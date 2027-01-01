@@ -115,11 +115,12 @@ class Sample(BaseModel):
 <p>Choisir le format de stockage selon le cas d'usage :</p>
 <table><thead><tr><th>Format</th><th>Quand l'utiliser</th></tr></thead><tbody><tr><td><strong>Parquet</strong></td><td>Données tabulaires, requêtes analytiques, &gt; 100 k lignes</td></tr><tr><td><strong>JSONL</strong></td><td>Texte, NLP, LLM fine-tuning</td></tr><tr><td><strong>TFRecord / WebDataset</strong></td><td>Images/audio à grande échelle, streaming</td></tr><tr><td><strong>CSV</strong></td><td>Prototypage, petits datasets (&lt; 50 k lignes)</td></tr></tbody></table>
 <p>Collecter avec provenance :</p>
-<pre><code class="lang-bash"># Exemple : snapshot DVC d'une source API
-dvc run -n collect_api \
+<pre><code class="lang-bash"># Exemple : snapshot DVC d'une source API (dvc run n'existe plus depuis DVC 3.0)
+dvc stage add -n collect_api \
   -d scripts/collect.py \
   -o data/raw/samples.jsonl \
-  python scripts/collect.py --source api --date 2026-06-24</code></pre>
+  python scripts/collect.py --source api --date 2026-06-24
+dvc repro collect_api</code></pre>
 <p>Déduplication à la collecte (texte) :</p>
 <pre><code class="lang-python">import hashlib, json
 
@@ -134,7 +135,7 @@ with open(&quot;data/raw/samples.jsonl&quot;, &quot;w&quot;) as out:
 <h2>Étape 3 — Nettoyer et prétraiter</h2>
 <p>Pipeline type avec <strong>Pandas + Pandera</strong> :</p>
 <pre><code class="lang-python">import pandas as pd
-import pandera as pa
+import pandera.pandas as pa   # depuis pandera 0.24 ; `import pandera as pa` est déprécié
 
 schema = pa.DataFrameSchema({
     &quot;text&quot;: pa.Column(str, pa.Check(lambda s: s.str.len() &gt; 10)),
@@ -164,6 +165,8 @@ print(f&quot;Cohen's Kappa: {kappa:.3f}&quot;)</code></pre>
 <h2>Étape 5 — Augmenter les données</h2>
 <h3>Texte</h3>
 <pre><code class="lang-python"># back-translation légère avec deep-translator
+# Le texte part chez Google par une interface web non officielle : ni données personnelles ni
+# données confidentielles, et pas de gros volumes. Sinon, modèle local (ex. Helsinki-NLP/opus-mt-fr-en).
 from deep_translator import GoogleTranslator
 
 def back_translate(text, lang=&quot;es&quot;):
@@ -198,7 +201,7 @@ X_val, X_test, y_val, y_test = train_test_split(
 )
 # Résultat : 80% / 10% / 10%</code></pre>
 <p>Cas spéciaux :</p>
-<table><thead><tr><th>Cas</th><th>Stratégie</th></tr></thead><tbody><tr><td>Données temporelles</td><td>Split chronologique strict — pas de shuffle</td></tr><tr><td>Données groupées (patient, user)</td><td><code>GroupShuffleSplit</code> — un groupe = un seul split</td></tr><tr><td>Très petit dataset (&lt; 5 k)</td><td>Cross-validation k-fold stratifiée</td></tr></tbody></table>
+<table><thead><tr><th>Cas</th><th>Stratégie</th></tr></thead><tbody><tr><td>Données temporelles</td><td>Split chronologique strict — pas de shuffle</td></tr><tr><td>Données groupées (patient, user)</td><td><code>GroupShuffleSplit</code> — un groupe = un seul split</td></tr><tr><td>Très petit dataset (&lt; 5 k)</td><td>Cross-validation k-fold stratifiée, en gardant un test set à part</td></tr></tbody></table>
 <pre><code class="lang-python"># Split temporel
 df_sorted = df.sort_values(&quot;date&quot;)
 n = len(df_sorted)
@@ -208,10 +211,19 @@ test  = df_sorted.iloc[int(n*0.9):]</code></pre>
 <hr>
 <h2>Étape 7 — Valider et documenter</h2>
 <h3>Rapport de qualité automatique</h3>
-<pre><code class="lang-bash">pip install great_expectations
-great_expectations init
-great_expectations suite new  # définir les expectations
-great_expectations checkpoint run my_checkpoint  # générer le rapport HTML</code></pre>
+<pre><code class="lang-python"># pip install great_expectations — GX 1.x : tout se fait en Python, la CLI (init, suite, checkpoint) a disparu
+import great_expectations as gx
+
+context = gx.get_context()
+batch = (
+    context.data_sources.add_pandas(&quot;pandas&quot;)
+    .add_dataframe_asset(name=&quot;samples&quot;)
+    .add_batch_definition_whole_dataframe(&quot;tout&quot;)
+    .get_batch(batch_parameters={&quot;dataframe&quot;: df})
+)
+result = batch.validate(gx.expectations.ExpectColumnValuesToBeInSet(
+    column=&quot;label&quot;, value_set=[&quot;positive&quot;, &quot;negative&quot;, &quot;neutral&quot;]))
+assert result.success, result</code></pre>
 <h3>Dataset card (HuggingFace standard)</h3>
 <pre><code class="lang-yaml"># README.md du dataset (format HF)
 ---
@@ -239,17 +251,16 @@ dvc push  # stockage distant (S3, GCS, Azure…)</code></pre>
 <hr>
 <h2>Étape 8 — Maintenir et itérer</h2>
 <ul>
-<li><strong>Data drift</strong> : surveiller avec <code>evidently</code> ou <code>whylogs</code> en production</li>
+<li><strong>Data drift</strong> : surveiller avec <code>evidently</code> en production (<code>whylogs</code> n'a plus de version depuis fin 2024)</li>
 <li><strong>Active learning</strong> : remonter les exemples incertains du modèle pour re-annotation prioritaire</li>
 <li><strong>Changelog</strong> : <code>CHANGELOG.md</code> daté sur chaque version du dataset</li>
 </ul>
 <pre><code class="lang-python"># Détecter un drift de distribution (evidently)
-from evidently.report import Report
-from evidently.metric_preset import DataDriftPreset
+from evidently import Report                     # API d'evidently ≥ 0.7
+from evidently.presets import DataDriftPreset
 
-report = Report(metrics=[DataDriftPreset()])
-report.run(reference_data=df_train, current_data=df_new)
-report.save_html(&quot;drift_report.html&quot;)</code></pre>
+result = Report([DataDriftPreset()]).run(current_data=df_new, reference_data=df_train)
+result.save_html(&quot;drift_report.html&quot;)           # run() renvoie le résultat, le Report n'est qu'une configuration</code></pre>
 <hr>
 <h2>Anti-patterns et pièges</h2>
 <table><thead><tr><th>Piège</th><th>Conséquence</th><th>Remède</th></tr></thead><tbody><tr><td><strong>Data leakage</strong> : normalisation fit sur tout le dataset</td><td>Résultats gonflés, modèle inutilisable en prod</td><td>Fit scaler/encodeur uniquement sur train</td></tr><tr><td><strong>Test set contaminé</strong> : augmentation avant split</td><td>Métriques non représentatives</td><td>Toujours splitter avant d'augmenter</td></tr><tr><td><strong>Label imbalance ignoré</strong></td><td>Accuracy trompeuse, mauvaise généralisation</td><td>F1-macro, stratification, SMOTE</td></tr><tr><td><strong>Doublons cross-split</strong></td><td>Surestimation des performances</td><td>Dédupliquer avant de splitter</td></tr><tr><td><strong>Guide d'annotation vague</strong></td><td>Kappa &lt; 0.6, labels incohérents</td><td>Exemples concrets pour chaque cas-limite</td></tr><tr><td><strong>Dataset sans version</strong></td><td>Expériences non reproductibles</td><td>DVC ou LakeFS obligatoire dès le début</td></tr><tr><td><strong>Collecte sans consentement</strong></td><td>Violation RGPD, dette légale</td><td>Vérifier licences et consentements avant toute collecte</td></tr></tbody></table>

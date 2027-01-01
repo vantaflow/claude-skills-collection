@@ -1,6 +1,6 @@
 ---
 name: prompt-translator
-description: Adapte un prompt d'un modèle/plateforme à un autre en préservant l'intention. À utiliser pour porter un prompt de ChatGPT vers Claude, de Midjourney vers DALL-E, ou entre modèles. Se déclenche aussi avec "adapter pour Claude", "convertir de GPT", "porter ce prompt", "prompt Midjourney", ou toute traduction de prompt entre modèles. Also triggers on "adapt a prompt to another model", "port a prompt", "same prompt for GPT and Claude".
+description: Adapte un prompt d'un modèle/plateforme à un autre en préservant l'intention. À utiliser pour porter un prompt de ChatGPT vers Claude, de Midjourney vers GPT Image, ou entre modèles. Se déclenche aussi avec "adapter pour Claude", "convertir de GPT", "porter ce prompt", "prompt Midjourney", ou toute traduction de prompt entre modèles. Also triggers on "adapt a prompt to another model", "port a prompt", "same prompt for GPT and Claude".
 ---
 
 # Prompt Translator
@@ -10,8 +10,8 @@ description: Adapte un prompt d'un modèle/plateforme à un autre en préservant
 ### Étape 1 — Collecte des infos
 
 Demander si absent :
-- **Modèle source** (ex. `gpt-4o`, `claude-sonnet-5-6`, `midjourney v6`, `gemini-1.5-pro`)
-- **Modèle cible** (ex. `claude-opus-5-6`, `dall-e-3`, `gpt-4.1`)
+- **Modèle source** (ex. `gpt-4o`, `claude-sonnet-5-6`, `midjourney v7`, `gemini-3.8-flash`)
+- **Modèle cible** (ex. `claude-opus-5-6`, `gpt-6.2-sol`, `gpt-image-2.5-sunburst`) — vérifier qu'il est encore servi, et refuser de porter vers un modèle arrêté
 - **Prompt original complet** — system prompt + user message séparés si applicable
 - **Contexte d'usage** (API directe, playground, intégration applicative)
 
@@ -21,13 +21,16 @@ Demander si absent :
 
 Analyser selon la paire source→cible :
 
-| Dimension | GPT-4x | Claude | Gemini | Midjourney/DALL-E |
+| Dimension | GPT (5 et suivants) | Claude | Gemini (3 et suivants) | Modèles d'image |
 |---|---|---|---|---|
-| Structure préférée | Markdown, instructions linéaires | Balises XML `<role>`, `<context>`, `<instructions>` | Markdown, liste hiérarchique | Paramètres inline (`--ar`, style tokens) |
-| System prompt | `{"role":"system","content":"..."}` | `system=` param séparé | `system_instruction` | N/A |
-| Few-shot | Messages alternés user/assistant | `<examples>` XML ou messages alternés | Turns multimodaux | Tokens de style (ex. `in the style of`) |
-| Longueur optimale | ~2 000 tokens suffit | Supporte 200k, profite des instructions longues | 1M tokens, verbose ok | 77 tokens max (CLIP) |
-| Refus/guardrails | Safety layer strict, tournures à éviter | Nuancé, accepte ambiguïté si contexte clair | Modéré | Filtrage image automatique |
+| Structure préférée | Titres Markdown ou balises XML | Balises XML `<role>`, `<context>`, `<instructions>` | Balises XML ou Markdown, un seul style par prompt | Phrase descriptive ; paramètres inline chez Midjourney (`--ar`) |
+| System prompt | `instructions=` (Responses API) ou message `system`/`developer` | `system=` param séparé | `system_instruction` | N/A |
+| Few-shot | D'abord sans exemple, en ajouter si un critère manque | `<examples>` XML ou messages alternés | Recommandé, format identique entre exemples | Images de référence |
+| Contexte maximal | ~1M tokens | 1M tokens | 1M tokens | 77 tokens par encodeur CLIP (Stable Diffusion) ; bien plus pour les autres |
+| Raisonnement | Intégré, réglé par `reasoning.effort` | Intégré, réglé par `output_config.effort` | Intégré | N/A |
+| `temperature`, `top_p` | À omettre si le modèle impose la valeur par défaut | Refusés (erreur 400) | Dépréciés, ignorés ou refusés | N/A |
+
+Contexte et paramètres au 01/01/2027 — à revérifier dans la documentation de chaque fournisseur.
 
 ---
 
@@ -40,16 +43,16 @@ system: "You are a helpful assistant. Be concise."
 user: "Summarize: {{text}}"
 
 # Après (Claude)
-<system>
-Vous êtes un assistant expert en synthèse.
-<constraints>Répondez en moins de 150 mots. Langue : français.</constraints>
-</system>
-<task>Résumez le texte suivant :\n<text>{{text}}</text></task>
+system: "Vous êtes un assistant expert en synthèse. Répondez en moins de 150 mots, en français."
+user: "<text>{{text}}</text>\n\nRésumez le texte ci-dessus."
 ```
+- Le prompt système passe par le paramètre `system=` de l'API, pas dans une balise `<system>` du message
 - Remplacer les instructions implicites par des contraintes XML explicites
 - Séparer `role`, `context`, `task`, `output_format` en balises distinctes
 - Supprimer les tournures "You must never…" → préférer "Faites X" (positif)
 - `temperature` : à retirer, les modèles Claude actuels la refusent (erreur 400). Remplacer par une consigne de ton, ou une sortie structurée
+- « Think step by step », bloc `<thinking>` demandé dans la réponse : à retirer, le raisonnement est intégré. Le faire réécrire dans la réponse coûte des tokens et peut être refusé
+- Début de réponse pré-rempli (dernier message `assistant`) : refusé par les modèles Claude actuels (erreur 400) → sortie structurée (`output_config.format`)
 
 #### Claude → GPT
 ```
@@ -61,37 +64,45 @@ Vous êtes un assistant expert en synthèse.
 system: "Tu es un assistant analytique. Réponds toujours en JSON valide."
 user: "Liste les 3 points clés du texte suivant :\n\n{{text}}\n\nFormat attendu : {\"points\":[...]}"
 ```
-- Aplatir les balises XML en texte structuré Markdown
+- Les balises XML peuvent rester : OpenAI recommande titres ou balises XML pour séparer consignes et données. Les aplatir est un choix de style
 - Déplacer le format de sortie dans le message user ou en fin de system
-- Ajouter `response_format: {"type":"json_object"}` si JSON requis (API)
+- Si JSON requis, l'imposer par l'API avec un schéma : `text.format` de type `json_schema` (Responses API) ou `response_format` de type `json_schema` (Chat Completions)
 
-#### Midjourney → DALL-E 3
+#### Midjourney → GPT Image (OpenAI)
+DALL-E 2 et DALL-E 3 sont arrêtés dans l'API depuis le 12 mai 2026 : viser `gpt-image-2.5-sunburst` (précision) ou `gpt-image-2.5-flare` (rapidité).
 ```
 # Avant (Midjourney)
-/imagine a futuristic city at dusk, cyberpunk, neon lights, rainy streets --ar 16:9 --style raw --v 6.1
+/imagine a futuristic city at dusk, cyberpunk, neon lights, rainy streets --ar 16:9 --style raw --v 7
 
-# Après (DALL-E 3)
-"A wide-angle (16:9 crop) photorealistic render of a futuristic cyberpunk city at dusk.
+# Après (GPT Image)
+prompt: "A wide-angle photorealistic render of a futuristic cyberpunk city at dusk.
 Neon lights reflect on rain-slicked streets. No text, no watermark.
 Style: cinematic, high contrast, volumetric fog."
+size: "1536x864"
+quality: "high"
 ```
-- Traduire `--ar` → description de cadrage ("landscape", "portrait", "square")
-- `--style raw` → "photorealistic", "no artistic filter"
-- `--v 6` → sans équivalent, préciser "hyper-detailed, current AI render quality"
-- `--no X` → "Exclude: X" en fin de prompt DALL-E
+- Traduire `--ar` → paramètre `size` (largeur et hauteur multiples de 16, ratio entre 1:3 et 3:1), pas une phrase dans le prompt
+- `--style raw` / `--raw` → "photorealistic", "natural lighting, no stylization"
+- `--v` → aucun équivalent, à supprimer
+- `--no X` → décrire l'exclusion dans le prompt ("no X")
 
 #### Midjourney → Stable Diffusion / Flux
 ```
 # Avant
 /imagine portrait of a samurai, bokeh, 85mm lens --ar 2:3 --style raw
 
-# Après (SD/Flux — positive + negative)
-positive: "portrait of a samurai, bokeh background, 85mm lens, photorealistic, sharp focus, 2:3 ratio"
+# Après — Stable Diffusion (positive + negative)
+positive: "portrait of a samurai, bokeh background, 85mm lens, photorealistic, sharp focus"
 negative: "blurry, cartoon, anime, watermark, low quality, deformed hands"
+width x height: 832x1216
+
+# Après — Flux (pas de prompt négatif)
+prompt: "Photorealistic portrait of a samurai, 85mm lens, soft bokeh background, crisp focus, natural hands"
+width x height: 832x1216
 ```
-- Toujours générer un prompt négatif explicite
-- Ajouter des tokens de qualité : `masterpiece, best quality, 8k`
-- Préciser le sampler si connu : `DPM++ 2M Karras`, `Euler a`
+- Le ratio se règle par les dimensions de l'image, jamais dans le texte du prompt
+- **Stable Diffusion** : prompt négatif utile ; sampler si connu (`DPM++ 2M Karras`, `Euler a`) ; `masterpiece, best quality` ne sert que sur les modèles SD 1.5 / SDXL entraînés avec ces étiquettes
+- **Flux** : les prompts négatifs ne sont pas pris en charge (FLUX.2 pro et max) ; décrire ce qu'on veut ("sharp focus" au lieu de "not blurry"), en phrases naturelles
 
 ---
 
@@ -99,7 +110,7 @@ negative: "blurry, cartoon, anime, watermark, low quality, deformed hands"
 
 Fournir :
 1. **Prompt final copier-coller** (code block, sans explication mélangée)
-2. **Paramètres API** si applicable (temperature, max_tokens, response_format)
+2. **Paramètres API** si applicable (effort de raisonnement, max_tokens, format de sortie structurée)
 
 Exemple de bloc livrable :
 ```python
@@ -107,8 +118,8 @@ Exemple de bloc livrable :
 response = client.messages.create(
     model="claude-opus-5-6",
     max_tokens=16000,
-    system="<role>Expert en synthèse</role>",
-    messages=[{"role": "user", "content": "<task>Résumez : {{text}}</task>"}]
+    system="Vous êtes un expert en synthèse.",
+    messages=[{"role": "user", "content": f"<text>{text}</text>\n\nRésumez le texte ci-dessus."}]
 )
 ```
 
@@ -117,10 +128,10 @@ response = client.messages.create(
 ### Étape 5 — Notes de migration
 
 Signaler systématiquement :
-- **Fonctionnalités perdues** (ex. vision GPT-4V → pas de vision en mode text-only Claude)
-- **Fonctionnalités gagnées** (ex. contexte 1M Claude vs 128k GPT)
+- **Fonctionnalités perdues** (ex. prompt négatif Stable Diffusion → absent de Flux ; génération d'image GPT → Claude n'en produit pas, mais il lit les images)
+- **Fonctionnalités gagnées** (ex. contexte 1M de Claude face aux 128k de GPT-4o)
 - **Comportements différents** : ton par défaut, verbosité, format JSON natif
-- **Paramètres à ajuster** : `top_p`, `temperature`, seeds image
+- **Paramètres à ajuster** : effort de raisonnement, longueur maximale ; `top_p` et `temperature` à retirer le plus souvent ; seeds image
 - **Tests recommandés** : 3 à 5 inputs représentatifs avant de valider la migration
 
 ---
@@ -130,24 +141,28 @@ Signaler systématiquement :
 | Anti-pattern | Problème | Correctif |
 |---|---|---|
 | Copier-coller le prompt sans adaptation | Format inadapté, résultats dégradés | Toujours appliquer les règles de structure cible |
-| Traduire `--ar` par rien | DALL-E ignore le ratio, image carrée | Ajouter le ratio en texte ("landscape 16:9") |
-| Garder les balises XML pour GPT | GPT les lit comme texte littéral | Aplatir en Markdown |
-| Omettre le prompt négatif pour SD/Flux | Artefacts visuels fréquents | Prompt négatif obligatoire |
-| Ignorer les limites de tokens Midjourney | Prompt tronqué silencieusement à 77 tokens | Compresser le prompt, tester le token count |
+| Traduire `--ar` par rien | Format par défaut, souvent carré | Régler la taille par paramètre (`size`, ou largeur × hauteur) |
+| Envoyer un prompt négatif à Flux | Ignoré, ou erreur d'API | Reformuler en positif |
+| Omettre le prompt négatif pour Stable Diffusion | Artefacts visuels fréquents | Prompt négatif explicite |
+| Ignorer la limite de CLIP (Stable Diffusion) | Prompt tronqué silencieusement à 77 tokens | Essentiel en tête de prompt, tester le token count |
 | `system` vide pour Claude | Comportement générique, pas de persona | Toujours renseigner `system=` |
-| Temperature identique sans vérifier l'échelle | Gemini 0.0–2.0 ≠ Claude 0.0–1.0 | Normaliser selon l'échelle cible |
+| Recopier `temperature` d'un modèle à l'autre | Erreur 400 (Claude), paramètre ignoré ou refusé (Gemini récent) | La retirer, guider par la consigne et l'effort |
 
 ---
 
-## Paires de traduction courantes (2026)
+## Paires de traduction courantes (au 01/01/2027)
+
+`gpt-4o`, `gpt-4o-mini` et `gpt-4.1` s'arrêtent le 14 janvier 2027 ; Gemini 2.0 et 2.5 (Pro, Flash) ont passé leur date d'arrêt et Gemini 1.5 n'est plus au catalogue. Ce sont des sources à migrer, pas des cibles.
 
 | Source | Cible | Effort | Notes |
 |---|---|---|---|
-| GPT-4o | Claude Opus/Sonnet | Faible | Structurer en XML, gain sur longs contextes |
-| Claude 5.x | GPT-4.1 | Faible | Aplatir XML → Markdown |
-| Midjourney v6 | DALL-E 3 | Moyen | Perte des paramètres fins de style |
-| Midjourney v6 | Flux / SD 3.5 | Moyen | Nécessite prompt négatif |
-| GPT-4o | Gemini 1.5/2.0 | Faible | Adapter `system` → `system_instruction` |
+| GPT-4o / GPT-4.1 | GPT-6 (Luna, Terra, Sol) | Faible | Retirer `temperature` et « step by step », régler `reasoning.effort` |
+| GPT-4o | Claude Opus/Sonnet | Faible | Structurer en XML, retirer `temperature` |
+| Claude 5.x | GPT-6 | Faible | XML conservable, adapter le format de sortie |
+| Midjourney v7/v8 | GPT Image 2.5 | Moyen | Perte des paramètres fins de style |
+| Midjourney v7/v8 | Stable Diffusion 3.5 | Moyen | Ajouter un prompt négatif |
+| Midjourney v7/v8 | Flux | Moyen | Phrases naturelles, sans prompt négatif |
+| GPT-4o | Gemini 3.x / 4 | Faible | Adapter `system` → `system_instruction` |
 | Gemini | Claude | Faible | Ajouter XML, séparer system/user |
 
 

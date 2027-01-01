@@ -105,23 +105,23 @@ hostnamectl                   # résumé complet (distro, kernel, arch)</code></
 <table><thead><tr><th>Distro</th><th>Package manager</th><th>Dépôts config</th></tr></thead><tbody><tr><td>Debian / Ubuntu</td><td><code>apt</code></td><td><code>/etc/apt/sources.list.d/</code></td></tr><tr><td>RHEL / CentOS / Rocky</td><td><code>dnf</code> (ou <code>yum</code>)</td><td><code>/etc/yum.repos.d/*.repo</code></td></tr><tr><td>Arch / Manjaro</td><td><code>pacman</code></td><td><code>/etc/pacman.conf</code></td></tr><tr><td>Alpine</td><td><code>apk</code></td><td><code>/etc/apk/repositories</code></td></tr></tbody></table>
 <hr>
 <h2>2. Gestion des utilisateurs et groupes</h2>
-<pre><code class="lang-bash"># Créer un utilisateur avec home + shell + groupe primaire
-useradd -m -s /bin/bash -G sudo khalil
-passwd khalil
+<pre><code class="lang-bash"># Créer un utilisateur avec home + shell + groupe secondaire sudo (RHEL : wheel)
+useradd -m -s /bin/bash -G sudo alice
+passwd alice
 
 # Modifier un utilisateur existant (ajouter un groupe secondaire)
-usermod -aG docker khalil          # -a crucial : append, pas remplace
+usermod -aG docker alice          # -a crucial : append, pas remplace
 
 # Supprimer sans effacer le home (safer)
-userdel khalil
+userdel alice
 # Supprimer avec home
-userdel -r khalil
+userdel -r alice
 
 # Inspecter
-id khalil                          # uid, gid, groupes
-getent passwd khalil               # entrée dans /etc/passwd
-chage -l khalil                    # expiration du mot de passe</code></pre>
-<p><strong>Piège</strong> : <code>usermod -G docker khalil</code> SANS <code>-a</code> remplace tous les groupes secondaires — préférer toujours <code>-aG</code>.</p>
+id alice                          # uid, gid, groupes
+getent passwd alice               # entrée dans /etc/passwd
+chage -l alice                    # expiration du mot de passe</code></pre>
+<p><strong>Piège</strong> : <code>usermod -G docker alice</code> SANS <code>-a</code> remplace tous les groupes secondaires — préférer toujours <code>-aG</code>.</p>
 <hr>
 <h2>3. Permissions et ACL</h2>
 <pre><code class="lang-bash"># Notation octale — mnémonique : owner/group/others
@@ -133,7 +133,7 @@ chmod u+x,g-w fichier
 chmod o= fichier       # retire tout accès aux autres
 
 # Changement de propriétaire
-chown khalil:devteam fichier
+chown alice:devteam fichier
 chown -R www-data:www-data /var/www/   # récursif
 
 # Bits spéciaux
@@ -149,7 +149,7 @@ getfacl /deploy/</code></pre>
 <hr>
 <h2>4. Gestion des services (systemd)</h2>
 <pre><code class="lang-bash">systemctl status nginx
-systemctl start | stop | restart | reload nginx
+systemctl restart nginx         # ou start, stop, reload
 
 # Activer au démarrage
 systemctl enable nginx
@@ -168,18 +168,19 @@ systemctl daemon-reload         # après tout changement de unit file</code></pr
 <h2>5. Planification des tâches (cron + systemd timers)</h2>
 <pre><code class="lang-bash"># Éditer la crontab de l'utilisateur courant
 crontab -e
-# Syntaxe : min heure jour_mois mois jour_semaine commande
-0 2 * * *  /opt/scripts/backup.sh &gt;&gt; /var/log/backup.log 2&gt;&amp;1
-*/5 * * * * /usr/bin/check-health.sh   # toutes les 5 min
 
 # Cron système
 ls /etc/cron.{d,daily,weekly,monthly}/
 
 # Vérifier les logs cron
-grep CRON /var/log/syslog | tail -20
-journalctl -t CRON -n 50</code></pre>
+journalctl -t CRON -n 50
+grep CRON /var/log/syslog | tail -20   # seulement si rsyslog est installé</code></pre>
+<pre><code class="lang-text"># Syntaxe : min heure jour_mois mois jour_semaine commande
+0 2 * * *  /opt/scripts/backup.sh &gt;&gt; /var/log/backup.log 2&gt;&amp;1
+# toutes les 5 min
+*/5 * * * * /usr/bin/check-health.sh</code></pre>
 <p><strong>Alternative moderne</strong> — systemd timer (plus flexible, logs dans journald) :</p>
-<pre><code class="lang-ini"># /etc/systemd/system/backup.timer
+<pre><code class="lang-ini"># /etc/systemd/system/backup.timer — lance backup.service (même nom, à créer aussi)
 [Timer]
 OnCalendar=*-*-* 02:00:00
 Persistent=true
@@ -215,10 +216,12 @@ journalctl -p err -n 50             # erreurs uniquement
 journalctl --since &quot;2026-06-24 08:00&quot;
 journalctl -k                        # messages kernel (dmesg via journald)
 
-# Logs fichiers classiques
+# Logs fichiers classiques (absents si rsyslog n'est pas installé, cas de Debian 12+ ; RHEL : /var/log/messages et /var/log/secure)
 tail -f /var/log/syslog
 tail -f /var/log/auth.log            # tentatives SSH, sudo
-grep &quot;Failed password&quot; /var/log/auth.log | awk '{print $11}' | sort | uniq -c | sort -rn
+
+# Échecs SSH par IP (unité ssh sur Debian/Ubuntu, sshd sur RHEL)
+journalctl -u ssh -u sshd --no-pager | grep &quot;Failed password&quot; | grep -oE 'from [0-9a-fA-F.:]+' | sort | uniq -c | sort -rn
 
 # Rotation des logs — forcer un cycle
 logrotate -f /etc/logrotate.d/nginx</code></pre>
@@ -228,26 +231,27 @@ logrotate -f /etc/logrotate.d/nginx</code></pre>
 du -sh /var/log/* | sort -rh | head -10   # top gros répertoires
 lsblk -f                            # disques, partitions, FS, UUID
 
-# Monter un disque
-blkid /dev/sdb1                     # obtenir UUID
-echo &quot;UUID=xxxx /data ext4 defaults,nofail 0 2&quot; &gt;&gt; /etc/fstab
-mount -a                            # tester le fstab
-
-# Créer un FS et monter
+# 1. Disque NEUF seulement : créer le système de fichiers
+#    (mkfs EFFACE tout ; vérifier avant avec lsblk -f que la partition est bien vide)
 mkfs.ext4 /dev/sdb1
-mkdir /data &amp;&amp; mount /dev/sdb1 /data
+
+# 2. Monter au démarrage
+blkid /dev/sdb1                     # obtenir UUID
+mkdir -p /data
+echo &quot;UUID=xxxx /data ext4 defaults,nofail 0 2&quot; &gt;&gt; /etc/fstab
+findmnt --verify &amp;&amp; mount -a        # tester le fstab
 
 # Santé disque
 smartctl -a /dev/sda                # SMART complet
 smartctl -t short /dev/sda          # lancer un test rapide</code></pre>
 <hr>
 <h2>Garde-fous et anti-patterns</h2>
-<table><thead><tr><th>Risque</th><th>Ce qu'il ne faut PAS faire</th><th>Bonne pratique</th></tr></thead><tbody><tr><td>Destruction de permissions</td><td><code>chmod -R 777 /</code></td><td>Tester sur un sous-dossier, vérifier avec <code>namei</code></td></tr><tr><td>Perte de groupes secondaires</td><td><code>usermod -G groupe user</code></td><td>Toujours <code>usermod -aG groupe user</code></td></tr><tr><td>Coupure SSH</td><td>Modifier <code>/etc/ssh/sshd_config</code> sans <code>sshd -t</code></td><td><code>sshd -t &amp;&amp; systemctl reload sshd</code></td></tr><tr><td>Fstab cassé au reboot</td><td>Ajouter une entrée sans tester</td><td><code>mount -a</code> avant de rebooter</td></tr><tr><td>Suppression paquet système</td><td><code>apt remove --purge systemd</code></td><td><code>apt-get --simulate remove paquet</code> d'abord</td></tr><tr><td>Root direct</td><td><code>su -</code> en routine</td><td><code>sudo -i</code> ou <code>sudo commande</code> — auditabilité</td></tr><tr><td>Cron silencieux</td><td>Pas de redirection de sortie</td><td><code>cmd &gt;&gt; /var/log/job.log 2&gt;&amp;1</code></td></tr></tbody></table>
+<table><thead><tr><th>Risque</th><th>Ce qu'il ne faut PAS faire</th><th>Bonne pratique</th></tr></thead><tbody><tr><td>Destruction de permissions</td><td><code>chmod -R 777 /</code></td><td>Tester sur un sous-dossier, vérifier avec <code>namei</code></td></tr><tr><td>Perte de groupes secondaires</td><td><code>usermod -G groupe user</code></td><td>Toujours <code>usermod -aG groupe user</code></td></tr><tr><td>Coupure SSH</td><td>Modifier <code>/etc/ssh/sshd_config</code> sans <code>sshd -t</code></td><td><code>sshd -t &amp;&amp; systemctl reload ssh</code> (RHEL : <code>sshd</code>), session ouverte gardée</td></tr><tr><td>Fstab cassé au reboot</td><td>Ajouter une entrée sans tester</td><td><code>mount -a</code> avant de rebooter</td></tr><tr><td>Suppression paquet système</td><td><code>apt remove --purge systemd</code></td><td><code>apt-get --simulate remove paquet</code> d'abord</td></tr><tr><td>Root direct</td><td><code>su -</code> en routine</td><td><code>sudo -i</code> ou <code>sudo commande</code> — auditabilité</td></tr><tr><td>Cron silencieux</td><td>Pas de redirection de sortie</td><td><code>cmd &gt;&gt; /var/log/job.log 2&gt;&amp;1</code></td></tr></tbody></table>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
 <li><strong>Sauvegarde avant modif</strong> : <code>cp /etc/nginx/nginx.conf{,.bak-$(date +%F)}</code> — pattern idempotent.</li>
-<li><strong>Sudo minimal</strong> : configurer <code>/etc/sudoers.d/khalil</code> avec <code>NOPASSWD</code> uniquement sur les commandes explicites, pas <code>ALL</code>.</li>
+<li><strong>Sudo minimal</strong> : configurer <code>/etc/sudoers.d/alice</code> (via <code>visudo -f</code>) avec <code>NOPASSWD</code> uniquement sur les commandes explicites, pas <code>ALL</code>.</li>
 <li><strong>Auditd</strong> : activer <code>auditd</code> sur les serveurs de production (<code>apt install auditd</code>), écrire des règles sur <code>/etc/shadow</code>, <code>/etc/passwd</code>, exécutions <code>sudo</code>.</li>
 <li><strong>Gestion de configuration</strong> : toute modification manuelle doit être rejouable via Ansible/Puppet — traiter le serveur comme immutable.</li>
 <li><strong>Mises à jour de sécurité automatiques</strong> : activer <code>unattended-upgrades</code> (Debian) ou <code>dnf-automatic</code> (RHEL) en mode security-only.</li>

@@ -116,20 +116,19 @@ cp -r claude-skills-collection/skills/dev-integration-test-builder ~/.claude/ski
 <pre><code class="lang-csharp">// NuGet : Testcontainers, Testcontainers.PostgreSql
 public class PostgresFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder()
-        .WithImage(&quot;postgres:16-alpine&quot;)
-        .Build();
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder(&quot;postgres:16-alpine&quot;).Build();
 
     public string ConnectionString =&gt; _db.GetConnectionString();
 
+    // xUnit v2 ; en xUnit v3, ces deux méthodes renvoient ValueTask
     public Task InitializeAsync() =&gt; _db.StartAsync();
-    public Task DisposeAsync() =&gt; _db.StopAsync();
+    public Task DisposeAsync() =&gt; _db.DisposeAsync().AsTask();
 }</code></pre>
 <p><strong>Testcontainers — Node.js (Jest/Vitest)</strong></p>
-<pre><code class="lang-ts">// npm i testcontainers
-import { PostgreSqlContainer } from &quot;@testcontainers/postgresql&quot;;
+<pre><code class="lang-ts">// npm i -D @testcontainers/postgresql
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from &quot;@testcontainers/postgresql&quot;;
 let container: StartedPostgreSqlContainer;
-beforeAll(async () =&gt; { container = await new PostgreSqlContainer().start(); });
+beforeAll(async () =&gt; { container = await new PostgreSqlContainer(&quot;postgres:16-alpine&quot;).start(); }, 60_000);
 afterAll(async () =&gt; { await container.stop(); });</code></pre>
 <p><strong>Base in-memory (EF Core) — acceptable pour tests ultra-rapides uniquement</strong></p>
 <pre><code class="lang-csharp">services.AddDbContext&lt;AppDbContext&gt;(o =&gt; o.UseInMemoryDatabase(&quot;test_&quot; + Guid.NewGuid()));
@@ -139,7 +138,7 @@ afterAll(async () =&gt; { await container.stop(); });</code></pre>
 <p><strong>.NET — WebApplicationFactory</strong></p>
 <pre><code class="lang-csharp">public class ApiFixture : WebApplicationFactory&lt;Program&gt;, IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder().Build();
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder(&quot;postgres:16-alpine&quot;).Build();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -152,8 +151,19 @@ afterAll(async () =&gt; { await container.stop(); });</code></pre>
         });
     }
 
-    public async Task InitializeAsync() =&gt; await _db.StartAsync();
-    public new async Task DisposeAsync() =&gt; await _db.StopAsync();
+    public async Task InitializeAsync()
+    {
+        await _db.StartAsync();
+        // Créer le schéma avec les vraies migrations, sinon la base de test est vide
+        using var scope = Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService&lt;AppDbContext&gt;().Database.MigrateAsync();
+    }
+
+    public new async Task DisposeAsync()
+    {
+        await base.DisposeAsync();
+        await _db.DisposeAsync();
+    }
 }</code></pre>
 <p><strong>Python FastAPI</strong></p>
 <pre><code class="lang-python"># pip install httpx pytest-asyncio
@@ -188,8 +198,7 @@ describe(&quot;POST /orders&quot;, () =&gt; {
 var user = new UserBuilder().WithRole(&quot;admin&quot;).WithEmail(&quot;test@example.com&quot;).Build();
 await dbContext.Users.AddAsync(user);
 await dbContext.SaveChangesAsync();</code></pre>
-<pre><code class="lang-sql">-- Rollback via transaction xUnit
-// Utiliser Respawn (NuGet) pour un truncate rapide entre tests
+<pre><code class="lang-csharp">// Utiliser Respawn (NuGet) pour un truncate rapide entre tests
 var respawner = await Respawner.CreateAsync(connection, new RespawnerOptions
 {
     DbAdapter = DbAdapter.Postgres,
@@ -199,6 +208,7 @@ await respawner.ResetAsync(connection);</code></pre>
 <hr>
 <h3>5. Écrire les scénarios d'intégration</h3>
 <p>Structure d'un test : <strong>Arrange → Act → Assert → Cleanup</strong></p>
+<p><code>.Should()</code> vient de FluentAssertions, dont la version 8+ est <strong>payante pour un usage commercial</strong> : rester en 7.x, ou prendre AwesomeAssertions (fork libre) ou Shouldly.</p>
 <pre><code class="lang-csharp">[Fact]
 public async Task CreateOrder_ValidPayload_Returns201AndPersists()
 {
@@ -239,7 +249,11 @@ server.Given(Request.Create().WithPath(&quot;/payments/charge&quot;).UsingPost()
 // Injecter l'URL dans la config de test
 builder.UseSetting(&quot;PaymentService:BaseUrl&quot;, server.Url);</code></pre>
 <p><strong>LocalStack (AWS S3, SQS) via Testcontainers</strong></p>
-<pre><code class="lang-csharp">var localstack = new LocalStackBuilder().WithServices(Service.S3, Service.SQS).Build();
+<pre><code class="lang-csharp">// Depuis le 23/03/2026, les images récentes demandent un compte et un jeton, même en CI ;
+// sinon figer la 4.14.0, dernière sans jeton (plus de correctifs)
+var localstack = new LocalStackBuilder(&quot;localstack/localstack:4.14.0&quot;)
+    .WithEnvironment(&quot;SERVICES&quot;, &quot;s3,sqs&quot;)
+    .Build();
 await localstack.StartAsync();</code></pre>
 <hr>
 <h3>7. Contract testing avec Pact</h3>

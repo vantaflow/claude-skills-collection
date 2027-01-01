@@ -137,7 +137,7 @@ await page.get_by_role(&quot;button&quot;, name=&quot;Valider&quot;).click()
 await page.click(&quot;.btn-primary:nth-child(2)&quot;)</code></pre>
 <h3>4. Configurer les déclencheurs</h3>
 <table><thead><tr><th>Type</th><th>Outil / Exemple</th></tr></thead><tbody><tr><td>Timer/Cron</td><td><code>0 8 * * 1-5</code> — chaque matin ouvré à 8h</td></tr><tr><td>Webhook entrant</td><td>FastAPI <code>POST /webhook/{event_type}</code></td></tr><tr><td>Email reçu</td><td>IMAP IDLE ou SendGrid Inbound Parse</td></tr><tr><td>Changement DB</td><td>PostgreSQL <code>LISTEN/NOTIFY</code> ou CDC Debezium</td></tr><tr><td>Upload fichier</td><td>S3 Event Notification → Lambda → queue</td></tr></tbody></table>
-<p>Implémenter le <strong>debouncing</strong> pour éviter les doubles déclenchements :</p>
+<p>Filtrer les déclenchements répétés d'une même source. Ce filtre <strong>ignore</strong> tout événement arrivé dans l'intervalle : mettre l'identifiant de l'événement dans <code>key</code>, sinon un second événement légitime est perdu. Valable pour un seul processus ; à plusieurs, Redis <code>SET NX EX</code> :</p>
 <pre><code class="lang-python">LAST_TRIGGER: dict[str, float] = {}
 MIN_INTERVAL = 5.0  # secondes
 
@@ -194,10 +194,15 @@ else:
 <li><strong>Idempotence</strong> : chaque action doit être réexécutable sans effet de bord. Utiliser un <code>idempotency_key</code> (UUID de la commande, hash de l'événement).</li>
 </ul>
 <pre><code class="lang-python">def process_payment(order_id: str, idempotency_key: str):
-    if db.exists(f&quot;payment:{idempotency_key}&quot;):
-        return db.get(f&quot;payment:{idempotency_key}&quot;)  # résultat déjà calculé
-    result = payment_gateway.charge(order_id)
-    db.set(f&quot;payment:{idempotency_key}&quot;, result, ex=86400)
+    done = db.get(f&quot;payment:{idempotency_key}&quot;)
+    if done:
+        return done  # résultat déjà calculé
+    # Réservation atomique (SET NX) : sans elle, deux exécutions simultanées débitent deux fois
+    if not db.set(f&quot;payment-lock:{idempotency_key}&quot;, &quot;1&quot;, nx=True, ex=300):
+        raise RetryLater(&quot;paiement déjà en cours&quot;)
+    # La clé va AUSSI au prestataire : c'est elle qui protège si on plante entre le débit et l'écriture
+    result = payment_gateway.charge(order_id, idempotency_key=idempotency_key)
+    db.set(f&quot;payment:{idempotency_key}&quot;, result)   # à garder en base durable, sans expiration courte
     return result</code></pre>
 <h3>8. Monitorer et améliorer</h3>
 <p>KPIs à collecter :</p>

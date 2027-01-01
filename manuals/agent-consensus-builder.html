@@ -102,7 +102,7 @@ cp -r claude-skills-collection/skills/agent-consensus-builder ~/.claude/skills/<
 <hr>
 <h2>Workflow en 10 étapes</h2>
 <h3>1. Qualifier la décision</h3>
-<p>Avant de lancer quoi que ce soit, score la décision sur 3 axes (0–3 chacun) :</p>
+<p>Avant de lancer quoi que ce soit, score la décision sur 3 axes :</p>
 <pre><code class="lang-python">def consensus_necessity_score(decision: dict) -&gt; int:
     score = 0
     if decision[&quot;is_reversible&quot;] is False: score += 2
@@ -164,6 +164,7 @@ def borda_count(rankings: list[list[str]]) -&gt; str:
     {&quot;role&quot;: &quot;neutral_analyst&quot;,&quot;temperature&quot;: 0.3, &quot;framing&quot;: &quot;Évalue objectivement chaque option.&quot;},
 ]
 # Règle : jamais 2 agents avec le même role + temperature + framing</code></pre>
+<p><strong><code>temperature</code> n'est plus réglable partout</strong> : Claude (4.7 et suivants) refuse toute valeur non par défaut (erreur 400), et des modèles de raisonnement OpenAI aussi. Ne pas envoyer le paramètre à ces modèles et différencier par rôle, framing, contexte partiel ou modèle.</p>
 <h3>5. Lancer les agents en parallèle (Round 1)</h3>
 <pre><code class="lang-python">import asyncio
 
@@ -197,7 +198,7 @@ async def run_vote(agents: list, question: str, options: list[str]) -&gt; list[d
 <p>Priorité décroissante :</p>
 <ol>
 <li><strong>Tiebreaker déterministe</strong> : option la plus conservatrice/sûre gagne (pas de hasard)</li>
-<li><strong>Moderator agent</strong> : agent supplémentaire invoqué avec le dossier complet (temperature=0.0)</li>
+<li><strong>Moderator agent</strong> : agent supplémentaire invoqué avec le dossier complet (temperature=0.0 si le modèle l'accepte)</li>
 <li><strong>Escalation humaine</strong> : présenter les options avec pro/contra à un humain</li>
 <li><strong>Random + logging explicite</strong> : dernier recours, jamais silencieux</li>
 </ol>
@@ -268,7 +269,7 @@ def build_audit_log(session_id: str, question: str, options: list,
 # Stocke en base ou fichier JSON — indispensable pour débugger les désaccords récurrents</code></pre>
 <hr>
 <h2>Intégration par framework</h2>
-<table><thead><tr><th>Framework</th><th>Pattern recommandé</th></tr></thead><tbody><tr><td><strong>LangGraph</strong></td><td>Nodes parallèles (<code>fan-out</code>) → nœud d'agrégation conditionnel</td></tr><tr><td><strong>AutoGen</strong></td><td><code>GroupChat</code> avec <code>speaker_selection=&quot;round_robin&quot;</code>, <code>GroupChatManager</code> comme modérateur</td></tr><tr><td><strong>CrewAI</strong></td><td><code>Crew</code> avec agents aux rôles distincts, <code>Process.hierarchical</code> pour le modérateur</td></tr><tr><td><strong>Custom asyncio</strong></td><td><code>asyncio.gather</code> + fonctions d'agrégation ci-dessus</td></tr></tbody></table>
+<table><thead><tr><th>Framework</th><th>Pattern recommandé</th></tr></thead><tbody><tr><td><strong>LangGraph</strong></td><td>Nodes parallèles (<code>fan-out</code>) → nœud d'agrégation conditionnel</td></tr><tr><td><strong>AG2 Classic (ex-AutoGen)</strong></td><td><code>GroupChat</code> avec <code>speaker_selection_method=&quot;round_robin&quot;</code>, <code>GroupChatManager</code> comme modérateur</td></tr><tr><td><strong>CrewAI</strong></td><td><code>Crew</code> avec agents aux rôles distincts, <code>Process.hierarchical</code> pour le modérateur</td></tr><tr><td><strong>Custom asyncio</strong></td><td><code>asyncio.gather</code> + fonctions d'agrégation ci-dessus</td></tr></tbody></table>
 <hr>
 <h2>Anti-patterns et pièges</h2>
 <table><thead><tr><th>Anti-pattern</th><th>Pourquoi c'est un problème</th><th>Correctif</th></tr></thead><tbody><tr><td>Agents identiques (même prompt+temp)</td><td>Redondance, pas de diversité, amplifie les biais</td><td>Différencier rôle, température, framing</td></tr><tr><td>Consensus sur faits vérifiables</td><td>Hallucinations collectives amplifiées</td><td>Chercher la réponse avec des outils</td></tr><tr><td>Ignorer le minority report</td><td>Risques critiques souvent portés par la minorité</td><td>Logger et présenter les dissenting opinions</td></tr><tr><td>&gt;3 rounds de débat</td><td>Convergence nulle, coûts exponentiels</td><td>Limite stricte à 3 rounds</td></tr><tr><td>Ajuster le seuil après le vote</td><td>Biais de confirmation, résultat non fiable</td><td>Définir le seuil avant de lancer</td></tr><tr><td>Nombre pair d'agents</td><td>Deadlock structurel fréquent</td><td>Toujours 3, 5 ou 7 agents</td></tr><tr><td>Agents tous avec confidence=1.0</td><td>Le weighted vote perd tout intérêt</td><td>Forcer les agents à exprimer leur incertitude</td></tr></tbody></table>

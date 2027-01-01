@@ -101,14 +101,18 @@ cp -r claude-skills-collection/skills/marketing-analytics-interpreter ~/.claude/
 <p><strong>GA4 — Debug View en temps réel :</strong></p>
 <pre><code>GA4 Admin → DebugView → déclencher les événements manuellement sur le site</code></pre>
 <p><strong>Vérifier la déduplication des pages vues (gtag.js vs GTM doublon fréquent) :</strong></p>
-<pre><code class="lang-js">// Ouvrir la console navigateur sur le site et chercher :
-window.dataLayer.filter(e =&gt; e.event === 'gtm.pageview')
-// Si count &gt; 1 par page → doublon à corriger dans GTM</code></pre>
+<pre><code class="lang-js">// Console navigateur, après chargement de la page : envois GA4 contenant un page_view
+performance.getEntriesByType('resource')
+  .filter(r =&gt; r.name.includes('/g/collect') &amp;&amp; r.name.includes('en=page_view')).length
+// &gt; 1 pour une seule page vue → doublon à corriger (gtag.js et GTM actifs en même temps) ;
+// GA4 regroupe parfois ses envois : confirmer dans DebugView</code></pre>
 <p><strong>Filtrer le trafic interne dans GA4 :</strong></p>
-<pre><code>Admin → Flux de données → Définir des filtres IP internes</code></pre>
+<pre><code>1. Admin → Flux de données → flux Web → Configurer les paramètres de la balise → Plus → Définir le trafic interne (règle IP)
+2. Admin → Filtres de données → passer le filtre « Internal Traffic » de « Test » à « Actif »
+   (sans l'étape 2, rien n'est filtré ; une fois actif, les données exclues sont perdues définitivement)</code></pre>
 <p><strong>Matomo — vérifier le tracking tag :</strong></p>
 <pre><code class="lang-js">// Console navigateur → Network → filtrer &quot;matomo.php&quot; ou &quot;piwik.php&quot;
-// Réponse 204 = OK ; 0 hit = tag absent ou bloqué</code></pre>
+// Réponse 200 ou 204 = OK ; 0 hit = tag absent ou bloqué</code></pre>
 <p>Critères de validation minimaux avant analyse :</p>
 <ul>
 <li>Taux de rebond GA4 cohérent (&lt; 80 % pour la plupart des sites e-commerce)</li>
@@ -117,8 +121,8 @@ window.dataLayer.filter(e =&gt; e.event === 'gtm.pageview')
 </ul>
 <hr>
 <h2>2. Définir les conversions et leur valeur</h2>
-<p>Configurer les événements clés dans GA4 (anciennement &quot;objectifs&quot;) :</p>
-<pre><code>Admin → Événements → Cocher &quot;Marquer comme conversion&quot;</code></pre>
+<p>Configurer les événements clés dans GA4 (appelés « conversions » jusqu'en mars 2024 ; « conversion » désigne désormais l'événement clé importé dans Google Ads) :</p>
+<pre><code>Admin → Affichage des données → Événements → &quot;Marquer comme événement clé&quot;</code></pre>
 <p>Exemples d'événements standards à activer :</p>
 <table><thead><tr><th>Événement GA4</th><th>Déclencheur recommandé</th></tr></thead><tbody><tr><td><code>purchase</code></td><td>Page de confirmation commande</td></tr><tr><td><code>generate_lead</code></td><td>Soumission formulaire contact</td></tr><tr><td><code>sign_up</code></td><td>Création de compte réussie</td></tr><tr><td><code>file_download</code></td><td>Clic sur lien PDF/ZIP</td></tr></tbody></table>
 <p><strong>Matomo — objectifs :</strong></p>
@@ -130,15 +134,15 @@ window.dataLayer.filter(e =&gt; e.event === 'gtm.pageview')
 <p>Métriques à comparer par canal (Source / Support) :</p>
 <ul>
 <li>Sessions, Utilisateurs</li>
-<li>Taux d'engagement (≠ bounce rate GA4 = sessions avec interaction &gt; 10 s ou 2 pages)</li>
+<li>Taux d'engagement (sessions de plus de 10 s, ou avec un événement clé, ou avec au moins 2 pages vues ; le taux de rebond GA4 est son complément à 100 %)</li>
 <li>Taux de conversion par canal</li>
 <li>Revenus / valeur de conversion</li>
 </ul>
-<p><strong>Query Looker Studio pour comparer canaux :</strong></p>
-<pre><code class="lang-sql">-- Dimension : Session default channel group
--- Métriques : Sessions, Conversions, Revenue
--- Filtre : Date range = 30 derniers jours
--- Tri : Revenue DESC</code></pre>
+<p><strong>Tableau Data Studio (nom repris par Looker Studio en avril 2026) pour comparer canaux :</strong></p>
+<pre><code class="lang-text">Dimension : Session default channel group
+Métriques : Sessions, Key events, Total revenue
+Période   : 30 derniers jours
+Tri       : Total revenue, décroissant</code></pre>
 <p>Critère de décision : un canal avec un taux de conversion &gt; 2× la moyenne mérite un budget supplémentaire. Un canal &lt; 0,5× la moyenne mérite une analyse de qualité d'audience.</p>
 <hr>
 <h2>4. Analyser le comportement et les funnels</h2>
@@ -157,8 +161,8 @@ window.dataLayer.filter(e =&gt; e.event === 'gtm.pageview')
 <p><strong>GA4 — Créer un segment &quot;Acheteurs récurrents&quot; :</strong></p>
 <pre><code>Explorer → Segments → Nouveau → Critère : purchase count &gt; 1</code></pre>
 <p><strong>Matomo — Segment API :</strong></p>
-<pre><code>URL Matomo API :
-?module=API&amp;method=SegmentEditor.add
+<pre><code>API Matomo, en POST (le jeton ne doit pas figurer dans l'URL, donc dans les logs) :
+module=API&amp;method=SegmentEditor.add&amp;idSite=1
 &amp;name=Acheteurs&amp;definition=visitConvertedGoalId==1
 &amp;token_auth=VOTRE_TOKEN</code></pre>
 <p>Segments prioritaires à créer :</p>
@@ -170,7 +174,7 @@ window.dataLayer.filter(e =&gt; e.event === 'gtm.pageview')
 </ol>
 <hr>
 <h2>6. Construire des dashboards actionnables</h2>
-<p><strong>Looker Studio — connexion GA4 :</strong></p>
+<p><strong>Data Studio (ex-Looker Studio) — connexion GA4 :</strong></p>
 <pre><code>Créer rapport → Ajouter source → Google Analytics 4 → Sélectionner propriété</code></pre>
 <p>Structure recommandée pour un dashboard e-commerce :</p>
 <ol>
@@ -180,7 +184,7 @@ window.dataLayer.filter(e =&gt; e.event === 'gtm.pageview')
 <li><strong>Conversion</strong> : Funnel visuel, taux d'abandon par étape, valeur panier moyen</li>
 </ol>
 <p>Automatiser l'envoi hebdomadaire :</p>
-<pre><code>Looker Studio → Planifier une livraison → Email → Chaque lundi 08h00</code></pre>
+<pre><code>Data Studio → Planifier une livraison → Email → Chaque lundi 08h00</code></pre>
 <hr>
 <h2>7. Interpréter les anomalies</h2>
 <p>Checklist face à un pic ou une chute de trafic :</p>
@@ -192,7 +196,8 @@ window.dataLayer.filter(e =&gt; e.event === 'gtm.pageview')
 <li>[ ] Vérifier si le changement touche UN canal spécifique → problème de source vs. problème site</li>
 </ul>
 <p><strong>Détecter une pénalité Google dans Search Console :</strong></p>
-<pre><code>Performance → Comparer → Sélectionner date de chute → Filtrer par requête / page</code></pre>
+<pre><code>Sécurité et actions manuelles → Actions manuelles   (seul endroit où une pénalité est annoncée)
+Performance → Comparer → Sélectionner date de chute → Filtrer par requête / page   (baisse algorithmique)</code></pre>
 <hr>
 <h2>8. Tests A/B et itération</h2>
 <p>Règle statistique minimale avant de conclure un test :</p>
@@ -204,7 +209,7 @@ window.dataLayer.filter(e =&gt; e.event === 'gtm.pageview')
 <p><strong>Outils recommandés :</strong></p>
 <ul>
 <li>Google Optimize est arrêté — utiliser <strong>VWO</strong>, <strong>AB Tasty</strong>, ou <strong>Statsig</strong></li>
-<li>Matomo intègre A/B Testing natif (plugin disponible)</li>
+<li>Matomo propose l'A/B Testing (module payant, inclus dans certaines offres Cloud)</li>
 </ul>
 <p>Calculateur de significativité rapide (Python) :</p>
 <pre><code class="lang-python">from scipy import stats
@@ -217,20 +222,23 @@ chi2, p, dof, _ = stats.chi2_contingency([
 print(f&quot;p-value: {p:.4f} — {'Significatif' if p &lt; 0.05 else 'Non significatif'}&quot;)</code></pre>
 <hr>
 <h2>Anti-patterns et pièges fréquents</h2>
-<table><thead><tr><th>Piège</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td>Analyser sans filtrer le trafic interne</td><td>KPIs gonflés artificiellement</td><td>Filtre IP dans GA4 Admin</td></tr><tr><td>Conclure sur &lt; 100 conversions</td><td>Faux positifs en A/B test</td><td>Attendre volume suffisant</td></tr><tr><td>Comparer des périodes avec différents jours fériés</td><td>Tendances biaisées</td><td>Toujours comparer semaine vs. semaine</td></tr><tr><td>Ignorer le samplage GA4 sur grandes plages</td><td>Données approximatives</td><td>Réduire la fenêtre ou utiliser BigQuery Export</td></tr><tr><td>Fusionner sessions cross-device sans User ID</td><td>Parcours fragmentés</td><td>Activer le reporting &quot;Identity Space&quot; (User-ID + Device)</td></tr><tr><td>Oublier le consentement RGPD</td><td>Données manquantes + risque légal</td><td>Configurer Consent Mode v2 dans GTM</td></tr></tbody></table>
-<p><strong>GA4 Consent Mode v2 (obligatoire depuis mars 2024) :</strong></p>
-<pre><code class="lang-js">gtag('consent', 'default', {
+<table><thead><tr><th>Piège</th><th>Conséquence</th><th>Correction</th></tr></thead><tbody><tr><td>Analyser sans filtrer le trafic interne</td><td>KPIs gonflés artificiellement</td><td>Filtre IP dans GA4 Admin</td></tr><tr><td>Conclure sur &lt; 100 conversions</td><td>Faux positifs en A/B test</td><td>Attendre volume suffisant</td></tr><tr><td>Comparer des périodes avec différents jours fériés</td><td>Tendances biaisées</td><td>Toujours comparer semaine vs. semaine</td></tr><tr><td>Ignorer le samplage GA4 sur grandes plages</td><td>Données approximatives</td><td>Réduire la fenêtre ou utiliser BigQuery Export</td></tr><tr><td>Fusionner sessions cross-device sans User ID</td><td>Parcours fragmentés</td><td>Admin → Identité pour le reporting : « Mélangée » ou « Observée » (User-ID puis appareil)</td></tr><tr><td>Oublier le consentement RGPD</td><td>Données manquantes + risque légal</td><td>Configurer Consent Mode v2 dans GTM</td></tr></tbody></table>
+<p><strong>GA4 Consent Mode v2 (exigé par Google depuis mars 2024 pour la mesure et la personnalisation publicitaires dans l'EEE) :</strong></p>
+<pre><code class="lang-js">// Avant tout autre appel gtag / GTM
+gtag('consent', 'default', {
   analytics_storage: 'denied',
   ad_storage: 'denied',
+  ad_user_data: 'denied',         // ajoutés par la v2
+  ad_personalization: 'denied',
   wait_for_update: 500
 });
-// Après acceptation CMP :
+// Après choix dans la CMP, n'accorder que ce qui a été accepté :
 gtag('consent', 'update', { analytics_storage: 'granted' });</code></pre>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>BigQuery Export GA4</strong> : activer l'export gratuit vers BigQuery pour toutes les propriétés — permet les analyses SQL sur données brutes non samplées</li>
-<li><strong>Server-side tagging</strong> (GTM SS) : contourne les bloqueurs de pubs, améliore la précision des données first-party</li>
+<li><strong>BigQuery Export GA4</strong> : activer l'export vers BigQuery (gratuit côté GA4, 1 million d'événements par jour au plus sur une propriété standard ; stockage et requêtes BigQuery facturés au-delà du bac à sable) — permet les analyses SQL sur données brutes non samplées</li>
+<li><strong>Server-side tagging</strong> (GTM SS) : améliore la précision et le contrôle des données first-party ; ne dispense pas du consentement</li>
 <li><strong>Modélisation de conversion GA4</strong> : depuis 2024, GA4 modélise les conversions non consenties — vérifier que ce paramètre est cohérent avec votre politique RGPD</li>
 <li><strong>Matomo Cloud vs. On-premise</strong> : préférer on-premise pour les données sensibles ou les secteurs régulés (santé, finance)</li>
 <li>Documenter chaque changement de tracking avec une annotation dans GA4 et dans un changelog partagé (Notion, Confluence)</li>

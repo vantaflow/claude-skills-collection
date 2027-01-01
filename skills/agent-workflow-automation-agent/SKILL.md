@@ -71,7 +71,7 @@ await page.click(".btn-primary:nth-child(2)")
 | Changement DB | PostgreSQL `LISTEN/NOTIFY` ou CDC Debezium |
 | Upload fichier | S3 Event Notification → Lambda → queue |
 
-Implémenter le **debouncing** pour éviter les doubles déclenchements :
+Filtrer les déclenchements répétés d'une même source. Ce filtre **ignore** tout événement arrivé dans l'intervalle : mettre l'identifiant de l'événement dans `key`, sinon un second événement légitime est perdu. Valable pour un seul processus ; à plusieurs, Redis `SET NX EX` :
 ```python
 LAST_TRIGGER: dict[str, float] = {}
 MIN_INTERVAL = 5.0  # secondes
@@ -138,10 +138,15 @@ else:
 
 ```python
 def process_payment(order_id: str, idempotency_key: str):
-    if db.exists(f"payment:{idempotency_key}"):
-        return db.get(f"payment:{idempotency_key}")  # résultat déjà calculé
-    result = payment_gateway.charge(order_id)
-    db.set(f"payment:{idempotency_key}", result, ex=86400)
+    done = db.get(f"payment:{idempotency_key}")
+    if done:
+        return done  # résultat déjà calculé
+    # Réservation atomique (SET NX) : sans elle, deux exécutions simultanées débitent deux fois
+    if not db.set(f"payment-lock:{idempotency_key}", "1", nx=True, ex=300):
+        raise RetryLater("paiement déjà en cours")
+    # La clé va AUSSI au prestataire : c'est elle qui protège si on plante entre le débit et l'écriture
+    result = payment_gateway.charge(order_id, idempotency_key=idempotency_key)
+    db.set(f"payment:{idempotency_key}", result)   # à garder en base durable, sans expiration courte
     return result
 ```
 

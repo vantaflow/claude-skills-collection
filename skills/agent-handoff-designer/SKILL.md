@@ -70,12 +70,15 @@ class HandoffContext:
     hop_count: int = 0
     handoff_chain: list[str] = field(default_factory=list)
 
-def package_context(history: list, source: str, target: str, reason: str) -> HandoffContext:
+def package_context(history: list, source: str, target: str, reason: str,
+                    previous: HandoffContext | None = None) -> HandoffContext:
+    # previous = contexte reçu au hop précédent : sans lui, correlation_id et compteurs
+    # repartiraient de zéro et les gardes anti-boucle ne se déclencheraient jamais
     summary  = summarize_conversation(history)     # appel LLM interne
     facts    = extract_key_facts(history)
     ref      = store_context_snapshot(history)     # Redis / DynamoDB / mémoire partagée
     return HandoffContext(
-        correlation_id=str(uuid.uuid4()),
+        correlation_id=previous.correlation_id if previous else str(uuid.uuid4()),
         source_agent=source, target_agent=target,
         handoff_reason=reason,
         conversation_summary=summary,
@@ -84,7 +87,8 @@ def package_context(history: list, source: str, target: str, reason: str) -> Han
         task_progress={},
         user_preferences={},
         context_ref=ref,
-        handoff_chain=[source],
+        hop_count=previous.hop_count if previous else 0,
+        handoff_chain=list(previous.handoff_chain) if previous else [source],
     )
 ```
 
@@ -170,16 +174,21 @@ def billing_router(state):
     return Command(goto="default_node")
 ```
 
-**OpenAI Assistants** — partage le `thread_id`, annule le run courant, démarre un run sur l'assistant cible :
+**OpenAI Agents SDK** (`pip install openai-agents`) — déclare les agents cibles dans `handoffs` ; `handoff(agent, input_filter=...)` contrôle le contexte transmis :
 
 ```python
-client.beta.threads.runs.cancel(thread_id=tid, run_id=rid)
-new_run = client.beta.threads.runs.create(thread_id=tid, assistant_id=TARGET_ASST_ID)
+from agents import Agent, Runner
+
+billing = Agent(name="Billing agent", handoff_description="Factures et paiements")
+triage  = Agent(name="Triage agent", handoffs=[billing])
+result  = Runner.run_sync(triage, user_message)
 ```
 
-**CrewAI** — `Agent.delegate(task, agent=target_agent)` + inject le contexte dans la description de la tâche.
+L'API Assistants (`client.beta.threads`, `assistant_id`) a été arrêtée le 26/08/2026 : migrer vers la Responses API et la Conversations API ([guide](https://developers.openai.com/api/docs/assistants/migration)).
 
-**Google A2A (2026)** — expose un `AgentCard` avec `capabilities`, envoie un `Task` JSON via POST `/tasks/send` avec `metadata.handoff_context`.
+**CrewAI** — `allow_delegation=True` sur l'agent source : il reçoit l'outil « Delegate work to coworker » (tâche, contexte, agent cible). Il n'y a pas de méthode `Agent.delegate()`.
+
+**A2A 1.0** — expose un `AgentCard` avec ses `skills`, envoie un `SendMessage` (JSON-RPC, en-tête `A2A-Version: 1.0`) avec `message.metadata.handoff_context` ; voir `a2a-protocol-guide`.
 
 ---
 

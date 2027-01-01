@@ -40,7 +40,7 @@ Critères d'action :
 | Signal | Seuil | Action |
 |--------|-------|--------|
 | `mean_exec_time` | > 100 ms | Analyser plan + index |
-| `bloat_pct` | > 20 % | VACUUM FULL ou pg_repack |
+| `bloat_pct` (lignes mortes) | > 20 % | `VACUUM (ANALYZE)` et autovacuum plus fréquent ; réécrire la table (`pg_repack`) seulement si l'espace disque doit être rendu |
 | `cache_hit_ratio` | < 99 % | Augmenter `shared_buffers` |
 | `seq_scan` élevé | > 1 k/min sur grande table | Créer un index |
 
@@ -83,8 +83,9 @@ CREATE TABLE events (
     payload JSONB
 ) PARTITION BY RANGE (occurred_at);
 
-CREATE TABLE events_2025 PARTITION OF events
-    FOR VALUES FROM ('2025-01-01') TO ('2026-01-01');
+CREATE TABLE events_2027 PARTITION OF events
+    FOR VALUES FROM ('2027-01-01') TO ('2028-01-01');
+-- Sans partition pour une date, l'INSERT échoue : créer les suivantes à l'avance, ou une partition DEFAULT
 
 -- Activer partition pruning (défaut ON depuis PG 11)
 SET enable_partition_pruning = on;
@@ -112,7 +113,7 @@ max_parallel_workers_per_gather = 4
 max_parallel_workers = 8
 ```
 
-> Appliquer via `ALTER SYSTEM SET param = val;` + `SELECT pg_reload_conf();` (sans redémarrage pour la plupart).
+> Appliquer via `ALTER SYSTEM SET param = val;` + `SELECT pg_reload_conf();` (sans redémarrage pour la plupart ; `shared_buffers`, `wal_buffers`, `max_connections` et `archive_mode` exigent un redémarrage).
 
 ### 6. VACUUM et autovacuum
 ```sql
@@ -121,6 +122,7 @@ VACUUM (ANALYZE, VERBOSE) ma_table;
 
 -- VACUUM FULL (bloquant ! utiliser pg_repack en production)
 -- pg_repack -t ma_table -d mabase
+-- PostgreSQL 19+ : REPACK (CONCURRENTLY) ma_table;
 
 -- Ajuster autovacuum par table (évite de le désactiver globalement)
 ALTER TABLE ma_table SET (
@@ -140,10 +142,12 @@ pg_restore -d mabase_restore --no-owner --no-acl mabase_20260624.dump
 
 # Backup physique (streaming, recommandé production)
 pg_basebackup -h localhost -U replicator -D /mnt/backup/base -Ft -z -Xs -P
+```
 
-# Point-in-time recovery : activer WAL archivage
+```ini
+# postgresql.conf — point-in-time recovery : activer l'archivage des WAL (sans écraser un segment existant)
 archive_mode = on
-archive_command = 'cp %p /mnt/wal_archive/%f'
+archive_command = 'test ! -f /mnt/wal_archive/%f && cp %p /mnt/wal_archive/%f'
 ```
 
 Stratégie recommandée : `pgBackRest` pour la gestion des WAL, rétention et restore PITR automatisés.

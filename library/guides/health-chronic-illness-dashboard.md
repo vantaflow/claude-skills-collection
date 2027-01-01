@@ -53,8 +53,8 @@ Génère les trois tableaux suivants. Remplis les colonnes avec les données fou
 
 | Date | Mesure | Valeur | Cible médicale | Statut | Notes |
 |------|--------|--------|----------------|--------|-------|
-| — | HbA1c | — | < 7 % | — | — |
-| — | Glycémie à jeun | — | 0,7–1,0 g/L | — | — |
+| — | HbA1c | — | fixée par le médecin (souvent ≤ 7 %) | — | — |
+| — | Glycémie à jeun | — | fixée par le médecin | — | — |
 
 *(Adapter les lignes à la pathologie : TSH, tension systolique/diastolique, DEP, créatinine, cholestérol LDL, etc.)*
 
@@ -153,7 +153,7 @@ Propose à l'utilisateur de remplir la section "Questions pour le médecin" ense
 
 ## Rappel professionnel
 
-> Ce tableau de bord est un outil d'**organisation personnelle**. Il ne remplace pas le jugement clinique de votre médecin. Toute valeur hors cible, symptôme nouveau ou question sur votre traitement doit être discutée avec un professionnel de santé qualifié. En cas de doute urgent, contactez votre médecin ou le 15 (SAMU).
+> Ce tableau de bord est un outil d'**organisation personnelle**. Il ne remplace pas le jugement clinique de votre médecin. Toute valeur hors cible, symptôme nouveau ou question sur votre traitement doit être discutée avec un professionnel de santé qualifié. En cas de douleur thoracique, de gêne respiratoire (crise d'asthme qui ne cède pas au traitement de secours), de confusion ou de malaise, appelez le 15 (SAMU) ou le 112 sans attendre.
 
 
 ## Communication Rules

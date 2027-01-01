@@ -9,8 +9,8 @@ description: Design et implémentation de systèmes de tool calling pour agents 
 
 | Situation | Pattern recommandé |
 |---|---|
-| Outil ponctuel dans un seul agent | Function calling inline (JSON schema dans le prompt) |
-| Outil partagé entre plusieurs agents | MCP Server (stdio ou HTTP+SSE) |
+| Outil ponctuel dans un seul agent | Function calling inline (JSON Schema dans le paramètre `tools` de l'API) |
+| Outil partagé entre plusieurs agents | MCP Server (stdio ou Streamable HTTP) |
 | Enchaînement prévisible de 3+ étapes | Pipeline déterministe, pas tool chaining LLM |
 | Actions parallèles indépendantes | Parallel tool calling natif (OpenAI/Anthropic) |
 | Outil exposé à des LLMs tiers/clients | MCP Server avec authentification |
@@ -36,7 +36,7 @@ Avant d'écrire du code, complète cette fiche :
 
 ### 2. Rédiger le JSON Schema
 
-Format OpenAI-compatible (compatible Anthropic, Gemini, Mistral) :
+Le JSON Schema est commun à tous les fournisseurs, pas son enveloppe. Exemple au format OpenAI :
 
 ```python
 SEARCH_WEB_SCHEMA = {
@@ -66,13 +66,22 @@ SEARCH_WEB_SCHEMA = {
             }
         },
         "required": ["query"],
-        "additionalProperties": False   # bloque les paramètres inconnus
+        "additionalProperties": False   # n'est garanti qu'avec strict: true
     }
 }
 ```
 
+| Fournisseur | Enveloppe |
+|---|---|
+| OpenAI Responses API | `{"type": "function", "name", "description", "parameters", "strict"}` |
+| OpenAI Chat Completions, Mistral | `{"type": "function", "function": {"name", "description", "parameters"}}` |
+| Anthropic | `{"name", "description", "input_schema", "strict"}` — la clé `parameters` est refusée |
+| Gemini | `{"function_declarations": [{"name", "description", "parameters"}]}` |
+
+**Mode strict** (`strict: true`) : l'API garantit des arguments conformes au schéma. Chez OpenAI, toutes les propriétés doivent alors figurer dans `required` ; un champ facultatif s'écrit avec le type `["string", "null"]`.
+
 **Pièges courants dans les schémas :**
-- Oublier `"additionalProperties": False` → le LLM invente des champs
+- Compter sur `"additionalProperties": False` sans `strict: true` → simple indication, le LLM peut encore inventer des champs : valider côté serveur
 - Description trop courte → appels au mauvais moment
 - Trop de paramètres optionnels → le LLM les omet aléatoirement
 
@@ -91,11 +100,13 @@ class SearchInput(BaseModel):
 
     @field_validator("query")
     @classmethod
-    def no_injection(cls, v: str) -> str:
-        forbidden = ["<script", "DROP TABLE", "--"]
-        if any(f in v for f in forbidden):
-            raise ValueError("Requête invalide")
-        return v.strip()
+    def clean(cls, v: str) -> str:
+        # Pas de liste noire ("DROP TABLE", "--") : elle se contourne et bloque des recherches légitimes.
+        # L'injection SQL se règle par des requêtes paramétrées, le XSS par l'échappement à l'affichage.
+        v = v.strip()
+        if not v:
+            raise ValueError("Requête vide")
+        return v
 
 
 async def search_web(query: str, max_results: int = 5, language: str = "fr") -> dict:
@@ -154,16 +165,18 @@ tools = get_tools_for_task(["read", "web"])
 
 ### 5. Parallel tool calling
 
-Les LLMs modernes (GPT-4o, Claude, Gemini 1.5+) retournent plusieurs `tool_calls` en un seul tour. Exécute-les en parallèle :
+Les LLMs modernes (GPT, Claude, Gemini) retournent plusieurs appels d'outils en un seul tour. Exécute-les en parallèle (ici au format Chat Completions) :
 
 ```python
-import asyncio
+import asyncio, json
 
 async def dispatch_tool(tool_call) -> dict:
-    name = tool_call.function.name
-    args = json.loads(tool_call.function.arguments)
-    fn = TOOL_REGISTRY[name]["fn"]
-    result = await fn(**args)
+    try:
+        fn = TOOL_REGISTRY[tool_call.function.name]["fn"]   # KeyError : outil inventé par le LLM
+        result = await fn(**json.loads(tool_call.function.arguments))
+    except Exception as e:
+        # Chaque appel doit recevoir une réponse : une exception laissée dans messages fait échouer la requête suivante
+        result = {"status": "error", "code": "TOOL_FAILED", "message": type(e).__name__}
     return {
         "tool_call_id": tool_call.id,
         "role": "tool",
@@ -172,12 +185,13 @@ async def dispatch_tool(tool_call) -> dict:
 
 # Dans la boucle agent
 if response.tool_calls:
-    results = await asyncio.gather(
-        *[dispatch_tool(tc) for tc in response.tool_calls],
-        return_exceptions=True  # une erreur n'annule pas les autres
-    )
-    messages.extend(results)
+    messages.append(response)   # le message assistant qui contient les appels, AVANT les résultats
+    messages.extend(await asyncio.gather(*[dispatch_tool(tc) for tc in response.tool_calls]))
 ```
+
+Chez Anthropic, tous les blocs `tool_result` d'un même tour vont dans **un seul** message `user`, avec `is_error: true` pour un échec.
+
+Ne paralléliser que les outils sans effet de bord, ou indépendants entre eux.
 
 ---
 
@@ -204,45 +218,25 @@ Expose ce pipeline comme **un seul tool** à l'agent. L'agent n'a pas à orchest
 ### 7. MCP Server (partage inter-agents)
 
 ```python
-from mcp.server import Server
-from mcp.server.stdio import stdio_server
-from mcp.types import Tool, TextContent
+# SDK Python mcp 2.x — le schéma est déduit des types et de la docstring
+from mcp.server import MCPServer
 
-app = Server("mon-mcp-server")
+mcp = MCPServer("mon-mcp-server")
 
-@app.list_tools()
-async def list_tools():
-    return [
-        Tool(
-            name="search_web",
-            description="Recherche des infos récentes. Utiliser pour toute question post-2024.",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "query": {"type": "string"},
-                    "max_results": {"type": "integer", "default": 5}
-                },
-                "required": ["query"]
-            }
-        )
-    ]
+@mcp.tool(name="search_web")
+async def search_web_tool(query: str, max_results: int = 5) -> dict:
+    """Recherche des infos récentes sur le web. Utiliser pour toute question d'actualité."""
+    return await search_web(query=query, max_results=max_results)
 
-@app.call_tool()
-async def call_tool(name: str, arguments: dict):
-    if name == "search_web":
-        result = await search_web(**arguments)
-        return [TextContent(type="text", text=json.dumps(result))]
-    raise ValueError(f"Outil inconnu : {name}")
-
-# Lancement stdio
-async def main():
-    async with stdio_server() as (r, w):
-        await app.run(r, w, app.create_initialization_options())
+if __name__ == "__main__":
+    mcp.run()   # stdio par défaut
 ```
+
+En SDK 1.x, la classe s'appelait `FastMCP` ; les décorateurs `@app.list_tools()` et `@app.call_tool()` du `Server` bas niveau ont disparu en 2.x. Détails : skill `agent-mcp-server-builder`.
 
 **Choisir le transport :**
 - `stdio` → usage local (Claude Desktop, Claude Code, scripts)
-- `HTTP+SSE` (FastMCP) → usage distant, multi-clients, auth OAuth2
+- `Streamable HTTP` → usage distant, multi-clients, auth OAuth2 (l'ancien transport HTTP+SSE est déprécié)
 
 ---
 
@@ -251,7 +245,7 @@ async def main():
 Checklist à appliquer sur chaque outil :
 
 - [ ] **Validation input** — Pydantic avec contraintes strictes (`min_length`, `pattern`, `enum`)
-- [ ] **Sanitisation** — rejette les injections SQL, prompt injection, path traversal (`../`)
+- [ ] **Injections** — requêtes SQL paramétrées, chemins résolus puis comparés au dossier autorisé (`../`), résultats d'outils traités comme des données et non des consignes
 - [ ] **Sandboxing** — outils d'exécution de code dans Docker ou subprocess avec timeout
 - [ ] **Rate limiting** — par outil ET par session (ex. max 10 calls/min pour `send_email`)
 - [ ] **Permission scoping** — l'agent reçoit uniquement les outils autorisés pour la session

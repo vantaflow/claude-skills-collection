@@ -105,15 +105,20 @@ systemctl cat monapp.service        # lire le fichier actuel</code></pre>
 <hr>
 <h3>2. Créer un fichier <code>.service</code></h3>
 <p>Emplacement : <code>/etc/systemd/system/monapp.service</code></p>
-<pre><code class="lang-ini">[Unit]
+<pre><code class="lang-ini"># Un commentaire se met sur sa propre ligne : en fin de ligne, il fait partie de la valeur
+[Unit]
 Description=Mon application Go
 Documentation=https://example.com/docs
 After=network-online.target postgresql.service
 Wants=network-online.target
 Requires=postgresql.service
+# Au plus 3 démarrages en 60 s (section [Unit], pas [Service])
+StartLimitIntervalSec=60s
+StartLimitBurst=3
 
 [Service]
-Type=simple                   # simple | forking | oneshot | notify | idle
+# simple | exec | forking | oneshot | notify | idle
+Type=simple
 User=monapp
 Group=monapp
 WorkingDirectory=/opt/monapp
@@ -121,8 +126,6 @@ ExecStart=/opt/monapp/bin/monapp --config /etc/monapp/config.yaml
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5s
-StartLimitIntervalSec=60s
-StartLimitBurst=3
 
 # Sécurité minimale recommandée
 NoNewPrivileges=yes
@@ -131,8 +134,8 @@ ProtectHome=yes
 PrivateTmp=yes
 ReadWritePaths=/var/lib/monapp /var/log/monapp
 
-# Variables d'environnement
-EnvironmentFile=-/etc/monapp/env       # le &quot;-&quot; rend le fichier optionnel
+# Variables d'environnement (le &quot;-&quot; rend le fichier optionnel)
+EnvironmentFile=-/etc/monapp/env
 Environment=&quot;LOG_LEVEL=info&quot;
 
 [Install]
@@ -149,9 +152,12 @@ systemctl status monapp.service</code></pre>
 Description=Sauvegarde quotidienne à 2h
 
 [Timer]
-OnCalendar=*-*-* 02:00:00      # syntaxe calendaire
-RandomizedDelaySec=300          # étalement aléatoire jusqu'à 5 min
-Persistent=true                 # rattraper si machine éteinte à l'heure prévue
+# Syntaxe calendaire (tester avec : systemd-analyze calendar &quot;*-*-* 02:00:00&quot;)
+OnCalendar=*-*-* 02:00:00
+# Étalement aléatoire jusqu'à 5 min
+RandomizedDelaySec=300
+# Rattraper si la machine était éteinte à l'heure prévue
+Persistent=true
 
 [Install]
 WantedBy=timers.target</code></pre>
@@ -168,15 +174,15 @@ systemctl list-timers --all          # voir prochaine activation</code></pre>
 <p>Syntaxes <code>OnCalendar=</code> utiles :</p>
 <pre><code>daily                    # 00:00:00 chaque jour
 weekly                   # lundi 00:00
-Mon-Fri 09:00            # jours ouvrés à 9h
+Mon..Fri 09:00           # jours ouvrés à 9h
 *:0/15                   # toutes les 15 minutes
-2026-*-1 00:00           # 1er de chaque mois</code></pre>
+*-*-01 00:00:00          # 1er de chaque mois</code></pre>
 <hr>
 <h3>4. Cycle de vie et commandes essentielles</h3>
 <pre><code class="lang-bash"># Contrôle
-systemctl start|stop|restart|reload monapp
-systemctl enable|disable monapp        # activation au boot
-systemctl mask|unmask monapp           # empêche tout démarrage
+systemctl restart monapp               # ou start, stop, reload
+systemctl enable monapp                # ou disable : activation au boot
+systemctl mask monapp                  # ou unmask : empêche tout démarrage
 systemctl status monapp                # état + dernières lignes de log
 
 # Introspection
@@ -185,7 +191,7 @@ systemctl list-dependencies monapp     # arbre de dépendances
 systemctl list-units --state=failed    # services en erreur
 
 # Modifier sans casser
-systemctl edit monapp                  # drop-in dans /etc/systemd/system/monapp.d/override.conf
+systemctl edit monapp                  # drop-in dans /etc/systemd/system/monapp.service.d/override.conf
 systemctl edit --full monapp           # copie complète éditable
 systemctl revert monapp                # supprimer les drop-ins</code></pre>
 <p>Après toute modification de fichier unit :</p>
@@ -229,27 +235,41 @@ systemd-analyze verify monapp.service  # valider la syntaxe d'un unit file</code
 <pre><code class="lang-bash">systemd-analyze security monapp.service</code></pre>
 <p>Options de sandboxing par ordre d'impact :</p>
 <pre><code class="lang-ini">[Service]
-NoNewPrivileges=yes            # interdit l'escalade de privilèges
-ProtectSystem=strict           # / en lecture seule (sauf /dev, /proc, /sys)
-ProtectHome=yes                # /home, /root, /run/user inaccessibles
-PrivateTmp=yes                 # /tmp isolé pour ce service
-PrivateDevices=yes             # pas d'accès aux devices raw
-ProtectKernelTunables=yes      # /proc/sys en lecture seule
-ProtectControlGroups=yes       # cgroups en lecture seule
-RestrictSUIDSGID=yes           # interdit création de fichiers SUID/SGID
-SystemCallFilter=@system-service  # whitelist d'appels système
-CapabilityBoundingSet=         # vide = aucune capability
-AmbientCapabilities=           # vide = aucune capability ambiante</code></pre>
+# Interdit l'escalade de privilèges
+NoNewPrivileges=yes
+# / en lecture seule (sauf /dev, /proc, /sys)
+ProtectSystem=strict
+# /home, /root, /run/user inaccessibles
+ProtectHome=yes
+# /tmp isolé pour ce service
+PrivateTmp=yes
+# Pas d'accès aux devices raw
+PrivateDevices=yes
+# /proc/sys en lecture seule
+ProtectKernelTunables=yes
+# cgroups en lecture seule
+ProtectControlGroups=yes
+# Interdit la création de fichiers SUID/SGID
+RestrictSUIDSGID=yes
+# Liste blanche d'appels système
+SystemCallFilter=@system-service
+# Vide = aucune capability
+CapabilityBoundingSet=
+AmbientCapabilities=</code></pre>
+<p>Ne jamais écrire ces commentaires en fin de ligne : systemd les prend pour la valeur, ignore l'option et le service démarre <strong>sans</strong> la protection. Contrôler avec <code>systemd-analyze verify</code>.</p>
 <hr>
 <h2>Garde-fous / Anti-patterns</h2>
 <p><strong>Ne jamais modifier <code>/lib/systemd/system/</code></strong> — écrasé à chaque mise à jour du paquet. Toujours utiliser <code>/etc/systemd/system/</code> ou <code>systemctl edit</code>.</p>
 <p><strong>Oublier <code>daemon-reload</code></strong> après modification d'un fichier unit : systemd continue d'utiliser la version en mémoire. Le service peut sembler &quot;fonctionner&quot; avec la vieille config.</p>
-<p><strong><code>Type=forking</code> mal configuré</strong> sans <code>PIDFile=</code> : systemd ne peut pas suivre le PID du processus fils et le considère mort immédiatement.</p>
+<p><strong><code>Type=forking</code> mal configuré</strong> sans <code>PIDFile=</code> : systemd doit deviner le processus principal et peut se tromper si le démon en a plusieurs. Préciser <code>PIDFile=</code>, ou mieux lancer le démon au premier plan en <code>Type=simple</code>/<code>notify</code>.</p>
 <p><strong>Boucle de redémarrage infinie</strong> avec <code>Restart=always</code> sans <code>StartLimitBurst</code> : un service qui plante immédiatement monopolise les ressources. Toujours coupler :</p>
-<pre><code class="lang-ini">Restart=on-failure
-RestartSec=10s
+<pre><code class="lang-ini">[Unit]
 StartLimitIntervalSec=120s
-StartLimitBurst=5</code></pre>
+StartLimitBurst=5
+
+[Service]
+Restart=on-failure
+RestartSec=10s</code></pre>
 <p><strong><code>After=network.target</code> insuffisant</strong> pour les services qui ont besoin d'une IP assignée : utiliser <code>After=network-online.target</code> + <code>Wants=network-online.target</code>.</p>
 <p><strong>Variables d'env dans ExecStart</strong> via <code>$VAR</code> sans les déclarer dans <code>Environment=</code> ou <code>EnvironmentFile=</code> : elles ne sont PAS héritées du shell courant.</p>
 <p><strong>Timer sans <code>Persistent=true</code></strong> pour les tâches critiques : si la machine est éteinte à l'heure prévue, la tâche ne sera jamais rattrapée.</p>

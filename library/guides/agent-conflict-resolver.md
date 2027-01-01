@@ -27,7 +27,7 @@ Implémente une couche de comparaison après chaque `gather` parallèle. Classe 
 | Type | Exemple | Sévérité par défaut |
 |---|---|---|
 | `direct_contradiction` | True vs False | critical |
-| `numerical_inconsistency` | 1500€ vs 2300€ (>10%) | major |
+| `numerical_inconsistency` | 1500€ vs 2300€ (écart >10%) | major si >30%, sinon minor |
 | `logical_conflict` | Deux conclusions mutuellement exclusives | major |
 | `priority_conflict` | Action X incompatible avec action Y | minor → critical selon domaine |
 
@@ -47,6 +47,13 @@ class ConflictDetectionResult:
     description: str
 
 def detect_conflict(output_a: Any, agent_a: str, output_b: Any, agent_b: str) -> ConflictDetectionResult:
+    # Détection booléenne — avant le numérique : en Python, bool est un sous-type de int
+    if isinstance(output_a, bool) and isinstance(output_b, bool) and output_a != output_b:
+        return ConflictDetectionResult(
+            has_conflict=True, conflict_type="direct_contradiction", severity="critical",
+            agent_a=agent_a, agent_b=agent_b, output_a=output_a, output_b=output_b,
+            description=f"{agent_a} dit {output_a}, {agent_b} dit {output_b}"
+        )
     # Détection numérique
     if isinstance(output_a, (int, float)) and isinstance(output_b, (int, float)):
         diff_pct = abs(output_a - output_b) / max(abs(output_a), abs(output_b), 1)
@@ -58,13 +65,6 @@ def detect_conflict(output_a: Any, agent_a: str, output_b: Any, agent_b: str) ->
                 output_a=output_a, output_b=output_b,
                 description=f"Écart de {diff_pct:.1%} entre {agent_a} et {agent_b}"
             )
-    # Détection booléenne
-    if isinstance(output_a, bool) and isinstance(output_b, bool) and output_a != output_b:
-        return ConflictDetectionResult(
-            has_conflict=True, conflict_type="direct_contradiction", severity="critical",
-            agent_a=agent_a, agent_b=agent_b, output_a=output_a, output_b=output_b,
-            description=f"{agent_a} dit {output_a}, {agent_b} dit {output_b}"
-        )
     return ConflictDetectionResult(
         has_conflict=False, conflict_type="none", severity="none",
         agent_a=agent_a, agent_b=agent_b, output_a=output_a, output_b=output_b, description=""
@@ -129,8 +129,14 @@ class ConflictResolutionStrategy:
     @staticmethod
     def source_verification(conflict: ConflictDetectionResult, external_source) -> dict:
         ground_truth = external_source.lookup(conflict.output_a, conflict.output_b)
-        winner = "agent_a" if ground_truth == conflict.output_a else "agent_b"
-        return {"winner": winner, "method": "source_verification", "ground_truth": ground_truth}
+        if ground_truth == conflict.output_a:
+            winner = "agent_a"
+        elif ground_truth == conflict.output_b:
+            winner = "agent_b"
+        else:  # les deux agents se trompent, ou la source ne répond pas
+            winner = None
+        return {"winner": winner, "method": "source_verification", "ground_truth": ground_truth,
+                "needs_escalation": winner is None}
 ```
 
 ---
@@ -289,7 +295,7 @@ Si `win_rate(agent_id) < 0.4` sur un type de tâche → réduire la priorité de
 |---|---|
 | **LangGraph** | Node `conflict_detector` + branches conditionnelles `resolve` / `escalate` |
 | **CrewAI** | Task de validation croisée après les tasks parallèles |
-| **AutoGen** | Agent `ConflictResolver` dans le `GroupChat` avec rôle d'arbitre |
+| **AG2 Classic (ex-AutoGen)** | Agent `ConflictResolver` dans le `GroupChat` avec rôle d'arbitre |
 | **Custom asyncio** | Middleware de comparaison après `asyncio.gather(*agent_tasks)` |
 | **LangChain LCEL** | Branche `RunnableBranch` avec condition de conflit |
 

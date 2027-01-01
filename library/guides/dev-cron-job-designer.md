@@ -33,19 +33,19 @@ Syntaxe standard (5 champs) :
 ```
 
 Exemples copiables :
-```bash
+```text
 # Tous les jours à 2h07 (décalé pour éviter 2h00)
 7 2 * * *
 
 # Toutes les 15 min en heures ouvrables (8h-18h, lun-ven)
-*/15 8-18 * * 1-5
+*/15 8-17 * * 1-5
 
 # Premier lundi du mois à 3h30
 30 3 * * 1 [ $(date +\%d) -le 7 ] && /path/to/script.sh
-# Alternative avec Quartz/Hangfire : "0 30 3 ? * 2#1"
+# Alternative : Quartz "0 30 3 ? * 2#1" (2 = lundi) ; Hangfire "30 3 * * 1#1" (1 = lundi)
 
-# Dernier jour du mois à minuit (approximation)
-55 23 28-31 * * [ $(date +\%d) -eq $(cal | awk 'NF{last=$NF} END{print last}') ]
+# Dernier jour du mois à 23h55 (demain est un 1er ; date GNU)
+55 23 28-31 * * [ "$(date -d tomorrow +\%d)" = "01" ] && /path/to/script.sh
 
 # Chaque heure, décalé de 17 min
 17 * * * *
@@ -54,7 +54,7 @@ Exemples copiables :
 Valideur en ligne : **crontab.guru** — toujours vérifier avant déploiement.
 
 Syntaxes étendues (systemd, cloud) :
-```bash
+```text
 # systemd timer — OnCalendar
 OnCalendar=Mon *-*-* 03:17:00
 
@@ -74,9 +74,9 @@ schedule: "17 2 * * *"
 | Linux standalone | `cron` / `systemd timer` | systemd > cron : logs journald, retry natif |
 | .NET / ASP.NET Core | **Hangfire** ou **Quartz.NET** | Hangfire = dashboard UI intégré |
 | Java / Spring | **Quartz** ou `@Scheduled` | Quartz pour clustering |
-| Node.js | **node-cron** ou **Bull** | Bull si queue nécessaire |
+| Node.js | **node-cron** ou **BullMQ** | BullMQ si queue nécessaire (Bull n'évolue plus) |
 | Python | **Celery Beat** ou **APScheduler** | APScheduler pour scripts simples |
-| Kubernetes | **CronJob** k8s | `concurrencyPolicy: Forbid` par défaut |
+| Kubernetes | **CronJob** k8s | Écrire `concurrencyPolicy: Forbid` (le défaut est `Allow`) |
 | Azure | **Azure Functions Timer** ou **Logic Apps** | Timer Trigger = NCRONTAB (6 champs) |
 | AWS | **EventBridge Scheduler** | Remplace CloudWatch Events |
 | GCP | **Cloud Scheduler** | HTTP target ou Pub/Sub |
@@ -90,7 +90,8 @@ Patterns selon le cas :
 -- Avant traitement
 INSERT INTO job_executions (job_name, run_date, status)
 VALUES ('daily-report', CAST(GETDATE() AS DATE), 'running')
--- Si PK violation → déjà en cours, skip
+-- Si PK violation → déjà en cours ou fait, skip
+-- En cas d'échec : passer status à 'failed' et reprendre la ligne au retry, sinon le job reste bloqué pour la journée
 
 -- Après traitement
 UPDATE job_executions SET status = 'done', ended_at = GETDATE()
@@ -101,14 +102,15 @@ WHERE job_name = 'daily-report' AND run_date = CAST(GETDATE() AS DATE)
 ```python
 import redis
 r = redis.Redis()
-lock = r.set("job:daily-report", "1", nx=True, ex=300)  # TTL = timeout max
-if not lock:
+# Lock pose un jeton unique : release() ne supprime jamais le verrou d'une autre instance
+lock = r.lock("job:daily-report", timeout=300)  # TTL = timeout max
+if not lock.acquire(blocking=False):
     print("Job already running, skip")
     exit(0)
 try:
     run_job()
 finally:
-    r.delete("job:daily-report")
+    lock.release()  # LockNotOwnedError si le job a dépassé le TTL : allonger timeout
 ```
 
 **Hangfire (.NET) — DisableConcurrentExecution :**
@@ -144,8 +146,8 @@ Métriques minimales à collecter :
 - Statut : `success` / `failed` / `skipped`
 - Nombre d'enregistrements traités
 
-```bash
-# Pattern de log structuré (JSON)
+```text
+# Pattern de log structuré (une ligne JSON par événement)
 {"event":"job_start","job":"daily-report","ts":"2026-06-24T02:17:00Z"}
 {"event":"job_end","job":"daily-report","ts":"2026-06-24T02:19:43Z","status":"success","records":1542,"duration_s":163}
 ```
@@ -169,11 +171,12 @@ Chaque job doit pouvoir s'exécuter hors du scheduler :
 # Linux : wrapper avec flag
 ./scripts/daily-report.sh --force
 
-# Hangfire : API ou dashboard
-BackgroundJob.Enqueue(() => new DailyReportJob().Run());
-
 # k8s : déclencher manuellement un CronJob
 kubectl create job daily-report-manual --from=cronjob/daily-report
+```
+```csharp
+// Hangfire : API ou dashboard
+BackgroundJob.Enqueue(() => new DailyReportJob().Run());
 ```
 
 ## Anti-patterns et pièges
@@ -186,14 +189,17 @@ suivant de s'exécuter. Toujours fixer `activeDeadlineSeconds` (k8s) ou un
 `CancellationToken` avec timeout.
 
 **Skip silencieux** — si `concurrencyPolicy: Forbid` et que le job précédent
-tourne encore, k8s skip sans alerte. Monitorer `kube_cronjob_missed_schedule_time`.
+tourne encore, k8s skip sans alerte. Comparer `kube_cronjob_status_last_successful_time` (kube-state-metrics) à la période attendue.
 
 **Tâche trop fine** — des milliers de micro-crons pour traiter chaque ligne
 indépendamment. Préférer un batch unique qui parcourt les lignes en boucle.
 
 **Dépendance à l'heure locale** — cron tourne en UTC sur la plupart des serveurs.
-Un job "à 8h du matin" en heure d'été Europe/Paris → `6 * * * *` en UTC.
-Documenter la timezone et utiliser `TZ=Europe/Paris` dans crontab ou le scheduler.
+Un job "à 8h du matin" Europe/Paris → `0 6 * * *` en UTC l'été, `0 7 * * *` l'hiver.
+Documenter la timezone et la fixer dans le scheduler : `spec.timeZone` (k8s),
+`OnCalendar=… Europe/Paris` (systemd), `CRON_TZ=Europe/Paris` (cronie : RHEL, Fedora).
+Le cron de Debian/Ubuntu n'a pas de fuseau par crontab : `TZ=` n'y change que
+l'environnement des commandes, pas l'heure de déclenchement.
 
 **Accumulation de jobs en attente** — si un job rate et que les retries s'accumulent,
 la queue explose. Mettre un `max_retries` + TTL sur chaque job.

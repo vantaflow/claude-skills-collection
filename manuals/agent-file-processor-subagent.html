@@ -112,7 +112,7 @@ def validate_input(inp: dict) -&gt; list[str]:
         errors.append(&quot;file_path manquant&quot;)
     elif not pathlib.Path(fp).exists() and inp.get(&quot;operation&quot;) != &quot;generate&quot;:
         errors.append(f&quot;Fichier introuvable : {fp}&quot;)
-    if pathlib.Path(fp).stat().st_size &gt; 500 * 1024 * 1024:
+    elif pathlib.Path(fp).is_file() and pathlib.Path(fp).stat().st_size &gt; 500 * 1024 * 1024:
         errors.append(&quot;Fichier &gt; 500 Mo : utiliser batch + chunk_size&quot;)
     if inp.get(&quot;operation&quot;) not in (&quot;read&quot;,&quot;transform&quot;,&quot;generate&quot;,&quot;convert&quot;,&quot;batch&quot;,&quot;extract&quot;):
         errors.append(&quot;operation invalide&quot;)
@@ -149,10 +149,12 @@ from PIL import Image
 import io
 
 doc = fitz.open(file_path)
+pages = []
 for page in doc:
     pix = page.get_pixmap(dpi=300)
     img = Image.open(io.BytesIO(pix.tobytes(&quot;png&quot;)))
-    text = pytesseract.image_to_string(img, lang=&quot;fra+eng&quot;)</code></pre>
+    pages.append(pytesseract.image_to_string(img, lang=&quot;fra+eng&quot;))
+text = &quot;\n&quot;.join(pages)</code></pre>
 <p><strong>Excel avec multi-feuilles :</strong></p>
 <pre><code class="lang-python">import openpyxl
 
@@ -211,9 +213,10 @@ ws[&quot;A1&quot;].font = Font(bold=True)
 ws[&quot;A1&quot;].fill = PatternFill(&quot;solid&quot;, fgColor=&quot;4472C4&quot;)
 wb.save(output_path)</code></pre>
 <p><strong>HTML via Jinja2 :</strong></p>
-<pre><code class="lang-python">from jinja2 import Environment, FileSystemLoader
+<pre><code class="lang-python">from pathlib import Path
+from jinja2 import Environment, FileSystemLoader
 
-env = Environment(loader=FileSystemLoader(&quot;templates/&quot;))
+env = Environment(loader=FileSystemLoader(&quot;templates/&quot;), autoescape=True)  # sinon XSS via les données
 html = env.get_template(&quot;report.html.j2&quot;).render(data=rows, title=&quot;Rapport&quot;)
 Path(output_path).write_text(html, encoding=&quot;utf-8&quot;)</code></pre>
 <hr>
@@ -221,7 +224,7 @@ Path(output_path).write_text(html, encoding=&quot;utf-8&quot;)</code></pre>
 <pre><code class="lang-python">from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-def batch_process(directory: str, pattern: str, workers: int = 4) -&gt; list[dict]:
+def batch_process(directory: str, pattern: str, workers: int = 4) -&gt; tuple[list[dict], list[dict]]:
     files = list(Path(directory).glob(pattern))
     results, errors = [], []
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -253,19 +256,20 @@ def batch_process(directory: str, pattern: str, workers: int = 4) -&gt; list[dic
 }</code></pre>
 <hr>
 <h2>Garde-fous et anti-patterns</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Correction</th></tr></thead><tbody><tr><td><code>yaml.load()</code> sans <code>Loader</code></td><td>Exécution de code arbitraire</td><td>Toujours <code>yaml.safe_load()</code></td></tr><tr><td><code>pd.read_csv</code> sur fichier &gt; 1 Go en mémoire</td><td>OOM</td><td><code>chunksize=50_000</code></td></tr><tr><td>Faire confiance à l'extension <code>.csv</code></td><td>Peut être Excel, TSV, ou corrompu</td><td>Vérifier les magic bytes</td></tr><tr><td>Lire un PDF protégé sans vérifier</td><td>Exception non catchée</td><td>Tester <code>pdf.is_encrypted</code> avant extraction</td></tr><tr><td>Fermer sans context manager</td><td>Handle de fichier non fermé</td><td>Toujours <code>with open(...)</code> ou <code>with pdfplumber.open(...)</code></td></tr><tr><td><code>concurrent.futures</code> sur fichiers &gt; 200 Mo</td><td>Swap mémoire</td><td>Limiter workers, traiter séquentiellement les gros fichiers</td></tr><tr><td>Écrire en dehors du <code>output_path</code> fourni</td><td>Effet de bord non contrôlé</td><td>Valider que le chemin de sortie est sous le répertoire autorisé</td></tr><tr><td><code>del df</code> sans <code>gc.collect()</code></td><td>Mémoire non libérée immédiatement</td><td><code>del df; import gc; gc.collect()</code> après chaque chunk</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Correction</th></tr></thead><tbody><tr><td><code>yaml.load()</code> sans <code>Loader</code></td><td>Exécution de code arbitraire</td><td>Toujours <code>yaml.safe_load()</code></td></tr><tr><td><code>pd.read_csv</code> sur fichier &gt; 1 Go en mémoire</td><td>OOM</td><td><code>chunksize=50_000</code></td></tr><tr><td>Faire confiance à l'extension <code>.csv</code></td><td>Peut être Excel, TSV, ou corrompu</td><td>Vérifier les magic bytes</td></tr><tr><td>Lire un PDF protégé sans vérifier</td><td>Exception non catchée</td><td>Tester <code>fitz.open(path).needs_pass</code> avant extraction ; avec <code>pdfplumber</code>, passer <code>password=</code></td></tr><tr><td>Fermer sans context manager</td><td>Handle de fichier non fermé</td><td>Toujours <code>with open(...)</code> ou <code>with pdfplumber.open(...)</code></td></tr><tr><td><code>concurrent.futures</code> sur fichiers &gt; 200 Mo</td><td>Swap mémoire</td><td>Limiter workers, traiter séquentiellement les gros fichiers</td></tr><tr><td>Écrire en dehors du <code>output_path</code> fourni</td><td>Effet de bord non contrôlé</td><td>Valider que le chemin de sortie est sous le répertoire autorisé</td></tr><tr><td><code>del df</code> sans <code>gc.collect()</code></td><td>Mémoire non libérée immédiatement</td><td><code>del df; import gc; gc.collect()</code> après chaque chunk</td></tr></tbody></table>
 <hr>
 <h2>Librairies recommandées (2026)</h2>
 <pre><code>pdfplumber&gt;=0.11.0
 PyMuPDF&gt;=1.24.0
-openpyxl&gt;=3.2.0
+openpyxl&gt;=3.1.5
+xlrd&gt;=2.0.1
 pandas&gt;=2.2.0
 python-docx&gt;=1.1.0
 python-magic&gt;=0.4.27
 chardet&gt;=5.2.0
 pytesseract&gt;=0.3.10
 Pillow&gt;=10.3.0
-camelot-py[cv]&gt;=0.11.0
+camelot-py&gt;=2.0.0
 reportlab&gt;=4.2.0
 jinja2&gt;=3.1.4
 PyYAML&gt;=6.0.1

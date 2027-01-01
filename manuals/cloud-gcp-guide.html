@@ -108,7 +108,7 @@ cp -r claude-skills-collection/skills/cloud-gcp-guide ~/.claude/skills/</div><bu
 </ul>
 <pre><code class="lang-bash">gcloud projects create my-app-prod --folder=FOLDER_ID
 gcloud billing projects link my-app-prod --billing-account=BILLING_ID
-gcloud alpha billing budgets create \
+gcloud billing budgets create \
   --billing-account=BILLING_ID \
   --display-name=&quot;my-app-prod budget&quot; \
   --budget-amount=500USD \
@@ -128,7 +128,7 @@ gcloud projects add-iam-policy-binding PROJECT_ID \
   --member=&quot;serviceAccount:sa-cloud-run-api@PROJECT_ID.iam.gserviceaccount.com&quot; \
   --role=&quot;roles/run.invoker&quot;</code></pre>
 <h3>3. Choisir le bon service de calcul</h3>
-<table><thead><tr><th>Besoin</th><th>Service recommandé</th></tr></thead><tbody><tr><td>API HTTP / microservice conteneurisé, trafic variable</td><td><strong>Cloud Run</strong></td></tr><tr><td>Workloads Kubernetes existants, GPU, état local</td><td><strong>GKE Autopilot</strong></td></tr><tr><td>Traitement event-driven simple (&lt;10 min)</td><td><strong>Cloud Functions 2nd gen</strong></td></tr><tr><td>Batch HPC ou ML training</td><td><strong>Batch</strong> + GPU/TPU</td></tr><tr><td>VM legacy ou contrôle OS total</td><td><strong>Compute Engine</strong></td></tr></tbody></table>
+<table><thead><tr><th>Besoin</th><th>Service recommandé</th></tr></thead><tbody><tr><td>API HTTP / microservice conteneurisé, trafic variable</td><td><strong>Cloud Run</strong></td></tr><tr><td>Workloads Kubernetes existants, GPU, état local</td><td><strong>GKE Autopilot</strong></td></tr><tr><td>Traitement event-driven simple (&lt;10 min)</td><td><strong>Cloud Run functions</strong> (ex-Cloud Functions 2nd gen)</td></tr><tr><td>Batch HPC ou ML training</td><td><strong>Batch</strong> + GPU/TPU</td></tr><tr><td>VM legacy ou contrôle OS total</td><td><strong>Compute Engine</strong></td></tr></tbody></table>
 <pre><code class="lang-bash"># Déployer sur Cloud Run depuis une image Artifact Registry
 gcloud run deploy my-api \
   --image=europe-west1-docker.pkg.dev/PROJECT_ID/repo/my-api:latest \
@@ -171,7 +171,7 @@ gcloud compute firewall-rules create allow-internal \
   --source-ranges=10.0.0.0/8</code></pre>
 <ul>
 <li>Active <strong>VPC Service Controls</strong> pour confiner BigQuery / GCS dans un périmètre.</li>
-<li>Chiffrement CMEK obligatoire pour les données sensibles (clés dans Cloud KMS).</li>
+<li>Chiffrement CMEK recommandé pour les données sensibles (clés dans Cloud KMS) ; par défaut, Google chiffre déjà au repos avec ses propres clés.</li>
 <li>Active <strong>Cloud Armor</strong> devant les Load Balancers exposés à Internet.</li>
 </ul>
 <h3>6. Pipeline de données événementiels</h3>
@@ -184,13 +184,15 @@ gcloud pubsub subscriptions create events-sub \
   --topic=events-topic \
   --dead-letter-topic=events-dead-letter \
   --max-delivery-attempts=5 \
-  --ack-deadline=60</code></pre>
+  --ack-deadline=60
+# Indispensable : donner à l'agent de service Pub/Sub le rôle publisher sur events-dead-letter et
+# subscriber sur events-sub, et créer un abonnement sur events-dead-letter (sans lui, messages perdus)</code></pre>
 <p>Utilise <strong>Dataflow</strong> (Apache Beam managé) pour les transformations à fort volume ; <strong>Cloud Composer</strong> (Airflow) pour l'orchestration batch planifiée.</p>
 <h3>7. Infrastructure as Code avec Terraform</h3>
 <pre><code class="lang-hcl"># provider.tf
 terraform {
   required_providers {
-    google = { source = &quot;hashicorp/google&quot;, version = &quot;~&gt; 5.0&quot; }
+    google = { source = &quot;hashicorp/google&quot;, version = &quot;~&gt; 8.0&quot; }
   }
   backend &quot;gcs&quot; {
     bucket = &quot;tfstate-my-app-prod&quot;
@@ -211,11 +213,11 @@ resource &quot;google_cloud_run_v2_service&quot; &quot;api&quot; {
   }
 }</code></pre>
 <ul>
-<li>Un workspace Terraform par environnement (ou modules + <code>tfvars</code>).</li>
+<li>Un state distinct par environnement (un dossier et un <code>prefix</code> chacun) ; workspaces réservés aux environnements éphémères.</li>
 <li>Stocke le state dans <strong>GCS</strong> avec versioning activé.</li>
 </ul>
 <h3>8. Observabilité</h3>
-<pre><code class="lang-bash"># Voir les logs Cloud Run en temps réel
+<pre><code class="lang-bash"># Lire les logs Cloud Run de la dernière heure (flux continu : gcloud beta run services logs tail my-api)
 gcloud logging read \
   'resource.type=&quot;cloud_run_revision&quot; AND resource.labels.service_name=&quot;my-api&quot;' \
   --project=PROJECT_ID \
@@ -231,7 +233,7 @@ gcloud monitoring policies create --policy-from-file=alert-5xx.yaml</code></pre>
 <hr>
 <h2>Critères de décision rapides</h2>
 <ul>
-<li><strong>Cloud Run vs GKE</strong> : préfère Cloud Run si pas de dépendance Kubernetes-native (DaemonSet, CRD, GPU) ; GKE sinon.</li>
+<li><strong>Cloud Run vs GKE</strong> : préfère Cloud Run si pas de dépendance Kubernetes-native (DaemonSet, CRD) ; GKE sinon. Cloud Run prend aussi en charge des GPU.</li>
 <li><strong>Firestore vs Cloud SQL</strong> : Firestore si schéma flexible et accès mobile/web direct ; Cloud SQL si SQL strict et transactions complexes.</li>
 <li><strong>Région</strong> : <code>europe-west1</code> (Belgique) ou <code>europe-west9</code> (Paris) pour la conformité RGPD Europe.</li>
 </ul>
@@ -249,12 +251,12 @@ gcloud monitoring policies create --policy-from-file=alert-5xx.yaml</code></pre>
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>Artifact Registry</strong> remplace Container Registry (GCR deprecated) ; migrer les images existantes.</li>
+<li><strong>Artifact Registry</strong> remplace Container Registry, arrêté le 18 mars 2025 (écriture impossible) ; les noms <code>gcr.io</code> sont désormais servis par Artifact Registry.</li>
 <li><strong>Cloud Run Jobs</strong> pour les tâches batch ponctuelles sans serveur Kubernetes.</li>
-<li><strong>AlloyDB Omni</strong> si besoin Postgres ultra-performant avec cache columnar intégré.</li>
-<li><strong>Gemini in BigQuery</strong> (Vertex AI intégré) pour les analyses ML directement dans le data warehouse.</li>
+<li><strong>AlloyDB</strong> si besoin Postgres ultra-performant avec cache columnar intégré (<strong>AlloyDB Omni</strong> : version à installer soi-même, hors Google Cloud compris).</li>
+<li><strong>Gemini in BigQuery</strong> (avec les modèles de l'ex-Vertex AI, devenu Gemini Enterprise Agent Platform en avril 2026) pour les analyses ML directement dans le data warehouse.</li>
 <li><strong>Assured Workloads</strong> pour les projets sous contrainte réglementaire (FedRAMP, C5, RGPD souverain).</li>
-<li>Chiffrement <strong>CMEK + Cloud KMS</strong> obligatoire pour tout stockage de données personnelles en production.</li>
+<li>Chiffrement <strong>CMEK + Cloud KMS</strong> pour les données personnelles quand le contrat ou la politique interne exige de maîtriser les clés (le RGPD ne l'impose pas).</li>
 </ul>
 </article>
 </main>

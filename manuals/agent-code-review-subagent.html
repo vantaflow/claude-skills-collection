@@ -110,7 +110,7 @@ cp -r claude-skills-collection/skills/agent-code-review-subagent ~/.claude/skill
 <p>Si validation KO → retourner immédiatement <code>{&quot;findings&quot;: [], &quot;score&quot;: null, &quot;summary&quot;: &quot;&lt;raison&gt;&quot;}</code> sans lancer l'analyse.</p>
 <h3>Étape 2 — Analyse statique</h3>
 <p>Lancer l'outil adapté au langage :</p>
-<table><thead><tr><th>Langage</th><th>Outil principal</th><th>Fallback</th></tr></thead><tbody><tr><td>Python</td><td><code>ruff check --output-format json</code></td><td><code>flake8 --format json</code></td></tr><tr><td>JS/TS</td><td><code>eslint --format json</code></td><td>-</td></tr><tr><td>Java</td><td><code>checkstyle -f json</code></td><td><code>pmd -f json</code></td></tr><tr><td>Go</td><td><code>staticcheck -f json</code></td><td><code>go vet</code></td></tr><tr><td>Rust</td><td><code>cargo clippy --message-format json</code></td><td>-</td></tr><tr><td>C#</td><td><code>dotnet-format --report json</code></td><td>Roslyn analyzers</td></tr></tbody></table>
+<table><thead><tr><th>Langage</th><th>Outil principal</th><th>Fallback</th></tr></thead><tbody><tr><td>Python</td><td><code>ruff check --output-format json</code></td><td><code>flake8</code> (texte ; JSON avec le plugin <code>flake8-json</code>)</td></tr><tr><td>JS/TS</td><td><code>eslint --format json</code></td><td>-</td></tr><tr><td>Java</td><td><code>checkstyle -c google_checks.xml -f sarif</code> (pas de sortie <code>json</code>)</td><td><code>pmd check -f json</code></td></tr><tr><td>Go</td><td><code>staticcheck -f json</code></td><td><code>go vet</code></td></tr><tr><td>Rust</td><td><code>cargo clippy --message-format json</code></td><td>-</td></tr><tr><td>C#</td><td><code>dotnet format --verify-no-changes --report &lt;dossier&gt;</code> (rapport JSON)</td><td>Roslyn analyzers</td></tr></tbody></table>
 <p>Seuil de complexité cyclomatique : &gt; 10 → finding <code>medium</code> ; &gt; 20 → finding <code>high</code>.</p>
 <pre><code class="lang-bash"># Python — mesurer la complexité avec radon
 radon cc -j -s src/
@@ -209,7 +209,7 @@ assert result == {&quot;status&quot;: &quot;ok&quot;, &quot;id&quot;: 42}</code>
       &quot;code_fix&quot;: &quot;cursor.execute('SELECT … WHERE id = ?', (user_id,))&quot;
     }
   ],
-  &quot;score&quot;: 67,
+  &quot;score&quot;: 13,
   &quot;summary&quot;: &quot;3 findings critiques (injections SQL). Refactoring urgent avant merge.&quot;,
   &quot;stats&quot;: {&quot;total&quot;: 8, &quot;critical&quot;: 3, &quot;high&quot;: 2, &quot;medium&quot;: 2, &quot;low&quot;: 1, &quot;info&quot;: 0},
   &quot;execution_time_s&quot;: 4.2

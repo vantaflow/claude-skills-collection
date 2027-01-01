@@ -40,7 +40,7 @@ Jour 1 — Arrivée Tokyo (Narita → centre ~60 min Narita Express)
 
 **Seuil JR Pass (Japon — exemple type) :**
 - Tokyo → Kyoto = ¥14 000 aller simple
-- Si au moins 2 allers-retours Shinkansen → Pass 7 jours (¥50 000) rentable
+- Pass 7 jours : ¥53 000 depuis le 01/10/2026 (¥50 000 avant) — à revérifier sur japanrailpass.net. Rentable seulement à partir d'environ 2 allers-retours Tokyo-Kyoto
 - Sinon : IC Card (Suica/Pasmo) suffisante
 
 ---
@@ -71,13 +71,13 @@ Toujours vérifier : politique annulation gratuite si dates flexibles, quartier 
 Vérifier sur [IATA Travel Centre](https://www.iatatravelcentre.com/) ou site ambassade :
 - Passeport valide 6 mois après retour
 - Visa requis ? délai, coût, pièces
-- Vaccins conseillés (CDC / Pasteur)
+- Vaccins conseillés ou obligatoires (fièvre jaune) et prévention du paludisme : consulter 1 à 2 mois avant (Institut Pasteur)
 - Permis de conduire international si location voiture
 
 ### Assurance voyage
 
 Inclure systématiquement si hors UE ou activités à risque. Comparer sur :
-- Chapka, Avi-on, WorldNomads (aventure)
+- Chapka, AVI International, World Nomads (aventure)
 - Carte bancaire premium : vérifier plafonds réels (souvent insuffisants > 90 jours)
 
 ---
@@ -85,12 +85,12 @@ Inclure systématiquement si hors UE ou activités à risque. Comparer sur :
 ## Étape 4 — Budget détaillé
 
 ```
-Destination : Tokyo 10 jours, 2 personnes, confort standard
+Destination : Tokyo 10 jours, 2 personnes, confort standard (montants fictifs, pour la forme)
 ─────────────────────────────────────────────────────────
 Transport aérien        800 € (400/pers Paris-Tokyo A/R)
 Hébergement            900 € (90 €/nuit × 10)
-Repas                  400 € (20 €/pers/repas × 2 × 10)
-Transport local        150 € (JR Pass 7j × 2 + Suica)
+Repas                  400 € (20 €/pers/jour × 2 × 10)
+Transport local        150 € (métro et trains locaux, Suica ; sans JR Pass)
 Activités & entrées    200 €
 Shopping / souvenirs   300 € (variable)
 Assurance voyage        80 €
@@ -135,7 +135,7 @@ TOTAL ESTIMÉ         3 113 € (1 557 €/personne)
 - **Réserver trop tôt les activités** : pour certains sites (Machu Picchu, Sagrada Familia), billets s'épuisent 2–3 mois à l'avance → réserver en premier.
 - **Sous-estimer les temps de trajet** : Google Maps en mode "transit" en heure de pointe × 1,3 pour être réaliste.
 - **Budget sans marge** : prévoir minimum 10 % d'imprévus, 15 % si zone instable (changes, grèves, météo).
-- **Oublier le retour aéroport** : durée trajet + 2 h (international) ou 1 h 30 (domestique) avant décollage ; noter le terminal exact.
+- **Oublier le retour aéroport** : durée trajet + 3 h (international) ou 2 h (domestique, Schengen) avant décollage ; noter le terminal exact.
 
 ---
 

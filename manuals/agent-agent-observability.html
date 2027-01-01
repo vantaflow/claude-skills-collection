@@ -108,15 +108,16 @@ cp -r claude-skills-collection/skills/agent-agent-observability ~/.claude/skills
 pip install opentelemetry-sdk opentelemetry-exporter-otlp opentelemetry-instrumentation-httpx
 
 # TypeScript / Node
-npm install @opentelemetry/sdk-node @opentelemetry/exporter-otlp-http @opentelemetry/instrumentation-http</code></pre>
+npm install @opentelemetry/sdk-node @opentelemetry/exporter-trace-otlp-http @opentelemetry/instrumentation-http</code></pre>
 <p>Initialiser le tracer en entrée de l'agent (une seule fois) :</p>
 <pre><code class="lang-python">from opentelemetry import trace
+from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
 provider = TracerProvider(resource=Resource({&quot;service.name&quot;: &quot;my-agent&quot;, &quot;agent.version&quot;: &quot;1.0&quot;}))
-provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=&quot;http://otel-collector:4318&quot;)))
+provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=&quot;http://otel-collector:4318/v1/traces&quot;)))
 trace.set_tracer_provider(provider)
 tracer = trace.get_tracer(__name__)</code></pre>
 <p>Wrapper minimal autour des appels LLM :</p>
@@ -232,7 +233,7 @@ Panel 5 — Traces individuelles
 <h3>6. Alertes — seuils 2026</h3>
 <pre><code class="lang-yaml"># Prometheus AlertManager — exemples copiables
 - alert: AgentHighLatency
-  expr: histogram_quantile(0.95, agent_llm_latency_ms_bucket) &gt; 10000
+  expr: histogram_quantile(0.95, sum by (le, model) (rate(agent_llm_latency_ms_bucket[5m]))) &gt; 10000
   for: 5m
   labels: { severity: warning }
   annotations:
@@ -263,7 +264,7 @@ with tracer.start_as_current_span(&quot;orchestrator.task&quot;, attributes={&qu
     with tracer.start_as_current_span(&quot;delegate.agent_a&quot;):
         result_a = call_sub_agent(&quot;agent-a&quot;, payload_a)
 
-    # Déléguer à sous-agent B en parallèle
+    # Déléguer à sous-agent B (séquentiel ici ; asyncio.gather pour du parallèle)
     with tracer.start_as_current_span(&quot;delegate.agent_b&quot;):
         result_b = call_sub_agent(&quot;agent-b&quot;, payload_b)
 
@@ -279,7 +280,7 @@ with tracer.start_as_current_span(&quot;orchestrator.task&quot;, attributes={&qu
 <ul>
 <li><strong>Sampling stratégique</strong> : 100% en dev, tail-based 10-20% en prod (garder 100% des erreurs et des spans lents).</li>
 <li><strong>OpenTelemetry Collector</strong> comme proxy — ne pas exporter directement depuis l'agent vers Datadog/Grafana, passer par le collector pour buffering et retry.</li>
-<li><strong>Semantic conventions LLM</strong> : utiliser les attributs standardisés <code>gen_ai.*</code> (spec OpenTelemetry Semantic Conventions for LLM Systems, stable depuis 2025).</li>
+<li><strong>Semantic conventions LLM</strong> : utiliser les attributs standardisés <code>gen_ai.*</code> (conventions GenAI d'OpenTelemetry). Elles sont encore au statut « Development » (au 01/01/2027 — à revérifier sur <a href="https://github.com/open-telemetry/semantic-conventions-genai" target="_blank" rel="noopener">semantic-conventions-genai</a>) : les noms peuvent changer, épingler la version du schéma.</li>
 <li><strong>Cost attribution</strong> : tagger chaque span avec <code>tenant_id</code> et <code>feature_id</code> pour le chargeback par équipe/feature.</li>
 <li><strong>Offline replay</strong> : sauvegarder les traces complètes des cas d'échec pour rejouer en local lors du debug.</li>
 <li><strong>SLO sur les agents</strong> : définir un SLO explicite (ex: 95% des tâches &lt; 15s, taux succès &gt; 98%) et alerter sur le burn rate, pas sur les seuils bruts.</li>

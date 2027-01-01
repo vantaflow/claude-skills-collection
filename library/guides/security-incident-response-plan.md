@@ -28,25 +28,27 @@ description: Plan de réponse aux incidents de sécurité — préparation, dét
 
 **Kit forensique prêt à l'emploi :**
 ```bash
-# Image disque à chaud (Linux)
+# Image disque à chaud (Linux) — /secure/evidence : support externe ou partage, jamais le disque copié
 dd if=/dev/sda bs=4M conv=sync,noerror | gzip > /secure/evidence/$(hostname)_$(date +%Y%m%d_%H%M%S).img.gz
 
 # Capture mémoire RAM (Linux — LiME)
 sudo insmod lime.ko "path=/secure/evidence/ram_$(date +%Y%m%d_%H%M%S).lime format=lime"
+```
 
-# Export logs Windows Event Log
-wevtutil epl Security C:\Evidence\Security_%DATE%.evtx
-wevtutil epl System   C:\Evidence\System_%DATE%.evtx
-wevtutil epl Application C:\Evidence\App_%DATE%.evtx
+```powershell
+# Export des journaux Windows (date sans « / », interdit dans un nom de fichier)
+$d = Get-Date -Format yyyyMMdd_HHmmss
+foreach ($j in 'Security','System','Application') { wevtutil epl $j "C:\Evidence\${j}_$d.evtx" }
 ```
 
 **Contacts d'urgence (à maintenir à jour) :**
 ```
 CSIRT interne : [email] + [téléphone astreinte]
-ANSSI / CERT national : cert@ssi.gouv.fr / +33 1 71 75 84 68
+CERT-FR (ANSSI), 24h/24 : cert-fr@ssi.gouv.fr / 3218 ou +33 9 70 83 32 18 (au 01/01/2027 — https://cert.cyber.gouv.fr/contact/)
+PME, collectivités, associations : CSIRT territorial (via 17Cyber)
 Assureur cyber : [référence police + n° sinistres]
 Prestataire forensique externe : [NDA signé en place]
-Autorité de contrôle RGPD (CNIL FR) : notifications@cnil.fr
+Autorité de contrôle RGPD (CNIL FR) : téléservice https://notifications.cnil.fr/notifications/ (pas d'e-mail)
 ```
 
 ---
@@ -88,17 +90,24 @@ aws cloudtrail lookup-events \
 
 **Containment réseau immédiat :**
 ```bash
-# Isoler un hôte Linux du réseau (firewall local)
-iptables -I INPUT  1 -j DROP
-iptables -I OUTPUT 1 -j DROP
-iptables -I INPUT  2 -s <IP_CSIRT> -j ACCEPT   # Garder accès forensique
+# Isoler un hôte Linux du réseau (firewall local) : autoriser l'accès forensique D'ABORD,
+# bloquer ensuite. L'ordre inverse coupe aussi le CSIRT (la première règle qui correspond gagne)
+iptables -I INPUT   1 -s "<IP_CSIRT>" -j ACCEPT
+iptables -I OUTPUT  1 -d "<IP_CSIRT>" -j ACCEPT
+iptables -I INPUT   2 -j DROP
+iptables -I OUTPUT  2 -j DROP
+iptables -I FORWARD 1 -j DROP
+for c in INPUT OUTPUT FORWARD; do ip6tables -I "$c" 1 -j DROP; done
 
-# Bloquer une IP suspecte sur pfSense/iptables
-iptables -A INPUT  -s <IP_ATTAQUANT> -j DROP
-iptables -A OUTPUT -d <IP_ATTAQUANT> -j DROP
+# Bloquer une IP suspecte : -I et non -A, sinon une règle ACCEPT déjà présente passe avant
+# (pfSense n'utilise pas iptables : règle Block dans Firewall > Rules)
+iptables -I INPUT  1 -s "<IP_ATTAQUANT>" -j DROP
+iptables -I OUTPUT 1 -d "<IP_ATTAQUANT>" -j DROP
+```
 
-# Révoquer une session active (Entra ID / Azure AD)
-az ad user revoke-signin-sessions --id user@domain.com
+```powershell
+# Révoquer les sessions d'un utilisateur (Entra ID, module Microsoft.Graph)
+Revoke-MgUserSignInSession -UserId user@domain.com
 
 # Désactiver un compte AD compromis
 Disable-ADAccount -Identity "compromised_user"
@@ -127,8 +136,11 @@ Set-ADUser -Identity "compromised_user" -PasswordNeverExpires $false
 # Rechercher des tâches planifiées suspectes (Linux)
 crontab -l -u root
 ls -la /etc/cron* /var/spool/cron/
+systemctl list-timers --all
+```
 
-# Rechercher des services persistants inhabituels (Windows)
+```powershell
+# Rechercher des tâches planifiées inhabituelles (Windows)
 Get-ScheduledTask | Where-Object { $_.TaskPath -notlike "\Microsoft\*" } | Select-Object TaskName, TaskPath, State
 
 # Chercher des clés de registre Run suspectes
@@ -183,10 +195,13 @@ J0 09:00   | Analyse triage initial | Analyste | Confirmation P2
 
 | Réglementation | Délai | Destinataire |
 |---------------|-------|-------------|
-| RGPD (données personnelles) | 72 h | CNIL (FR) / autorité nationale |
-| NIS2 (infrastructure critique) | 24 h (early warning) + 72 h | ANSSI / autorité nationale |
-| DORA (finance UE) | 4 h (P1) | Autorité compétente (ACPR, AMF) |
-| Secteur santé (HDS) | Immédiat | ANS + CNIL |
+| RGPD (données personnelles) | 72 h après en avoir pris connaissance ; personnes concernées informées sans délai si le risque est élevé | CNIL (FR, notifications.cnil.fr) / autorité nationale |
+| NIS2 (entités essentielles et importantes) | 24 h (notification initiale), 72 h (intermédiaire), rapport final 1 mois après | ANSSI / autorité nationale |
+| DORA (finance UE, incident majeur) | 4 h après le classement en « majeur » et 24 h au plus après en avoir pris connaissance, puis 72 h (intermédiaire) et 1 mois (final) | Autorité compétente (ACPR, AMF) |
+| CRA (fabricants de produits numériques, depuis le 11/09/2026) | 24 h, 72 h, puis rapport final | Plateforme unique de l'ENISA |
+| Santé (établissements, incident grave) | Immédiat | Portail signalement.social-sante.gouv.fr (ARS et CERT Santé, 09 72 43 91 25) + CNIL si données personnelles |
+
+NIS2 en France : loi n° 2026-1234 du 23 décembre 2026, en vigueur depuis le 25/12/2026 ; décrets d'application et référentiel ANSSI attendus. Délais au 01/01/2027 — à revérifier sur cyber.gouv.fr, cnil.fr et acpr.banque-france.fr.
 
 ---
 

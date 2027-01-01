@@ -152,6 +152,7 @@ pourquoi dans &quot;message&quot;. Ne devine jamais.</code></pre>
 <h3>5. Chain-of-thought : quand l'imposer</h3>
 <table><thead><tr><th>Imposer <code>&lt;thinking&gt;</code></th><th>Réponse directe</th></tr></thead><tbody><tr><td>Raisonnement multi-étapes</td><td>Classification binaire</td></tr><tr><td>Sélection d'outil ambiguë</td><td>Extraction de champ</td></tr><tr><td>Calcul ou comparaison</td><td>Reformulation simple</td></tr><tr><td>Décision avec conditions</td><td>Réponse factuelle courte</td></tr></tbody></table>
 <p>Forcer le scratchpad uniquement quand nécessaire : chaque token de thinking augmente latence et coût.</p>
+<p>Sur un modèle à raisonnement intégré (Claude actuels, GPT-5 et suivants), ne pas l'imposer dans le prompt : régler l'effort via l'API (<code>output_config.effort</code> chez Claude, <code>reasoning.effort</code> chez OpenAI). Demander en plus un bloc <code>&lt;thinking&gt;</code> fait payer deux fois le raisonnement et peut être refusé par Claude (<code>stop_details.category: &quot;reasoning_extraction&quot;</code>).</p>
 <h3>6. Descriptions d'outils</h3>
 <p>Modèle à suivre pour chaque outil :</p>
 <pre><code class="lang-python">{
@@ -161,10 +162,15 @@ pourquoi dans &quot;message&quot;. Ne devine jamais.</code></pre>
     &quot;UTILISER pour : retrouver un virement, vérifier un débit. &quot;
     &quot;NE PAS UTILISER pour : calculs, infos non transactionnelles.&quot;
   ),
-  &quot;parameters&quot;: {
-    &quot;account_id&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;example&quot;: &quot;123456&quot;},
-    &quot;date_from&quot;:  {&quot;type&quot;: &quot;string&quot;, &quot;format&quot;: &quot;YYYY-MM-DD&quot;},
-    &quot;limit&quot;:      {&quot;type&quot;: &quot;integer&quot;, &quot;default&quot;: 20, &quot;max&quot;: 100}
+  # JSON Schema — clé &quot;input_schema&quot; chez Anthropic, &quot;parameters&quot; chez OpenAI
+  &quot;input_schema&quot;: {
+    &quot;type&quot;: &quot;object&quot;,
+    &quot;properties&quot;: {
+      &quot;account_id&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;Identifiant du compte, ex : 123456&quot;},
+      &quot;date_from&quot;:  {&quot;type&quot;: &quot;string&quot;, &quot;format&quot;: &quot;date&quot;, &quot;description&quot;: &quot;AAAA-MM-JJ&quot;},
+      &quot;limit&quot;:      {&quot;type&quot;: &quot;integer&quot;, &quot;description&quot;: &quot;1 à 100, 20 par défaut&quot;}
+    },
+    &quot;required&quot;: [&quot;account_id&quot;]
   }
 }</code></pre>
 <p>Règle : si l'agent appelle le mauvais outil, la description est insuffisante — réécrire avant de chercher ailleurs.</p>
@@ -181,13 +187,19 @@ variante_B = prompt modifié (une seule variable changée)
 
 Evaluer sur le dataset d'évaluation :
 - taux_succes_A vs taux_succes_B
-- p-value &lt; 0.05 requis pour déployer (test de proportion z-test)
-- si delta &lt; 2% : ne pas déployer, bruit statistique
+- p-value &lt; 0.05 requis pour déployer
+- si delta &lt; 2% : gain trop faible pour valoir le risque, même significatif
 
-# Exemple Python rapide (z-test sur taux de succès)
-from statsmodels.stats.proportion import proportions_ztest
-stat, p = proportions_ztest([ok_B, ok_A], [n_B, n_A])
-print(f&quot;p={p:.4f} — {'DEPLOY' if p &lt; 0.05 else 'SKIP'}&quot;)</code></pre>
+# A et B jugés sur les MÊMES cas → test apparié (McNemar), pas un z-test de proportions
+from statsmodels.stats.contingency_tables import mcnemar
+b_gagne = sum(b and not a for a, b in zip(ok_A, ok_B))   # listes de booléens, même ordre
+a_gagne = sum(a and not b for a, b in zip(ok_A, ok_B))
+p = mcnemar([[0, b_gagne], [a_gagne, 0]], exact=True).pvalue
+# Le test est bilatéral : p &lt; 0.05 peut aussi vouloir dire que B est PIRE
+print(f&quot;p={p:.4f} — {'DEPLOY' if p &lt; 0.05 and b_gagne &gt; a_gagne else 'SKIP'}&quot;)
+
+# Trafic réel réparti entre A et B (échantillons indépendants) :
+# proportions_ztest([ok_B, ok_A], [n_B, n_A], alternative=&quot;larger&quot;)</code></pre>
 <p>Ne déployer une variante que si l'amélioration est significative ET si le gain justifie l'éventuelle augmentation de coût/latence.</p>
 <h3>9. Versionnage</h3>
 <p>Gérer les prompts comme du code :</p>

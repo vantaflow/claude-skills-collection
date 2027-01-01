@@ -1,6 +1,6 @@
 ---
 name: dev-web-performance-optimizer
-description: Optimise les performances web (Core Web Vitals, loading, rendering). Se déclenche avec "performance web", "Core Web Vitals", "LCP", "FID", "CLS", "lighthouse score", "page speed", "site lent", "bundle size", "lazy loading". Also triggers on "make my site faster", "LCP and CLS issues".
+description: Optimise les performances web (Core Web Vitals, loading, rendering). Se déclenche avec "performance web", "Core Web Vitals", "LCP", "INP", "CLS", "lighthouse score", "page speed", "site lent", "bundle size", "lazy loading". Also triggers on "make my site faster", "LCP and CLS issues".
 ---
 
 # Web Performance Optimizer
@@ -15,7 +15,8 @@ npx lighthouse https://example.com --output=json --output-path=./lh-report.json 
   --form-factor=mobile --throttling-method=simulate
 
 # CrUX field data (données réelles utilisateurs)
-npx crux-api --origin https://example.com --key YOUR_API_KEY
+curl -s "https://chromeuxreport.googleapis.com/v1/records:queryRecord?key=YOUR_API_KEY" \
+  --header 'Content-Type: application/json' --data '{"origin":"https://example.com","formFactor":"PHONE"}'
 
 # WebPageTest en CLI
 npx webpagetest test https://example.com --key YOUR_KEY --location ec2-eu-west-1
@@ -64,9 +65,9 @@ Collecter **avant** et **après** chaque changement. Utiliser CrUX (données ter
 ```
 
 ```bash
-# Convertir en AVIF/WebP (Sharp CLI)
-npx sharp -i input.jpg -o output.avif --format avif --quality 60
-npx sharp -i input.jpg -o output.webp --format webp --quality 75
+# Convertir en AVIF/WebP (Sharp CLI ; {name} = nom du fichier d'entrée)
+npx sharp-cli -i input.jpg -o './{name}.avif' --format avif --quality 60
+npx sharp-cli -i input.jpg -o './{name}.webp' --format webp --quality 75
 ```
 
 **Critères de format** : AVIF = meilleure compression (–50 % vs JPEG), mais encodage lent → générer au build. WebP = fallback universel.
@@ -103,7 +104,7 @@ npx webpack-bundle-analyzer stats.json
 npx vite-bundle-visualizer
 
 # Trouver les dépendances lourdes
-npx bundlephobia-cli react-pdf
+npx bundle-phobia-cli react-pdf
 ```
 
 ```js
@@ -130,10 +131,13 @@ import debounce from 'lodash/debounce'; // importe 2 KB
 ## Étape 5 — Réduire le blocage du main thread (INP)
 
 ```js
-// Découper les long tasks avec scheduler
+// Découper les long tasks ; scheduler.yield() n'existe pas dans Safari (au 01/01/2027)
+const yieldToMain = () =>
+  globalThis.scheduler?.yield ? scheduler.yield() : new Promise(r => setTimeout(r, 0));
+
 async function processItems(items) {
   for (const item of items) {
-    await scheduler.yield(); // libère le thread régulièrement
+    await yieldToMain(); // libère le thread régulièrement
     process(item);
   }
 }
@@ -161,8 +165,10 @@ elements.forEach((el, i) => { el.style.width = widths[i] + 'px'; });
 ## Étape 6 — Corriger le CLS
 
 ```css
-/* Réserver l'espace pour images et vidéos */
-img, video { aspect-ratio: 16 / 9; width: 100%; }
+/* Réserver l'espace : width et height dans le HTML donnent le ratio, le CSS rend fluide */
+img, video { max-width: 100%; height: auto; }
+/* Ratio imposé pour un emplacement précis seulement (sinon les images sont déformées) */
+.media-16-9 { aspect-ratio: 16 / 9; width: 100%; object-fit: cover; }
 
 /* Skeleton loader au lieu de contenu dynamique injecté */
 .skeleton { background: #e0e0e0; min-height: 200px; border-radius: 4px; }

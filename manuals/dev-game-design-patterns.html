@@ -200,7 +200,8 @@ public static class EventBus&lt;T&gt;
     public static void Unsubscribe(IEventListener&lt;T&gt; l) =&gt; listeners.Remove(l);
     public static void Publish(T e)
     {
-        foreach (var l in listeners) l.OnEvent(e);
+        // Copie : un listener qui se désabonne pendant la boucle lèverait une InvalidOperationException
+        foreach (var l in listeners.ToArray()) l.OnEvent(e);
     }
 }
 
@@ -210,7 +211,7 @@ EventBus&lt;PlayerDiedEvent&gt;.Publish(new PlayerDiedEvent { Score = 1500 });</
 <ul>
 <li>Toujours Unsubscribe dans <code>OnDestroy</code> — les fuites mémoire sont silencieuses.</li>
 <li>Éviter les événements synchrones chaînés (A → B → C → A = stackoverflow).</li>
-<li>Pour Unity : ScriptableObject events (Ryan Hipple pattern) = pas de fuites, inspectable.</li>
+<li>Pour Unity : ScriptableObject events (Ryan Hipple pattern) = découplé, inspectable ; se désabonner quand même dans <code>OnDisable</code>, l'asset survit aux scènes.</li>
 </ul>
 <hr>
 <h3>6. Object Pooling</h3>
@@ -323,7 +324,7 @@ public static class Services
 // Usage
 Services.Register&lt;IAudioService&gt;(new FmodAudioService());
 var audio = Services.Get&lt;IAudioService&gt;();</code></pre>
-<p><strong>Préférer VContainer ou Zenject</strong> pour les projets &gt; 5 scènes : testabilité, injection constructeur, scope de vie.</p>
+<p><strong>Préférer VContainer</strong> (Zenject n'évolue plus) pour les projets &gt; 5 scènes : testabilité, injection constructeur, scope de vie.</p>
 <p><strong>Anti-patterns à éviter :</strong></p>
 <ul>
 <li><code>GameManager.Instance.PlayerHealth</code> dans chaque classe = couplage total.</li>

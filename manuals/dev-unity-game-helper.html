@@ -98,9 +98,9 @@ cp -r claude-skills-collection/skills/dev-unity-game-helper ~/.claude/skills/</d
 <h1>Unity Game Helper</h1>
 <h2>Workflow</h2>
 <h3>1. Choisir la version Unity et le render pipeline</h3>
-<table><thead><tr><th>Cible</th><th>Version recommandée</th><th>Pipeline</th></tr></thead><tbody><tr><td>Mobile 2D/3D</td><td>LTS actuelle (6.x)</td><td>URP</td></tr><tr><td>PC/Console AAA</td><td>LTS actuelle</td><td>HDRP</td></tr><tr><td>WebGL / prototypage</td><td>LTS actuelle</td><td>URP ou Built-in</td></tr></tbody></table>
-<pre><code># Créer un projet URP via CLI (Unity Hub)
-Unity -createProject MyGame -version 6000.0.47f1 -templateId com.unity.template.urp-blank</code></pre>
+<table><thead><tr><th>Cible</th><th>Version recommandée</th><th>Pipeline</th></tr></thead><tbody><tr><td>Mobile 2D/3D</td><td>LTS actuelle (6.3 ou 6.7 au 01/01/2027 ; le support de la 6.0 LTS a pris fin en octobre 2026)</td><td>URP</td></tr><tr><td>PC/Console AAA</td><td>LTS actuelle</td><td>HDRP</td></tr><tr><td>WebGL / prototypage</td><td>LTS actuelle</td><td>URP (Built-in déprécié depuis Unity 6.5)</td></tr></tbody></table>
+<pre><code># Créer un projet URP en ligne de commande (éditeur installé par Unity Hub)
+Unity -batchmode -quit -createProject MyGame -cloneFromTemplate &lt;dossier-templates&gt;/com.unity.template.urp-blank-&lt;version&gt;.tgz</code></pre>
 <hr>
 <h3>2. Structurer le projet</h3>
 <pre><code>Assets/
@@ -217,7 +217,7 @@ public class BulletSpawner : MonoBehaviour
 <pre><code class="lang-csharp">// MAL — recherche en Update, allocation string
 void Update()
 {
-    var rb = GetComponent&lt;Rigidbody&gt;(); // alloc à chaque frame
+    var rb = GetComponent&lt;Rigidbody&gt;(); // recherche répétée à chaque frame
     Debug.Log(&quot;pos: &quot; + transform.position); // string concat
 }
 
@@ -248,7 +248,7 @@ private void Update()
     _animator.SetFloat(SpeedX, _moveInput.x);
     _animator.SetFloat(SpeedY, _moveInput.y);
 }</code></pre>
-<p>Pour les tweens UI ou effets procéduraux, préférer <strong>DOTween</strong> (gratuit, zéro GC en mode Blendable) :</p>
+<p>Pour les tweens UI ou effets procéduraux, préférer <strong>DOTween</strong> (gratuit ; <code>DOTween.Init(recycleAllByDefault: true)</code> limite les allocations, mais ne plus réutiliser la référence d'un tween terminé) :</p>
 <pre><code class="lang-csharp">transform.DOMove(target, 0.5f).SetEase(Ease.OutBack);</code></pre>
 <hr>
 <h3>9. Tests automatisés</h3>
@@ -275,12 +275,19 @@ public IEnumerator PlayerDies_WhenHealthZero()
 <pre><code>Unity -runTests -testPlatform EditMode -testResults results.xml -batchmode -projectPath .</code></pre>
 <hr>
 <h3>10. Build et Addressables</h3>
-<pre><code class="lang-csharp">// Chargement asynchrone d'un prefab
-var handle = Addressables.LoadAssetAsync&lt;GameObject&gt;(&quot;Enemies/Boss&quot;);
-await handle.Task;
-Instantiate(handle.Result);
-// Ne pas oublier de libérer
-Addressables.Release(handle);</code></pre>
+<pre><code class="lang-csharp">// Chargement asynchrone d'un prefab (sur WebGL, `handle.Task` n'est pas disponible : `yield return handle`)
+private AsyncOperationHandle&lt;GameObject&gt; _handle;
+
+private async void Start()
+{
+    _handle = Addressables.LoadAssetAsync&lt;GameObject&gt;(&quot;Enemies/Boss&quot;);
+    await _handle.Task;
+    Instantiate(_handle.Result, transform);
+}
+
+// Libérer quand l'instance disparaît, pas juste après Instantiate :
+// sinon le bundle peut être déchargé et l'objet perdre textures et matériaux
+private void OnDestroy() =&gt; Addressables.Release(_handle);</code></pre>
 <p>Paramètres de build recommandés (Player Settings) :</p>
 <ul>
 <li><strong>IL2CPP</strong> pour mobile/console (plus sûr et plus rapide à l'exécution que Mono)</li>
@@ -290,13 +297,13 @@ Addressables.Release(handle);</code></pre>
 </ul>
 <hr>
 <h2>Anti-patterns à éviter</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Alternative</th></tr></thead><tbody><tr><td><code>GameObject.Find()</code> en Update</td><td>Recherche O(n) à chaque frame</td><td>Cache en <code>Awake</code> / <code>[SerializeField]</code></td></tr><tr><td><code>Instantiate</code>/<code>Destroy</code> fréquents</td><td>GC spikes, hitches</td><td>Object Pool (§6)</td></tr><tr><td>Singleton sur tout</td><td>Couplage fort, tests impossibles</td><td>Service Locator ou Injection</td></tr><tr><td><code>SendMessage</code></td><td>Réflexion lente, pas de typage</td><td>Events typés ou UnityEvent</td></tr><tr><td>Coroutines sans référence</td><td>Fuite mémoire, double-start</td><td>Stocker <code>Coroutine _c</code> et vérifier null</td></tr><tr><td><code>Resources.Load</code> au runtime</td><td>Tous les assets chargés en RAM</td><td>Addressables</td></tr><tr><td><code>string</code> dans <code>Animator.SetFloat</code></td><td>Allocation + lenteur</td><td><code>Animator.StringToHash</code> (§8)</td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Alternative</th></tr></thead><tbody><tr><td><code>GameObject.Find()</code> en Update</td><td>Recherche O(n) à chaque frame</td><td>Cache en <code>Awake</code> / <code>[SerializeField]</code></td></tr><tr><td><code>Instantiate</code>/<code>Destroy</code> fréquents</td><td>GC spikes, hitches</td><td>Object Pool (§6)</td></tr><tr><td>Singleton sur tout</td><td>Couplage fort, tests impossibles</td><td>Service Locator ou Injection</td></tr><tr><td><code>SendMessage</code></td><td>Réflexion lente, pas de typage</td><td>Events typés ou UnityEvent</td></tr><tr><td>Coroutines sans référence</td><td>Fuite mémoire, double-start</td><td>Stocker <code>Coroutine _c</code> et vérifier null</td></tr><tr><td><code>Resources.Load</code> au runtime</td><td>Tout le dossier <code>Resources</code> est inclus dans le build, démarrage ralenti</td><td>Addressables</td></tr><tr><td><code>string</code> dans <code>Animator.SetFloat</code></td><td>Allocation + lenteur</td><td><code>Animator.StringToHash</code> (§8)</td></tr></tbody></table>
 <hr>
 <h2>Références rapides</h2>
 <ul>
 <li><strong>Profiler CPU</strong> : Window → Analysis → Profiler (Deep Profile uniquement pour diagnostiquer)</li>
 <li><strong>Frame Debugger</strong> : Window → Analysis → Frame Debugger (visualiser les draw calls)</li>
-<li><strong>Unity Docs</strong> : &lt;https://docs.unity3d.com/6000.0/Documentation/Manual/&gt;</li>
+<li><strong>Unity Docs</strong> : &lt;https://docs.unity3d.com/6000.3/Documentation/Manual/&gt;</li>
 <li><strong>DOTween</strong> : &lt;http://dotween.demigiant.com/&gt;</li>
 <li><strong>Addressables</strong> : <code>com.unity.addressables</code> via Package Manager</li>
 </ul>

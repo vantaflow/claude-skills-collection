@@ -87,7 +87,8 @@ function bucket(userId: string, flagKey: string): number {
   let hash = 2166136261;
   for (const char of `${flagKey}:${userId}`) {
     hash ^= char.charCodeAt(0);
-    hash = (hash * 16777619) >>> 0;
+    // Math.imul : un simple * dépasse la précision des nombres JS et fausse la répartition
+    hash = Math.imul(hash, 16777619) >>> 0;
   }
   return (hash % 100); // 0-99 → pourcentage
 }
@@ -126,11 +127,10 @@ Alertes minimales à brancher avant chaque palier :
 ### 6. Nettoyage et cycle de vie
 
 ```bash
-# Lister les flags expirés (exemple avec Unleash CLI)
-unleash flags list --expired-before 2026-06-01
-
-# Supprimer un flag archivé
-unleash flags archive --key checkout_v2
+# Exemple avec l'API Admin d'Unleash : lister les flags du projet, puis archiver un flag terminé
+curl -H "Authorization: $UNLEASH_ADMIN_TOKEN" "$UNLEASH_URL/api/admin/projects/default/features"
+curl -X DELETE -H "Authorization: $UNLEASH_ADMIN_TOKEN" \
+  "$UNLEASH_URL/api/admin/projects/default/features/checkout_v2"
 ```
 
 Checklist de suppression d'un flag :
@@ -151,18 +151,20 @@ dotnet add package Microsoft.FeatureManagement.AspNetCore
 
 ```csharp
 // Program.cs
-builder.Services.AddFeatureManagement()
-    .AddFeatureFilter<PercentageFilter>()
-    .AddFeatureFilter<TimeWindowFilter>()
-    .AddFeatureFilter<TargetingFilter>();
+builder.Services.AddFeatureManagement()   // Percentage et TimeWindow sont enregistrés d'office
+    .WithTargeting();                     // active Targeting : utilisateur et groupes lus dans HttpContext
 
 // Optionnel : définitions pilotées par Azure App Configuration
 builder.Configuration.AddAzureAppConfiguration(opts =>
     opts.Connect("<connection-string>")
-        .UseFeatureFlags(ff => ff.CacheExpirationInterval = TimeSpan.FromSeconds(30)));
+        .UseFeatureFlags(ff => ff.SetRefreshInterval(TimeSpan.FromSeconds(30))));
+builder.Services.AddAzureAppConfiguration();
+// Après builder.Build() : app.UseAzureAppConfiguration(); sans lui, les flags ne se rafraîchissent pas
 ```
 
-```json
+`Percentage` tire au sort à **chaque évaluation** : un même utilisateur peut changer d'état d'une requête à l'autre. Pour un rollout stable par utilisateur, prendre `Targeting`.
+
+```jsonc
 // appsettings.json — les 3 patterns qui couvrent 90 % des cas
 {
   "FeatureManagement": {
@@ -233,7 +235,7 @@ public class FeatureFlagService(FeatureClient client)
     public Task<bool> IsNewEngineEnabledAsync(string userId, string country)
     {
         var ctx = EvaluationContext.Builder()
-            .Set("userId", userId)
+            .SetTargetingKey(userId)   // exigé par LaunchDarkly
             .Set("country", country)
             .Build();
 
@@ -255,7 +257,7 @@ public class FeatureFlagService(FeatureClient client)
 | Coût | Gratuit | Open source + coût ops | Payant (GrowthBook a une offre OSS) |
 | Setup | Minimal (config .NET) | Moyen | Moyen |
 | Ciblage | Basique (Targeting filter) | Avancé | Avancé (segments, règles) |
-| Multi-langage | .NET uniquement | Multi-SDK | Multi-SDK |
+| Multi-langage | .NET (équivalents Microsoft en JavaScript, Python, Go, Java) | Multi-SDK | Multi-SDK |
 | Data sovereignty | Selon hébergement | ✅ | ❌ |
 | Streaming temps réel | Polling | Polling | ✅ SSE/WebSocket |
 | A/B stats intégrées | ❌ | ❌ | ✅ |
@@ -347,7 +349,7 @@ it.each([true, false])("checkout works when flag=%s", async (enabled) => {
 - **OpenFeature** comme standard d'abstraction — évite le lock-in SDK propriétaire.
 - **Flag as code** — stocker les définitions YAML en git, PR + review avant activation.
 - **Targeting contextuel** — préférer les attributs métier (plan, région, cohort) aux user_id bruts : plus maintenable.
-- **Observabilité** — chaque évaluation expose un attribut `feature_flag.key` et `feature_flag.variant` dans les traces OpenTelemetry.
+- **Observabilité** — chaque évaluation expose un attribut `feature_flag.key` et `feature_flag.result.variant` dans les traces OpenTelemetry.
 - **Date d'expiration obligatoire** sur release et experiment flags — un pipeline CI doit échouer si un flag est évalué après sa date d'expiration.
 
 

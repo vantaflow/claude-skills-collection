@@ -140,7 +140,7 @@ cp -r claude-skills-collection/skills/health-lab-explainer ~/.claude/skills/</di
 <pre><code>TSH = 6,8 mUI/L (norme : 0,4–4,0)
 → Une TSH élevée peut indiquer que la thyroïde travaille moins vite que la normale.
   Causes fréquentes : hypothyroïdie débutante, prise de certains médicaments,
-  prélèvement tardif. Le médecin demandera probablement une T4 libre pour compléter.</code></pre>
+  prélèvement très matinal (la TSH est plus haute la nuit et tôt le matin). Le médecin demandera probablement une T4 libre pour compléter.</code></pre>
 <h3>5. Analyse des tendances (si bilans antérieurs disponibles)</h3>
 <p>Si l'utilisateur fournit un bilan précédent :</p>
 <ul>
@@ -173,7 +173,7 @@ cp -r claude-skills-collection/skills/health-lab-explainer ~/.claude/skills/</di
 <ul>
 <li><strong>Pas de diagnostic</strong> : même si les valeurs pointent vers une pathologie connue, ne pas nommer la maladie de façon affirmative. Dire &quot;ces valeurs peuvent être associées à…&quot; et non &quot;vous avez…&quot;.</li>
 <li><strong>Pas de modification de traitement</strong> : ne jamais suggérer d'arrêter, de réduire ou d'augmenter un médicament.</li>
-<li><strong>Pas d'urgence auto-proclamée</strong> : si une valeur semble critique (ex. kaliémie très basse, hémoglobine effondrée), orienter vers un appel au médecin ou SAMU sans dramatiser inutilement.</li>
+<li><strong>Pas d'urgence auto-proclamée</strong> : si une valeur semble critique (ex. kaliémie très basse, hémoglobine effondrée), dire d'appeler <strong>aujourd'hui</strong> le laboratoire ou le médecin, et le 15 ou le 112 s'il y a un malaise, des palpitations, un essoufflement, une douleur thoracique, une confusion ou un saignement. Le dire clairement, sans dramatiser.</li>
 <li><strong>Pas d'interprétation sans unité</strong> : si une valeur n'a pas d'unité clairement identifiable, demander la précision avant d'interpréter.</li>
 <li><strong>Pas de sur-interprétation d'un paramètre isolé</strong> : rappeler qu'un bilan se lit dans son ensemble et en contexte clinique.</li>
 </ul>

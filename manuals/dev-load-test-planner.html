@@ -113,7 +113,7 @@ cp -r claude-skills-collection/skills/dev-load-test-planner ~/.claude/skills/</d
 <table><thead><tr><th>Outil</th><th>Quand choisir</th></tr></thead><tbody><tr><td><strong>k6</strong></td><td>CI/CD, équipe dev, scripts JS, output InfluxDB/Prometheus natif</td></tr><tr><td><strong>Gatling</strong></td><td>Rapports HTML riches, DSL Kotlin/Scala, scénarios complexes</td></tr><tr><td><strong>JMeter</strong></td><td>Équipe QA non-dev, protocoles non-HTTP (JDBC, JMS, FTP)</td></tr><tr><td><strong>Artillery</strong></td><td>Stacks Node.js/AWS, config YAML rapide, plugins serverless</td></tr><tr><td><strong>Locust</strong></td><td>Python, logique de scénario très custom, debugging facile</td></tr><tr><td><strong>wrk/wrk2</strong></td><td>Microbenchmark HTTP brut, mesure de débit max sans logique</td></tr></tbody></table>
 <hr>
 <h3>4. Écrire le script — exemple k6 complet</h3>
-<pre><code class="lang-javascript">// k6 run --vus 100 --duration 5m script.js
+<pre><code class="lang-javascript">// k6 run script.js   (ne pas ajouter --vus/--duration : ils remplaceraient les paliers ci-dessous)
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { SharedArray } from 'k6/data';
@@ -158,8 +158,8 @@ export default function () {
 <p><strong>Équivalent Gatling (Kotlin DSL) — ramp-up :</strong></p>
 <pre><code class="lang-kotlin">setUp(
   scn.injectOpen(
-    rampUsers(100).during(2.minutes),
-    constantUsersPerSec(20.0).during(5.minutes)
+    rampUsers(100).during(Duration.ofMinutes(2)),
+    constantUsersPerSec(20.0).during(Duration.ofMinutes(5))
   )
 ).protocols(httpProtocol)
  .assertions(
@@ -191,7 +191,7 @@ curl -s http://localhost:8080/actuator/metrics/hikaricp.connections.active | jq 
 
 # Logs erreurs en direct
 tail -f /var/log/app/error.log | grep -E 'ERROR|WARN|timeout'</code></pre>
-<p>Stack recommandée : k6 → InfluxDB → Grafana (dashboard k6 officiel ID <code>2587</code>).</p>
+<p>Stack recommandée : k6 → Prometheus (remote write) → Grafana (dashboard k6 officiel ID <code>19665</code>), ou k6 → InfluxDB v1 → Grafana (dashboard communautaire ID <code>2587</code>).</p>
 <hr>
 <h3>7. Analyser les résultats</h3>
 <p>Checklist d'interprétation :</p>
@@ -203,9 +203,9 @@ tail -f /var/log/app/error.log | grep -E 'ERROR|WARN|timeout'</code></pre>
 <li><strong>Latence stable puis cliff soudain</strong> → saturation d'une file d'attente (queue depth, connection pool).</li>
 <li><strong>Memory croissante sur soak test</strong> → memory leak : heap dump + analyse (Eclipse MAT, jmap).</li>
 </ul>
-<pre><code class="lang-bash"># k6 — extraire p95 du rapport JSON
-k6 run --out json=results.json script.js
-cat results.json | jq '.metrics.http_req_duration.values[&quot;p(95)&quot;]'</code></pre>
+<pre><code class="lang-bash"># k6 — extraire p95 du résumé JSON (--out json écrit chaque mesure brute, pas le résumé)
+k6 run --summary-export=summary.json script.js
+jq '.metrics.http_req_duration[&quot;p(95)&quot;]' summary.json</code></pre>
 <hr>
 <h3>8. Rapport et capacity planning</h3>
 <p>Template de synthèse :</p>

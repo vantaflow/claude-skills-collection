@@ -104,9 +104,12 @@ cp -r claude-skills-collection/skills/security-zero-trust-architect ~/.claude/sk
 <hr>
 <h3>2. Poser les fondations Identity-Centric</h3>
 <p><strong>Objectif</strong> : L'identité remplace le réseau comme périmètre de confiance.</p>
-<pre><code class="lang-yaml"># Politique d'accès conditionnel — exemple Azure AD / Entra ID
+<pre><code class="lang-yaml"># Politique d'accès conditionnel — exemple Entra ID (schéma simplifié)
+state: report_only           # observer l'effet avant d'activer
 conditions:
-  users: [all]
+  users:
+    include: [all]
+    exclude: [comptes_acces_urgence]   # indispensable : sans eux, une erreur ferme le tenant à tous
   cloud_apps: [all]
   device_platforms: [all]
 grant_controls:
@@ -114,14 +117,15 @@ grant_controls:
   built_in_controls:
     - mfa
     - compliant_device       # Intune enrollment + patch level
-    - approved_client_app
+    # Mobiles : « app protection policy » dans une politique iOS/Android séparée
+    # (le contrôle « approved client app » a été retiré en mars 2026)
 session_controls:
   sign_in_frequency: 4h      # pas de session éternelle
   persistent_browser: never</code></pre>
 <p>Actions concrètes :</p>
 <ul>
 <li>Activer MFA sur <strong>tous</strong> les comptes (commencer par admins, 100% coverage obligatoire)</li>
-<li>Centraliser l'IdP (Azure AD Entra ID, Okta, PingFederate) — fédérer les apps legacy via SAML/OIDC</li>
+<li>Centraliser l'IdP (Microsoft Entra ID, Okta, PingFederate) — fédérer les apps legacy via SAML/OIDC</li>
 <li>Définir des groupes d'accès par rôle métier, pas par département réseau</li>
 <li>Implémenter RBAC + ABAC (attribute-based) pour les données sensibles</li>
 </ul>
@@ -133,7 +137,7 @@ kubectl apply -f - &lt;&lt;EOF
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: deny-all-ingress
+  name: deny-all
   namespace: payments
 spec:
   podSelector: {}
@@ -148,6 +152,7 @@ spec:
   podSelector:
     matchLabels:
       app: postgres
+  policyTypes: [Ingress]
   ingress:
   - from:
     - podSelector:
@@ -155,10 +160,36 @@ spec:
           app: payment-api
     ports:
     - port: 5432
+---
+# deny-all bloque aussi les sorties : sans cette règle, l'API n'atteint ni la base ni le DNS
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-egress
+  namespace: payments
+spec:
+  podSelector:
+    matchLabels:
+      app: payment-api
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app: postgres
+    ports:
+    - port: 5432
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+    ports:
+    - { port: 53, protocol: UDP }
+    - { port: 53, protocol: TCP }
 EOF</code></pre>
 <p>Pour les environnements non-Kubernetes (VMs, bare metal) :</p>
 <ul>
-<li><strong>Illumio / Guardicore / Akamai Guardicore</strong> : micro-segmentation agentless ou agent-based</li>
+<li><strong>Illumio / Akamai Guardicore</strong> : micro-segmentation agentless ou agent-based</li>
 <li><strong>AWS</strong> : Security Groups + VPC endpoints + PrivateLink (pas de trafic public entre services internes)</li>
 <li><strong>Azure</strong> : NSG + Azure Firewall Premium + Private Endpoints</li>
 </ul>
@@ -172,17 +203,18 @@ EOF</code></pre>
 <h3>4. ZTNA — Remplacer le VPN</h3>
 <p><strong>Zero Trust Network Access</strong> : accès granulaire par application, pas par réseau.</p>
 <p>Comparatif rapide :</p>
-<table><thead><tr><th>Solution</th><th>Usage typique</th><th>Notes</th></tr></thead><tbody><tr><td>Cloudflare Access</td><td>SaaS/web apps, équipes distribuées</td><td>Simple, rapide à déployer</td></tr><tr><td>Zscaler ZPA</td><td>Enterprise, apps internes</td><td>Tunnel chiffré sans exposition IP</td></tr><tr><td>Tailscale</td><td>Infra devops, équipes techniques</td><td>WireGuard overlay, PKI automatique</td></tr><tr><td>Azure AD App Proxy</td><td>Apps on-prem exposées via Entra</td><td>Sans VPN, MFA intégré</td></tr></tbody></table>
+<table><thead><tr><th>Solution</th><th>Usage typique</th><th>Notes</th></tr></thead><tbody><tr><td>Cloudflare Access</td><td>SaaS/web apps, équipes distribuées</td><td>Simple, rapide à déployer</td></tr><tr><td>Zscaler ZPA</td><td>Enterprise, apps internes</td><td>Tunnel chiffré sans exposition IP</td></tr><tr><td>Tailscale</td><td>Infra devops, équipes techniques</td><td>WireGuard overlay, PKI automatique</td></tr><tr><td>Microsoft Entra application proxy</td><td>Apps on-prem exposées via Entra</td><td>Sans VPN, MFA intégré</td></tr></tbody></table>
 <pre><code class="lang-bash"># Tailscale — accès ZTNA en 3 commandes
 curl -fsSL https://tailscale.com/install.sh | sh
-tailscale up --auth-key=&lt;tskey-auth-xxx&gt; --advertise-tags=tag:prod-server
-# Côté client : tailscale up → accès SSH direct sans VPN, avec MFA Tailscale</code></pre>
+sudo tailscale up --auth-key=&quot;&lt;tskey-auth-xxx&gt;&quot; --advertise-tags=tag:prod-server --ssh
+# Côté client : tailscale up → accès SSH sans VPN central ; la MFA est celle du fournisseur d'identité</code></pre>
+<p>Par défaut, la politique d'un nouveau tailnet laisse tous les appareils communiquer entre eux : ce n'est du Zero Trust qu'après avoir écrit des règles (<code>grants</code> ou ACL) par tag et par groupe.</p>
 <hr>
 <h3>5. Device Trust &amp; Endpoint Compliance</h3>
 <p>La décision d'accès doit inclure la santé du device, pas seulement l'identité.</p>
 <p>Signaux à évaluer (en temps réel) :</p>
 <ul>
-<li>OS version + patch level (ex : Windows &lt; 22H2 → blocage ou session restreinte)</li>
+<li>OS version + patch level (ex : version de Windows hors support → blocage ou session restreinte ; au 01/01/2027, antérieure à 11 24H2 en Entreprise, 25H2 en Pro)</li>
 <li>MDM enrollment (Intune, Jamf)</li>
 <li>Disk encryption actif (BitLocker, FileVault)</li>
 <li>EDR présent et actif (CrowdStrike, Defender for Endpoint)</li>

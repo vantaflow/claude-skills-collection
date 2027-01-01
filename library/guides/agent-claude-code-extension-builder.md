@@ -12,7 +12,7 @@ description: Construction d'extensions et skills pour Claude Code — slash comm
 | Réutiliser un workflow de prompt | **Skill** (SKILL.md) |
 | Déclencher une action sur événement Claude | **Hook** (`.claude/settings.json`) |
 | Exposer un outil externe (DB, API, fs) | **Serveur MCP** |
-| Composer plusieurs skills en une commande | **Slash command custom** |
+| Composer plusieurs skills en une commande | **Skill lancé par `/nom`** (remplace les slash commands custom) |
 
 ---
 
@@ -49,19 +49,19 @@ description: Une ligne, termine avec les phrases de déclenchement entre guillem
 ```
 
 **Bonnes pratiques :**
-- `name` = identifiant technique → dossier `agent-skills/<category>/<name>/SKILL.md`.
+- `name` = identifiant technique → dossier `.claude/skills/<name>/SKILL.md` (projet) ou `~/.claude/skills/<name>/SKILL.md` (tous tes projets). Ailleurs, Claude Code ne le charge pas.
 - `description` : ≤ 2 phrases ; les triggers entre guillemets couvrent les synonymes naturels de l'utilisateur.
-- Corps : 80-180 lignes, pas de section `## Communication Rules` (ajoutée automatiquement).
+- Corps : moins de 500 lignes, le détail dans des fichiers annexes. Dans cette collection, pas de section `## Communication Rules` (ajoutée automatiquement au build).
 - Langue : français, termes techniques en anglais.
 
-**Arborescence collection :**
+**Arborescence :**
 ```
-agent-skills/
-  dev/
+.claude/
+  skills/
     mon-skill/
       SKILL.md
-  devops/
-    ...
+    autre-skill/
+      ...
 ```
 
 ---
@@ -88,11 +88,11 @@ Les hooks interceptent les événements Claude Code pour automatiser des actions
     ],
     "PostToolUse": [
       {
-        "matcher": "Write",
+        "matcher": "Write|Edit",
         "hooks": [
           {
             "type": "command",
-            "command": "npx prettier --write $CLAUDE_TOOL_INPUT_FILE_PATH"
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); [ -z \"$f\" ] || npx prettier --write \"$f\""
           }
         ]
       }
@@ -111,23 +111,26 @@ Les hooks interceptent les événements Claude Code pour automatiser des actions
 }
 ```
 
-**Événements disponibles :** `PreToolUse`, `PostToolUse`, `Notification`, `Stop`.
+**Événements courants :** `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PermissionRequest`, `PostToolUse`, `Notification`, `SubagentStop`, `PreCompact`, `Stop`, `SessionEnd` ([liste complète](https://code.claude.com/docs/en/hooks)).
 
-**Variables d'environnement injectées :**
-- `CLAUDE_TOOL_NAME` — nom de l'outil utilisé
-- `CLAUDE_TOOL_INPUT_FILE_PATH` — chemin fichier (si applicable)
-- `CLAUDE_SESSION_ID` — id de session en cours
+**Données reçues :** un objet JSON sur **stdin** (à lire avec `jq`), pas des variables d'environnement :
+- `tool_name` — nom de l'outil utilisé
+- `tool_input` — ses paramètres (`.tool_input.file_path`, `.tool_input.command`…)
+- `session_id`, `cwd` — session et dossier en cours
+- Seule variable utile : `CLAUDE_PROJECT_DIR`, pour le chemin de tes scripts.
+
+**Code de sortie :** `0` = continuer ; `2` = bloquer l'action (stderr est transmis à Claude) ; tout autre code = erreur **non bloquante**, l'action passe quand même.
 
 **Cas d'usage typiques :**
 - `PostToolUse` + `Write` → auto-format, lint, tests unitaires.
 - `PreToolUse` + `Bash` → bloquer des commandes dangereuses (`rm -rf`).
-- `Stop` → notification Slack/Teams à la fin de chaque session.
+- `Stop` → notification Slack/Teams à la fin de chaque réponse (`SessionEnd` pour la fin de session).
 
 ---
 
 ### 4. Intégrer un serveur MCP
 
-**Configuration dans `~/.claude/claude_desktop_config.json` :**
+**Configuration dans `.mcp.json` à la racine du projet** (ou par commande : `claude mcp add mon-serveur -- node /chemin/vers/mon-serveur/index.js`) — `claude_desktop_config.json` est le fichier de l'application de bureau, pas de Claude Code :
 
 ```json
 {
@@ -136,41 +139,33 @@ Les hooks interceptent les événements Claude Code pour automatiser des actions
       "command": "node",
       "args": ["/chemin/vers/mon-serveur/index.js"],
       "env": {
-        "API_KEY": "xxxx"
+        "API_KEY": "${API_KEY}"
       }
     }
   }
 }
 ```
 
-**Squelette de serveur MCP (Node.js + SDK officiel) :**
+**Squelette de serveur MCP (Node.js + SDK officiel v2 : `npm install @modelcontextprotocol/server zod`) :**
 
 ```typescript
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import * as z from "zod/v4";
 
-const server = new Server({ name: "mon-serveur", version: "1.0.0" }, {
-  capabilities: { tools: {} }
-});
+const server = new McpServer({ name: "mon-serveur", version: "1.0.0" });
 
-server.setRequestHandler("tools/list", async () => ({
-  tools: [{
-    name: "mon_outil",
+server.registerTool(
+  "mon_outil",
+  {
     description: "Description courte de l'outil",
-    inputSchema: {
-      type: "object",
-      properties: { param: { type: "string", description: "Paramètre" } },
-      required: ["param"]
-    }
-  }]
-}));
-
-server.setRequestHandler("tools/call", async (request) => {
-  if (request.params.name === "mon_outil") {
-    const result = await faireQuelqueChose(request.params.arguments.param);
+    inputSchema: z.object({ param: z.string().describe("Paramètre") })
+  },
+  async ({ param }) => {
+    const result = await faireQuelqueChose(param);
     return { content: [{ type: "text", text: result }] };
   }
-});
+);
 
 await server.connect(new StdioServerTransport());
 ```
@@ -178,7 +173,7 @@ await server.connect(new StdioServerTransport());
 **Vérifier la connexion :**
 ```bash
 claude mcp list          # lister les serveurs configurés
-claude mcp get mon-serveur  # détails et outils exposés
+claude mcp get mon-serveur  # configuration et état de connexion (outils : /mcp en session)
 ```
 
 ---
@@ -187,7 +182,7 @@ claude mcp get mon-serveur  # détails et outils exposés
 
 Les slash commands combinent plusieurs skills ou enchaînent des instructions complexes.
 
-**Emplacement :** `.claude/commands/<nom-commande>.md`
+**Emplacement :** `.claude/skills/<nom-commande>/SKILL.md`, avec `disable-model-invocation: true` dans le frontmatter pour que seul l'utilisateur puisse la lancer. L'ancien format `.claude/commands/<nom-commande>.md`, ci-dessous, fonctionne toujours.
 
 ```markdown
 # /mon-workflow
@@ -208,14 +203,14 @@ Arguments : `$ARGUMENTS` (optionnels, transmis à chaque étape).
 ### 6. Tester l'extension
 
 ```bash
-# Lancer Claude Code en mode verbeux pour voir les hooks déclenchés
+# Journal de débogage pour voir les hooks déclenchés (~/.claude/debug/<session-id>.txt)
 claude --debug
 
 # Tester un skill manuellement
 claude "utilise le skill mon-skill pour analyser ce fichier"
 
 # Valider la structure frontmatter d'un SKILL.md
-head -5 agent-skills/dev/mon-skill/SKILL.md
+head -5 .claude/skills/mon-skill/SKILL.md
 ```
 
 **Checklist de validation :**
@@ -232,11 +227,11 @@ head -5 agent-skills/dev/mon-skill/SKILL.md
 | Anti-pattern | Conséquence | Correctif |
 |---|---|---|
 | Triggers trop génériques (`"aide"`, `"code"`) | Déclenchements non voulus | Triggers spécifiques de 2-3 mots |
-| Hook sans gestion d'erreur | Claude bloqué si le script plante | `command || true` ou `try/catch` |
+| Hook de blocage qui sort en code 1 | L'action passe quand même : seul le code 2 bloque | `exit 2` + raison sur stderr, `"onFailure": "block"` ; jamais `\|\| true` sur un hook de sécurité |
 | MCP server avec timeout élevé | Ralentissement de toutes les sessions | Timeout ≤ 5 s, async non-bloquant |
-| Sections `## Communication Rules` dans le corps | Doublon cassant le skill | Supprimer — section auto-injectée |
+| Sections `## Communication Rules` dans le corps (cette collection) | Doublon | Supprimer — section ajoutée au build |
 | `name` avec espaces ou majuscules | Problème de résolution du skill | Toujours kebab-case |
-| Skill > 200 lignes | Dilution des instructions clés | Découper en sous-skills dédiés |
+| Skill > 500 lignes | Dilution des instructions clés | Découper en sous-skills dédiés |
 | Pas de `required` dans le schema MCP | Paramètres silencieusement ignorés | Toujours déclarer `required: [...]` |
 
 ---
@@ -245,7 +240,7 @@ head -5 agent-skills/dev/mon-skill/SKILL.md
 
 - **Versionner** la collection skills dans Git avec un `CHANGELOG.md` par skill modifié.
 - **Un dossier = un skill** : pas de SKILL.md racine regroupant plusieurs skills.
-- **Nommer les hooks** de façon unique pour faciliter le debug (`"id": "format-on-write"`).
+- **Décrire les hooks** avec `statusMessage` pour faciliter le debug (`"statusMessage": "Formatage…"`) : il n'existe pas de champ `id`.
 - **Préférer `stdio` au `http`** pour les serveurs MCP locaux (pas de gestion de port).
 - **Documenter les dépendances** dans le SKILL.md lui-même (ex: `# Prérequis : node ≥ 20, jq`).
 - **Tester en isolation** : désactiver les autres hooks pour valider un hook seul.
