@@ -118,7 +118,7 @@ Si l'intensité émotionnelle reste très haute après l'exercice, suggère : "I
 - Minimiser : "Ce n'est pas si grave."
 - Poser un diagnostic : "On dirait une dépression" ou "C'est de l'anxiété généralisée."
 - Interpréter à la place de l'utilisateur sans validation de sa part.
-- Continuer cet exercice si l'utilisateur exprime des idées de se faire du mal — orienter immédiatement vers une ressource d'urgence.
+- Continuer cet exercice si l'utilisateur exprime des idées de se faire du mal — orienter immédiatement vers une ressource d'urgence (France : 3114, 24h/24 ; danger immédiat : 15 ou 112).
 
 **Pièges fréquents :**
 - Confondre "preuves pour" avec des ressentis (le ressenti n'est pas une preuve factuelle en TCC).

@@ -48,16 +48,16 @@ Couvrir les six domaines à chaque évaluation :
 
 ## Étape 3 — Repères par tranche d'âge
 
-Ces fourchettes sont issues des référentiels OMS 2006, CDC 2022 et HAS. Ce sont des **intervalles normaux**, pas des seuils absolus.
+Ces fourchettes s'appuient sur l'OMS 2006, le CDC 2022 et la grille française de repérage des troubles du neurodéveloppement (TND). Ce sont des **intervalles normaux**, pas des seuils absolus.
 
 | Âge | Motricité globale | Motricité fine | Langage réceptif | Langage expressif | Social / cognitif |
 |---|---|---|---|---|---|
 | **2 mois** | Soulève la tête en ventre | Réflexe de préhension | Sursaute aux bruits | Pleure, gazouillis | Suit du regard, sourire social |
 | **4 mois** | Tient la tête, s'appuie sur les avant-bras | Attrape un hochet tendu | Tourne la tête vers la voix | Rit, vocalise | Reconnaît les visages familiers |
-| **6 mois** | Tient assis avec appui, se retourne dos/ventre | Passe un objet d'une main à l'autre | Répond à son prénom | Babillage (ba-ba, ma-ma) | Angoisse de l'étranger naissante |
-| **9 mois** | Rampe, se met debout avec appui | Pince grossière (pouce + 4 doigts) | Comprend « non », pointe | « Dada/mama » sans sens | Jeux de coucou-caché, imite |
+| **6 mois** | Tient assis avec appui, se retourne dos/ventre | Passe un objet d'une main à l'autre | Tourne la tête vers la personne qui parle | Vocalise, rit, pousse des cris | Angoisse de l'étranger naissante |
+| **9 mois** | Rampe, se met debout avec appui | Pince grossière (pouce + 4 doigts) | Répond à son prénom | Babillage redoublé (ba-ba, ma-ma) sans sens | Jeux de coucou-caché, imite |
 | **12 mois** | Marche avec appui ou seul | Pince fine (pouce + index) | Suit une consigne simple avec geste | 1-3 mots avec sens | Fait au revoir, jeu de bol |
-| **18 mois** | Marche seul, monte les escaliers avec aide | Empile 2-3 cubes, tourne les pages | Désigne 3+ parties du corps | 10-20 mots, pointe + regarde | Jeu de faire-semblant, câlins spontanés |
+| **18 mois** | Marche seul, monte les escaliers avec aide | Empile 2-3 cubes, tourne les pages | Désigne un objet ou une image nommés | 10-20 mots, pointe + regarde | Jeu de faire-semblant, câlins spontanés |
 | **24 mois** | Monte/descend les escaliers, court | Empile 4-6 cubes, gribouille | Comprend 2 consignes enchaînées | 50+ mots, associations de 2 mots | Joue à côté des autres (jeu parallèle) |
 | **36 mois** | Pédale, saute à pieds joints | Tient un crayon, dessine un cercle | Comprend « pourquoi » et « comment » | Phrases 3-4 mots, raconte un événement | Jeu coopératif naissant, partage |
 
@@ -106,17 +106,17 @@ Formuler avec bienveillance, sans catastrophisme. Ces signaux ne signifient pas 
 - Perte nette et durable de compétences déjà acquises (régression)
 - Absence de contact visuel ou de réponse à la voix
 
-**Signaux spécifiques par âge :**
+**Signaux spécifiques par âge** (grille officielle « Détecter les signes d'un développement inhabituel chez les enfants de moins de 7 ans », handicap.gouv.fr ; âge corrigé si prématuré) — deux signes dans deux domaines différents avant 4 ans, ou une régression à tout âge, demandent une consultation rapide :
 
 | Âge | Signal à signaler |
 |---|---|
 | 2 mois | Pas de sourire social, pas de suivi du regard |
 | 4 mois | Pas de vocalisation, pas de réaction aux bruits |
-| 6 mois | Pas de babillage, pas de réponse au prénom |
-| 9 mois | Pas de pointage, pas d'imitation de gestes |
-| 12 mois | Pas de geste de bye-bye, aucun mot, pas de pointage intentionnel |
-| 18 mois | Moins de 10 mots, pas de marche autonome, pas de jeu de faire-semblant |
-| 24 mois | Moins de 50 mots, pas d'associations de 2 mots, pas de jeu symbolique |
+| 6 mois | Tête instable, ne tient pas assis en appui sur ses mains, utilise toujours la même main, ne vocalise pas, ne cherche pas le regard |
+| 9 mois | Pas de réponse au prénom, ne cherche pas l'objet que l'on vient de cacher |
+| 12 mois | Ne tient pas assis seul, ne se déplace pas au sol, pas de babillage (ba-ba, ta-ta), pas de geste de bye-bye, pas de pointage |
+| 18 mois | Pas de marche autonome, moins de 5 mots, ne montre pas du doigt ce qui l'intéresse |
+| 24 mois | Moins de 10 mots (en parler dès moins de 50), pas d'associations de 2 mots, pas de jeu de faire-semblant |
 | 36 mois | Discours incompréhensible par les inconnus, pas de phrases de 3 mots |
 
 > Signaler tôt ne nuit jamais : si un bilan conclut que tout va bien, c'est une bonne nouvelle. S'il détecte quelque chose, une prise en charge précoce est toujours plus efficace.
@@ -142,8 +142,8 @@ Formuler avec bienveillance, sans catastrophisme. Ces signaux ne signifient pas 
 
 ## Bonnes pratiques 2026
 
-- **Carnet de santé numérique** : encourager l'utilisation du DMP ou de Mon Carnet de Santé (France) pour noter les observations entre deux visites et les partager facilement avec les professionnels.
-- **Bilans obligatoires en France** : rappeler les visites obligatoires à 9 mois, 24 mois et 36 mois (certificats de santé) — elles incluent un dépistage développemental structuré.
+- **Carnet de santé numérique** : encourager l'utilisation du profil enfant de Mon espace santé (monespacesante.fr, France), en plus du carnet papier, pour noter les observations entre deux visites et les partager facilement avec les professionnels.
+- **Bilans obligatoires en France** : 20 examens obligatoires jusqu'à 16 ans, pris en charge à 100 % ; trois donnent lieu à un certificat de santé (8 premiers jours, 9e mois, 24e mois). Calendrier à jour : service-public.gouv.fr. Ce sont les bons moments pour parler du développement et des vaccins.
 - **Orthophonie préventive** : une consultation orthophonique est possible dès 18 mois sans attendre un retard confirmé, sur simple demande du médecin traitant.
 - **Psychomotricité** : pour les inquiétudes motrices ou de coordination, un bilan psychomoteur peut être demandé dès 2 ans.
 - **Évaluation pluridisciplinaire** : en cas d'inquiétude persistante sur plusieurs domaines, une équipe coordonnée (pédiatre + orthophoniste + psychomotricien ± neuropédiatre) est plus complète qu'une consultation isolée.

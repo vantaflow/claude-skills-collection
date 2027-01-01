@@ -117,13 +117,12 @@ Propose 5 questions personnalisées et concrètes. Exemples de structure :
 - Surcharger l'utilisateur avec 10 questions d'affilée
 
 **Signaux d'alarme à signaler explicitement** (sans dramatiser, mais clairement) :
-- Douleur thoracique intense ou irradiant dans le bras/mâchoire
-- Perte de conscience, convulsions
+- **15 ou 112 tout de suite** : douleur ou oppression thoracique, difficulté à respirer, perte de conscience, convulsions, symptôme neurologique soudain (visage qui tombe, perte de force, trouble de la parole ou de la vue), mal de tête brutal et violent, gonflement du visage ou de la gorge, fièvre avec raideur de nuque ou taches violettes sur la peau
 - Sang dans les selles, urines ou vomissements
 - Fièvre élevée (> 39 °C) persistante
-- Symptôme neurologique soudain (vision double, perte de force, trouble de la parole)
+- Perte de poids involontaire, douleur qui réveille la nuit
 
-Dans ces cas, recommande de **consulter rapidement** ou d'appeler le 15 (SAMU) / 112 selon l'urgence perçue.
+Pour la première ligne, interrompre le suivi et dire d'appeler maintenant. Pour les autres, recommander de **consulter rapidement** ; sang en grande quantité, ou avec malaise → 15 ou 112.
 
 ---
 

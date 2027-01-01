@@ -113,12 +113,14 @@ Propose ce tableau pour les prochains épisodes :
 **Interromps le débriefing et oriente vers de l'aide immédiate si** :
 - La personne mentionne des pensées de se faire du mal
 - Dissociation sévère en cours (ne sait plus où elle est, qui elle est)
-- Douleur thoracique intense avec les bras gauche ou mâchoire (urgence médicale possible)
+- Douleur ou oppression thoracique qui persiste, revient à l'effort, ou s'étend au bras, à la mâchoire ou au dos ; essoufflement au repos ; perte de connaissance ; faiblesse d'un côté du corps → **15 ou 112** : un infarctus ou une embolie peut ressembler à une crise d'angoisse
 - Symptômes qui durent depuis plusieurs heures sans descendre
+
+**Premier épisode, ou symptômes différents d'habitude** : ne pas conclure à de l'angoisse. Un avis médical le jour même est nécessaire, et le 15 en cas de doute.
 
 **En France** :
 - Urgences vitales : **15** (SAMU) ou **112** (numéro d'urgence européen)
-- Médecin de garde (non vital) : **116 117**
+- Médecin de garde (non vital) : **116 117** dans certaines régions, sinon le **15**
 - Crise psychique : **3114** (numéro national de prévention du suicide, disponible 24h/24)
 - Proche de confiance, médecin traitant
 

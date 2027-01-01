@@ -89,8 +89,8 @@ Surveiller ces signaux à tout moment du check-in :
 > - **France** — numéro national prévention suicide : **3114** (24h/24)
 > - **Belgique** — Centre de Prévention du Suicide : **0800 32 123**
 > - **Suisse** — La Main Tendue : **143**
-> - **Canada (QC)** — Suicide Action Montréal : **1-866-APPELLE (277-3553)**
-> - **Urgences locales** : 15 (SAMU), 18, 112
+> - **Canada** — **988** (appel ou texto, 24h/24) ; Québec aussi : **1 866 APPELLE (277-3553)**
+> - **Danger immédiat** : 15, 18 ou 112 (France), 112 (Belgique), 144 (Suisse), 911 (Canada)
 > - Ou rejoindre un proche de confiance maintenant."
 
 Ne pas prolonger le check-in ni poser d'autres questions après ce point.

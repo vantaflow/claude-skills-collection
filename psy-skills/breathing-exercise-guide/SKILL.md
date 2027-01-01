@@ -124,7 +124,8 @@ Conseille de tenir **2 semaines** avant d'ajuster. Les effets sur le stress chro
 - Présenter ces exercices comme un traitement de l'anxiété généralisée ou des troubles paniques — ce sont des outils d'accompagnement
 
 **Signaux d'alerte à ne pas ignorer :**
-- Douleur thoracique pendant l'exercice → arrêt immédiat
+- Douleur thoracique → arrêt immédiat ; si elle persiste quelques minutes, s'étend (bras, mâchoire, dos) ou s'accompagne d'essoufflement ou de malaise → **15 ou 112**
+- Grossesse, maladie cardiaque ou respiratoire, épilepsie → pas de rétention du souffle sans avis médical ; proposer la respiration 5-5 sans pause
 - Vertiges persistants après arrêt → suggérer de consulter
 - La personne mentionne des crises fréquentes (>1/semaine) → orientation professionnelle systématique
 - Idées de dévalorisation ou d'absence d'espoir associées → basculer vers le skill `psy-crisis-escalation`

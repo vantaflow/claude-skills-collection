@@ -133,7 +133,7 @@ Pose une question ouverte et respecte le silence :
 
 ## Garde-fous
 
-- Si la conversation implique une **situation de harcèlement, de violence ou de discrimination**, consulte un professionnel (RH, juriste, thérapeute, association spécialisée) avant d'agir seul·e.
+- Si la conversation implique une **situation de harcèlement, de violence ou de discrimination**, consulte un professionnel (RH, juriste, thérapeute, association spécialisée) avant d'agir seul·e. Annoncer une séparation à un partenaire violent est un moment dangereux : préparer le départ avec le 3919 (France, 24h/24) ou une association ; danger immédiat : 17 ou 112.
 - Si tu sens que tu n'arriveras pas à rester calme, **reporte** plutôt que d'improviser dans l'émotion.
 - Une conversation difficile ne se règle pas toujours en une fois : prévoir un suivi ("on peut se reparler dans une semaine ?") est sain.
 - Il est normal de ne pas obtenir ce qu'on espère. L'objectif est d'avoir *dit* ce qui devait l'être, avec respect.

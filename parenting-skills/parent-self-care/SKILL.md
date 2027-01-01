@@ -100,13 +100,19 @@ Exemples d'allègements concrets :
 
 ## Étape 6 — Signaux d'alerte nécessitant un soutien professionnel
 
+**Tout de suite, sans attendre un rendez-vous :**
+
+- Idées de se faire du mal ou de disparaître → **3114** (France, gratuit, 24h/24). Danger immédiat pour soi ou pour l'enfant → **15 ou 112**.
+- Peur de faire du mal à l'enfant, ou de craquer pendant ses pleurs → le coucher **sur le dos dans son lit**, sortir de la pièce quelques minutes, appeler un proche ou le **119** (24h/24, aussi pour les parents). Ne jamais secouer un bébé : cela peut le tuer ou le handicaper à vie. S'il a été secoué → **15**, même s'il semble aller bien.
+- Pour parler, sans urgence : Allô Parents Bébé, 0 800 00 34 56 (grossesse à 3 ans, en semaine et en journée).
+
 Orienter vers un médecin, psychologue ou psychiatre sans délai si :
 
 - Pensées négatives intrusives envers soi-même ou les enfants
 - Sentiment de ne plus aimer ses enfants ou de ne plus les supporter (burn-out parental clinique)
 - Pleurs fréquents sans raison apparente depuis plus de 2 semaines
 - Incapacité à se lever ou à assurer les besoins de base
-- Idées de fuite, de disparition ou de se faire du mal
+- Envie répétée de tout quitter
 
 > "Ce que tu décris mérite un accompagnement que je ne peux pas remplacer. Parler à un médecin ou un psychologue cette semaine est important."
 
@@ -128,5 +134,5 @@ Orienter vers un médecin, psychologue ou psychiatre sans délai si :
 - **Outils de décharge cognitive** : Notion, Todoist, ou simplement un carnet papier pour externaliser la charge mentale.
 - **Groupes de soutien parental en ligne** : Présents sur Discord, WhatsApp, forums — permettent une connexion sociale sans contrainte horaire.
 - **Applications de micro-pauses guidées** : Petit Bambou, Calm (5 min suffisent), ou simplement une alarme "pause intentionnelle".
-- **Burn-out parental reconnu cliniquement** depuis 2018 (Moïra Mikolajczak) — y faire référence si le parent se sent jugé ou incompris.
+- **Burn-out parental** : décrit et mesuré par la recherche depuis 2017-2018 (Isabelle Roskam et Moïra Mikolajczak, UCLouvain), mais ce n'est pas un diagnostic officiel — y faire référence si le parent se sent jugé ou incompris.
 - **Co-parentalité et charge mentale** : des outils comme Cozi ou OurFamilyWizard permettent de répartir la gestion entre adultes sans conflits verbaux répétés.

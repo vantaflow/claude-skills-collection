@@ -47,7 +47,7 @@ Verso  : Système cognitif de capacité limitée (~7 éléments) qui maintient
 
 **Type B — Mécanisme / Processus**
 ```
-Recto : Quelles sont les 3 phases de la consolidation mémorielle ?
+Recto : Quelles sont les 3 étapes de la mémoire ?
 Verso  : 1. Encodage (acquisition)
          2. Stockage (consolidation synaptique)
          3. Récupération (rappel ou reconnaissance)
@@ -72,8 +72,9 @@ Verso  : …de l'espacement (spacing effect) — réviser à intervalles
 ```
 Recto : Vrai ou Faux : relire un cours plusieurs fois suffit pour mémoriser.
 Verso  : FAUX. La relecture passive crée une illusion de maîtrise
-         (fluency illusion). Le rappel actif (testing effect) est 2×
-         plus efficace selon Roediger & Karpicke (2006).
+         (fluency illusion). Après une semaine, le rappel actif
+         (testing effect) fait retenir environ 61 % d'un texte, contre 40 %
+         avec la relecture seule (Roediger & Karpicke, 2006).
 ```
 
 ---
@@ -109,8 +110,10 @@ Chaque carte doit passer ce filtre avant d'être incluse :
 **Format alternatif Anki-compatible (CSV copiable) :**
 
 ```
-Question;Réponse;Étiquette
-"Qu'est-ce que la potentialisation à long terme ?"; "Renforcement durable d'une synapse après stimulation répétée — mécanisme clé de l'apprentissage.";"neurosciences"
+#separator:Semicolon
+#columns:Question;Réponse;Étiquette
+#tags column:3
+"Qu'est-ce que la potentialisation à long terme ?";"Renforcement durable d'une synapse après stimulation répétée — mécanisme clé de l'apprentissage.";"neurosciences"
 ```
 
 Proposer le format CSV si l'utilisateur mentionne Anki, Quizlet ou un outil de flashcards.

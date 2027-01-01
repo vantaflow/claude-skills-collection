@@ -15,7 +15,7 @@ Avant de générer quoi que ce soit, collecte ces informations (pose les questio
 | **Cible** | CTO d'une startup SaaS, recruteur senior, potentiel partenaire, investisseur |
 | **Objectif** | Décrocher un entretien, explorer un partenariat, obtenir un conseil, élargir son réseau |
 | **Ton souhaité** | Formel, décontracté, percutant, chaleureux |
-| **Durée/format** | 30 s en personne, 300 caractères LinkedIn, 150 mots email |
+| **Durée/format** | 30 s en personne, 200 caractères LinkedIn, 150 mots email |
 
 Adapte chaque script en fonction de ces réponses — un pitch générique ne convertit pas.
 
@@ -59,10 +59,10 @@ Règles :
 
 ### Message LinkedIn (invitation ou DM)
 
-**Invitation avec note (300 caractères max)**
+**Invitation avec note (200 caractères max — l'aide LinkedIn limite aussi le nombre de notes par mois sur un compte gratuit)**
 ```
-Bonjour [Prénom], j'ai lu votre article sur [sujet] — votre point sur [X] colle exactement
-à un défi que j'ai en ce moment. Je serais ravi d'échanger si vous êtes disponible.
+Bonjour [Prénom], j'ai lu votre article sur [sujet]. Votre point sur [X] rejoint un défi
+que j'ai en ce moment. Ravi d'échanger si vous êtes disponible.
 ```
 
 **DM de premier contact (après connexion)**

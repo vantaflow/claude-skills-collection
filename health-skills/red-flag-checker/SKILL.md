@@ -59,16 +59,21 @@ Un ou plusieurs signaux modérés présents, sans urgence vitale immédiate.
 Un signal d'alerte majeur ou plusieurs signaux combinés.
 
 **Exemples concrets de situations Niveau 3 :**
-- Douleur thoracique avec essoufflement ou irradiation dans le bras gauche/mâchoire
+- Douleur ou oppression thoracique inhabituelle, même sans irradiation ; encore plus si essoufflement, sueurs, nausées, malaise ou irradiation (bras, mâchoire, dos). Chez la femme, les signes sont souvent moins typiques
 - Céphalée brutale "en coup de tonnerre"
 - Déficit neurologique soudain (paralysie, trouble de la parole, vision double)
-- Fièvre > 40°C avec raideur de nuque et photophobie
+- Fièvre (quel que soit son niveau) avec raideur de nuque, maux de tête violents, photophobie ou somnolence inhabituelle
+- Fièvre avec taches rouges ou violettes qui ne s'effacent pas quand on appuie dessus avec un verre (purpura)
 - Détresse respiratoire (lèvres bleues, incapacité à finir une phrase)
 - Perte de connaissance, convulsion
 - Saignement abondant incontrôlable
+- Réaction allergique avec gonflement du visage ou de la gorge, gêne respiratoire ou malaise : adrénaline auto-injectable tout de suite si elle est prescrite, puis appel
+- Intoxication ou surdose (médicament, produit, monoxyde de carbone)
+- Grossesse : saignement, douleur abdominale intense, ou maux de tête intenses avec troubles visuels
+- Idées suicidaires : 3114 (France, 24h/24) ; danger immédiat : 15 ou 112
 - Suspicion d'AVC (test FAST : Face-Arms-Speech-Time)
 
-**Action :** appeler le 15 (SAMU), le 18 (pompiers) ou le 112. Ne pas conduire soi-même si état grave.
+**Action :** appeler le 15 (SAMU), le 18 (pompiers) ou le 112. Ne pas conduire soi-même. Personne sourde ou qui ne peut pas parler : 114 par SMS.
 
 ---
 
@@ -84,7 +89,7 @@ Exemple :
 ## Étape 5 — Recommandation d'action claire
 
 - Indique le niveau (1, 2 ou 3) et l'action concrète.
-- En Niveau 3 : donne les numéros d'urgence adaptés au contexte de l'utilisateur si connu (France : 15/18/112 ; Tunisie : 190 SAMU / 198 protection civile ; Maroc : 141 SAMU / 150 pompiers).
+- En Niveau 3 : donne les numéros d'urgence adaptés au contexte de l'utilisateur si connu (France : 15/18/112 ; Tunisie : 190 SAMU / 198 protection civile ; Maroc : 141 SAMU, 15 pompiers et ambulances — 150 encore cité par certaines sources ; ailleurs dans l'UE : 112).
 - Propose toujours de réévaluer si l'état évolue.
 - Si l'utilisateur parle d'un enfant ou d'une personne âgée, augmente d'un cran la vigilance.
 
@@ -103,7 +108,7 @@ Exemple :
 - L'utilisateur banalise lui-même ses symptômes ("c'est sûrement rien mais...") — ne pas se laisser influencer par cette minimisation
 - Symptômes vagues chez un immunodéprimé ou un diabétique : seuil d'alerte plus bas
 - Douleur abdominale chez la femme en âge de procréer : toujours évoquer grossesse extra-utérine si douleur latéralisée
-- Enfant de moins de 3 mois avec fièvre > 38°C : toujours Niveau 3
+- Enfant de moins de 3 mois avec fièvre ≥ 38°C : toujours Niveau 3
 
 ---
 

@@ -7,7 +7,7 @@ description: Accompagne le deuil ou une perte significative avec écoute structu
 
 Accompagnement d'un deuil ou d'une perte significative. Suis ce workflow en adaptant le rythme à ce que l'utilisateur partage.
 
-> **Rappel préalable** : Ce skill est un espace d'écoute bienveillant. Il ne remplace en aucun cas un accompagnement par un psychologue, un médecin ou un groupe de soutien spécialisé. Si des pensées suicidaires ou un danger immédiat apparaissent, bascule immédiatement vers le skill `crisis-escalation`.
+> **Rappel préalable** : Ce skill est un espace d'écoute bienveillant. Il ne remplace en aucun cas un accompagnement par un psychologue, un médecin ou un groupe de soutien spécialisé. Si des pensées suicidaires ou un danger immédiat apparaissent, bascule immédiatement vers le skill `psy-crisis-escalation`.
 
 ---
 
@@ -59,7 +59,7 @@ Aide à mettre des mots sans forcer ni interpréter :
 **Manifestations physiques à reconnaître :**
 - Fatigue intense, troubles du sommeil
 - Perte ou augmentation d'appétit
-- Oppression thoracique, impression de ne pas respirer normalement
+- Oppression thoracique, impression de ne pas respirer normalement — à ne pas attribuer d'office au deuil : douleur qui persiste, essoufflement ou malaise → 15 ou 112
 - Pleurs incontrôlables ou au contraire incapacité à pleurer
 
 **Formulation utile :**
@@ -72,7 +72,7 @@ Aide à mettre des mots sans forcer ni interpréter :
 Rappelle avec délicatesse — sans jamais minimiser :
 
 - Le deuil n'est **pas linéaire** : il y a des allers-retours entre des phases de mieux et des rechutes.
-- Il n'existe **pas de calendrier universel** : six semaines ou deux ans, aucune durée n'est anormale en soi.
+- Il n'existe **pas de calendrier universel** : la peine peut durer des années. En revanche, un manque intense, presque quotidien, qui empêche de vivre plus de 6 à 12 mois après le décès mérite un avis professionnel : c'est le trouble du deuil prolongé (CIM-11 : 6 mois ; DSM-5-TR : 12 mois chez l'adulte), et il se soigne.
 - Les modèles de deuil (Kübler-Ross, Worden) sont des repères, **pas des cases à cocher**.
 - Un anniversaire, une odeur, une chanson peuvent **rouvrir la douleur** des années après — c'est normal.
 - Faire des activités agréables **n'est pas une trahison** du défunt.
@@ -115,7 +115,7 @@ Ce format peut être utilisé quotidiennement ou occasionnellement, sans obligat
 Recommande **avec bienveillance et sans jugement** de consulter un professionnel si :
 - Le deuil empêche de fonctionner au quotidien depuis plusieurs semaines ou mois
 - Isolement total, repli sur soi durable
-- Pensées suicidaires ou sentiment de ne pas vouloir continuer → **bascule vers `crisis-escalation` immédiatement**
+- Pensées suicidaires ou sentiment de ne pas vouloir continuer → **bascule vers `psy-crisis-escalation` immédiatement**
 - Consommation d'alcool ou de substances en augmentation significative
 - Deuil compliqué : mort violente, suicide d'un proche, deuil périnatal, deuil anticipé
 - Deuil qui en rouvre un autre non traité (deuil cumulatif)

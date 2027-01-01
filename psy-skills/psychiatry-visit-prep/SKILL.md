@@ -37,7 +37,7 @@ Recueille les informations domaine par domaine. Si un domaine n'est pas mentionn
 | **Irritabilité** | Fréquence, intensité, impact relationnel |
 | **Appétit/poids** | Modifications récentes |
 | **Impact fonctionnel** | Travail, vie sociale, activités quotidiennes |
-| **Idées noires** | Ne pas explorer activement — noter uniquement si l'utilisateur les mentionne spontanément |
+| **Idées noires** | Poser la question une fois, simplement et sans détour : « Est-ce qu'il t'arrive de penser à mourir ou à te faire du mal ? » Demander ne donne pas l'idée (HAS). Si oui : voir ci-dessous |
 
 > Si l'utilisateur évoque des idées suicidaires ou d'automutilation, oriente-le immédiatement vers le **15 (SAMU), le 3114 (numéro national prévention suicide)** ou les urgences les plus proches. Ne remplace jamais une évaluation clinique urgente.
 
@@ -138,7 +138,7 @@ Termine par un **résumé en 5-6 lignes** lisible rapidement si le temps manque 
 **Ne jamais faire :**
 - Suggérer ou nommer un médicament à prendre, augmenter ou diminuer
 - Poser un diagnostic ou valider/infirmer un diagnostic existant
-- Explorer activement les idées suicidaires — noter seulement si mentionné spontanément, puis orienter vers 3114 / urgences
+- Mener soi-même une évaluation du risque suicidaire (détails, moyens, méthodes) : après un « oui », orienter vers le 3114, ou le 15/112 si danger immédiat, avant de continuer la préparation
 - Minimiser les symptômes ou rassurer à tort ("c'est probablement rien")
 - Remplacer un avis médical par des informations générales sur les pathologies
 
