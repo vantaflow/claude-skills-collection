@@ -1,6 +1,6 @@
 ---
 name: security-security-audit-automation
-description: Automatisation d'audits de sécurité incluant scanning, reporting, intégration CI/CD et remediation tracking. Se déclenche avec "audit automatisé", "security scanning", "SAST", "DAST", "Trivy", "Snyk", "audit CI/CD. Also triggers on "automate security scans", "security in CI/CD", "continuous security audit".
+description: Automatisation d'audits de sécurité incluant scanning, reporting, intégration CI/CD et remediation tracking. Se déclenche avec "audit automatisé", "security scanning", "SAST", "DAST", "Trivy", "Snyk", "audit CI/CD". Also triggers on "automate security scans", "security in CI/CD", "continuous security audit".
 ---
 
 # Security Audit Automation
@@ -146,7 +146,7 @@ jobs:
     permissions:
       security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: SAST — Semgrep
         run: semgrep scan --config "p/owasp-top-ten" --sarif -o semgrep.sarif ./src

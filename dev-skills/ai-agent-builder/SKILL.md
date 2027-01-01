@@ -82,7 +82,7 @@ async def agent_loop(task: str, tools: list, max_iter: int = 15) -> str:
 
     for iteration in range(max_iter):
         response = client.messages.create(
-            model="claude-sonnet-4-5",
+            model="claude-sonnet-5-6",
             max_tokens=4096,
             tools=tools,
             messages=messages
@@ -130,7 +130,7 @@ Mémoire avec résumé automatique (LangChain) :
 from langchain.memory import ConversationSummaryBufferMemory
 from langchain_anthropic import ChatAnthropic
 
-llm = ChatAnthropic(model="claude-sonnet-4-5")
+llm = ChatAnthropic(model="claude-sonnet-5-6")
 memory = ConversationSummaryBufferMemory(
     llm=llm,
     max_token_limit=3000,
@@ -242,6 +242,6 @@ Checklist sécurité avant mise en prod :
 - **Prefer native SDK over framework** : pour les agents simples, l'Anthropic SDK directement est plus maintenable que LangChain. Utiliser LangGraph uniquement si le workflow est un graphe réel.
 - **Structured outputs** : forcer le format de réponse finale avec un tool `final_answer` plutôt que de parser du texte libre.
 - **Prompt caching** : utiliser `cache_control: {"type": "ephemeral"}` sur les blocs statiques (system prompt, tools) pour réduire les coûts de 70-90% sur les agents longue durée.
-- **Model routing** : utiliser `claude-haiku-3-5` pour les sous-tâches de classification/routing, `claude-sonnet-4-5` pour le raisonnement principal.
+- **Model routing** : utiliser `claude-haiku-5-5` pour les sous-tâches de classification/routing, `claude-sonnet-5-6` pour le raisonnement principal.
 - **Parallel tool calls** : Anthropic retourne plusieurs `tool_use` dans un seul message — les exécuter en parallèle avec `asyncio.gather()`.
 - **Eval-driven development** : créer un dataset de 20-50 cas de test représentatifs avant de déployer. Relancer les evals à chaque modification du system prompt ou des outils.

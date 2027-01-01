@@ -153,7 +153,7 @@ description: Maîtrise de GitHub Actions — workflows CI/CD, actions custom, ma
      id-token: write
      attestations: write
    steps:
-     - uses: actions/attest-build-provenance@v2
+     - uses: actions/attest-build-provenance@v4
        with:
          subject-path: dist/app.tar.gz
    ```
@@ -172,7 +172,7 @@ description: Maîtrise de GitHub Actions — workflows CI/CD, actions custom, ma
      run: npm run test:backend
 
    # Partager des artifacts entre jobs
-   - uses: actions/upload-artifact@v4
+   - uses: actions/upload-artifact@v7
      with:
        name: dist
        path: dist/
@@ -183,7 +183,7 @@ description: Maîtrise de GitHub Actions — workflows CI/CD, actions custom, ma
 
 | Anti-pattern | Risque | Correction |
 |---|---|---|
-| `uses: actions/checkout@v4` (tag mutable) | Supply chain attack | Épingler sur le SHA du commit |
+| `uses: actions/checkout@v7` (tag mutable) | Supply chain attack | Épingler sur le SHA du commit |
 | `permissions: write-all` global | Élévation de privilèges | Déclarer seulement les permissions nécessaires par job |
 | Secrets affichés dans les `run` | Fuite dans les logs | Injecter via `env:` jamais via `${{ secrets.X }}` dans les commandes shell |
 | `continue-on-error: true` sans logging | Masquer des défaillances silencieuses | Utiliser avec un step de reporting explicite |

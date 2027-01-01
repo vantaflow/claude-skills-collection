@@ -30,7 +30,7 @@ class AgentTemplate:
     name: str                          # identifiant du gabarit
     system_prompt: str                 # supporte les placeholders {domain}, {task}…
     tools: list[str]                   # liste des tools autorisés
-    model: str = "claude-sonnet-4-5"   # modèle par défaut
+    model: str = "claude-sonnet-5-6"   # modèle par défaut
     max_tokens: int = 4096
     timeout_seconds: int = 120
 ```
@@ -45,12 +45,12 @@ Exemples de templates courants :
 
 | Criticité / Complexité | Modèle recommandé |
 |---|---|
-| Analyse simple, résumé | `claude-haiku-4` |
-| Tâche de code standard | `claude-sonnet-4-5` |
-| Raisonnement multi-étapes, debugging | `claude-opus-4` |
-| Réponses temps-réel < 2 s | `claude-haiku-4` |
+| Analyse simple, résumé | `claude-haiku-5-5` |
+| Tâche de code standard | `claude-sonnet-5-6` |
+| Raisonnement multi-étapes, debugging | `claude-opus-5-6` |
+| Réponses temps-réel < 2 s | `claude-haiku-5-5` |
 
-Règle : **ne jamais utiliser opus pour les agents répétitifs à fort volume** — le coût est 10–20× celui de haiku.
+Règle : **ne jamais utiliser opus pour les agents répétitifs à fort volume** — le coût par token est environ 40× celui de haiku.
 
 ### 3. Implémenter la factory
 
@@ -123,14 +123,14 @@ AgentFactory.register_template(AgentTemplate(
     name="researcher",
     system_prompt="Expert en {domain}. Analyse : {task}",
     tools=["search_web", "fetch_url"],
-    model="claude-haiku-4",
+    model="claude-haiku-5-5",
 ))
 
 AgentFactory.register_template(AgentTemplate(
     name="coder",
     system_prompt="Tu codes en {language}. Tâche : {task}",
     tools=["bash", "read_file", "write_file"],
-    model="claude-sonnet-4-5",
+    model="claude-sonnet-5-6",
     timeout_seconds=300,
 ))
 
@@ -159,7 +159,7 @@ print(f"Agents nettoyés par GC : {stale}")
   "parent_id": "orchestrator-001",
   "status":    "running",
   "created_at":"2026-06-24T10:00:00Z",
-  "model":     "claude-haiku-4",
+  "model":     "claude-haiku-5-5",
   "tools":     ["search_web", "fetch_url"],
   "result":    null,
   "error":     null

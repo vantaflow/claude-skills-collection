@@ -13,7 +13,7 @@ Avant d'écrire quoi que ce soit, extraire :
 
 | Paramètre | Question clé |
 |-----------|-------------|
-| **LLM cible** | GPT-4o, Claude 3.x, Gemini, local ? |
+| **LLM cible** | GPT-4o, Claude 5.x, Gemini, local ? |
 | **Objectif principal** | Une seule phrase : "Le LLM doit…" |
 | **Audience finale** | Qui lit la sortie (dev, client, outil automatisé) ? |
 | **Format de sortie** | JSON, Markdown, texte libre, bullet list… |
@@ -108,7 +108,7 @@ Fournir systématiquement une version avec `{{variables}}` pour la réutilisatio
 # Exemple d'usage programmatique (Python)
 template = open("prompt.md").read()
 prompt = template.replace("{{code_python}}", code_to_review)
-response = client.messages.create(model="claude-opus-4-5", messages=[{"role": "user", "content": prompt}])
+response = client.messages.create(model="claude-opus-5-6", max_tokens=16000, messages=[{"role": "user", "content": prompt}])
 ```
 
 ```bash
@@ -123,7 +123,7 @@ sed 's/{{code_python}}/'"$(cat myfile.py)"'/g' prompt.md | pbcopy
 Livrer systématiquement avec le prompt :
 
 1. **Variables à remplir** : liste avec format attendu pour chaque `{{placeholder}}`
-2. **Paramètres LLM recommandés** : temperature (0.0–0.3 pour tâches factuelles, 0.7–1.0 pour créatif), max_tokens
+2. **Paramètres LLM recommandés** : temperature (0.0–0.3 pour tâches factuelles, 0.7–1.0 pour créatif ; non accepté par les modèles Claude actuels), max_tokens
 3. **Test rapide** : un exemple d'input minimal pour vérifier que le prompt fonctionne
 4. **Points d'adaptation** : quelles sections modifier selon le contexte
 
@@ -145,7 +145,7 @@ Livrer systématiquement avec le prompt :
 
 ### Pièges spécifiques 2025-2026
 
-- **Context window** : Claude 3.x / GPT-4o supportent 128k–200k tokens, mais la précision décline au-delà de 50k tokens d'input ; éviter de coller des fichiers entiers si non nécessaire.
+- **Context window** : GPT-4o supporte 128k tokens, Claude 5.x jusqu'à 1M, mais la précision décline au-delà de 50k tokens d'input ; éviter de coller des fichiers entiers si non nécessaire.
 - **System vs User prompt** : les instructions de comportement stables vont dans le `system prompt`, le contenu variable dans le `user prompt`.
 - **Few-shot ordering** : placer les exemples les plus représentatifs en dernier (effet de récence).
 - **JSON mode** : si la sortie doit être du JSON strict, activer le mode `response_format: {type: "json_object"}` côté API plutôt que de l'imposer via le prompt seul.

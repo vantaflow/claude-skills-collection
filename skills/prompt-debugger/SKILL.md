@@ -12,7 +12,7 @@ Demander (ou inférer depuis la conversation) :
 1. **Prompt actuel** — coller le texte complet, pas un résumé.
 2. **Résultat obtenu** — extrait représentatif de la mauvaise sortie.
 3. **Résultat attendu** — description précise ou exemple concret.
-4. **Modèle ciblé** — GPT-4o, Claude Sonnet 3.7, Gemini 1.5 Pro… (certains bugs sont modèle-spécifiques).
+4. **Modèle ciblé** — GPT-4o, Claude Sonnet 5.6, Gemini 1.5 Pro… (certains bugs sont modèle-spécifiques).
 5. **Température / paramètres** — température > 0.8 → instabilité de format quasi-systématique.
 6. **Contexte d'appel** — API directe, playground, outil tiers, RAG, agent ?
 
@@ -131,7 +131,7 @@ Checklist de validation rapide :
 - [ ] Contraintes ≤ 5, non-contradictoires
 - [ ] Langue de sortie déclarée explicitement si multilingue
 - [ ] Testé sur 3 inputs différents
-- [ ] `temperature` ≤ 0.3 pour les sorties structurées
+- [ ] `temperature` ≤ 0.3 pour les sorties structurées (paramètre refusé par les modèles Claude actuels)
 - [ ] Pas d'instruction critique enfouie au milieu du prompt
 
 

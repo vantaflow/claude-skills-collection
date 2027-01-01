@@ -11,11 +11,11 @@ description: Intégration de LLMs dans des applications via API. Se déclenche a
 
 | Besoin | Modèle recommandé | Prix indicatif |
 |--------|-------------------|---------------|
-| Tâches complexes (analyse, code) | claude-sonnet-4, gpt-4o | $3–15/1M tokens |
-| Tâches simples (classification, résumé) | claude-haiku-3-5, gpt-4o-mini | $0.10–0.30/1M tokens |
+| Tâches complexes (analyse, code) | claude-sonnet-5-6, gpt-4o | $2–10/1M tokens |
+| Tâches simples (classification, résumé) | claude-haiku-5-5, gpt-4o-mini | $0.10–0.30/1M tokens |
 | Latence critique < 200 ms | groq/llama-3.3-70b, mistral-large | API Groq ~gratuit tier |
 | Données sensibles / offline | Ollama + llama-3.3, mistral-nemo | Gratuit (infra propre) |
-| Long contexte (> 200K tokens) | claude-opus-4 (1M), gemini-2.0-flash (1M) | Variable |
+| Long contexte (> 200K tokens) | claude-opus-5-6 (1M), gemini-2.0-flash (1M) | Variable |
 
 **Règle d'or :** essayer d'abord le modèle le moins cher qui atteint la qualité cible. Benchmarker sur 50 exemples réels avant de choisir.
 
@@ -57,7 +57,7 @@ client = AzureOpenAI(
 **LiteLLM** — une seule interface pour tous les providers :
 ```python
 from litellm import completion
-response = completion(model="anthropic/claude-sonnet-4", messages=messages)
+response = completion(model="anthropic/claude-sonnet-5-6", messages=messages)
 response = completion(model="ollama/llama3.3",           messages=messages)
 ```
 
@@ -110,8 +110,8 @@ client = anthropic.Anthropic()
 
 async def stream_claude(prompt: str):
     with client.messages.stream(
-        model="claude-sonnet-4",
-        max_tokens=1024,
+        model="claude-sonnet-5-6",
+        max_tokens=16000,
         messages=[{"role": "user", "content": prompt}]
     ) as stream:
         for text in stream.text_stream:
@@ -287,7 +287,7 @@ Anthropic : utiliser `tool_use` avec un schéma JSON pour le même résultat.
 - **Pas de timeout** — un appel bloqué indéfiniment plante le thread worker entier. Toujours `timeout=30`.
 - **Concaténer le contexte sans limite** — le contexte grossit à chaque tour ; sans `trim_context`, on dépasse le max et les coûts explosent.
 - **Pas de fallback** — un seul provider sans fallback = indisponibilité totale si rate limit ou outage.
-- **`temperature=1` sur des tâches d'extraction** — génère des hallucinations évitables ; utiliser `temperature=0` pour extraction/classification.
+- **`temperature=1` sur des tâches d'extraction** — génère des hallucinations évitables ; utiliser `temperature=0` pour extraction/classification. Les modèles Claude actuels refusent ce paramètre (erreur 400) : y utiliser une sortie structurée (`output_config.format`) et `output_config.effort`.
 - **Fine-tuner avant de tester le prompt engineering** — le fine-tuning est coûteux et long ; un bon prompt résout 80 % des cas.
 - **Ignorer les coûts en dev** — les tokens de dev s'accumulent ; configurer un budget alert sur la console provider dès le premier jour.
 - **Stocker les embeddings en mémoire seule** — redémarrage = recalcul de tout. Persister dans pgvector ou FAISS sur disque.
@@ -302,5 +302,5 @@ Anthropic : utiliser `tool_use` avec un schéma JSON pour le même résultat.
 - [ ] Budget alert activé sur la console provider
 - [ ] Logging des tokens in/out par requête (coût traçable)
 - [ ] Streaming activé pour toute interface conversationnelle
-- [ ] `temperature=0` pour les tâches déterministes
+- [ ] Tâches déterministes : `temperature=0` si le modèle l'accepte, sortie structurée sur Claude
 - [ ] Tests d'intégration avec mock du provider (éviter les coûts CI)

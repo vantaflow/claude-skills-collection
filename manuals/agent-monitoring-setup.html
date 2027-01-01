@@ -136,7 +136,7 @@ from opentelemetry.sdk.trace import TracerProvider
 tracer = trace.get_tracer(&quot;my-agent&quot;)
 
 with tracer.start_as_current_span(&quot;llm_call&quot;) as span:
-    span.set_attribute(&quot;model&quot;, &quot;claude-sonnet-4-5&quot;)
+    span.set_attribute(&quot;model&quot;, &quot;claude-sonnet-5-6&quot;)
     span.set_attribute(&quot;input_tokens&quot;, 450)
     span.set_attribute(&quot;output_tokens&quot;, 120)
     response = llm.invoke(prompt)
@@ -238,11 +238,12 @@ Critères : pertinence, exactitude, concision.
 Réponds UNIQUEMENT en JSON : {{&quot;score&quot;: X, &quot;reason&quot;: &quot;...&quot;}}&quot;&quot;&quot;
 
     result = client.messages.create(
-        model=&quot;claude-haiku-4-5&quot;,
+        model=&quot;claude-haiku-5-5&quot;,
         max_tokens=200,
+        thinking={&quot;type&quot;: &quot;disabled&quot;},
         messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: prompt}]
     )
-    return json.loads(result.content[0].text)
+    return json.loads(next(b.text for b in result.content if b.type == &quot;text&quot;))
 
 # Exécuter en batch sur 5% des conversations (sampling)</code></pre>
 <hr>

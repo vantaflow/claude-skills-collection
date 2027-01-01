@@ -23,9 +23,21 @@ La plus grande collection open-source de skills pour Claude — **348 skills** c
 
 Les 348 skills deviennent des slash commands (`/dev-docker-composer`, `/agent-spawner`, `/cloud-aws-architect`, `/security-threat-modeling`…).
 
-> ⚠️ Le nom **et la description** de chaque skill installé sont chargés dans le contexte de **chaque** session, que le skill serve ou non. La collection complète coûte ainsi ~56 000 tokens permanents. Si vous n'avez besoin que d'un domaine, installez un bundle (ci-dessous) : c'est le même dépôt, la même marketplace, un dixième du coût.
+> ⚠️ Le nom **et la description** de chaque skill installé sont chargés dans le contexte de **chaque** session, que le skill serve ou non. La collection complète coûte ainsi ~56 000 tokens permanents. Préférez la bibliothèque à la demande ou un bundle (ci-dessous) : même dépôt, même marketplace, bien moins de contexte.
 
-### 2. Un bundle thématique — recommandé
+### 2. La bibliothèque à la demande — recommandé
+
+Un seul petit skill chargé, les 348 autres sur le disque. Quand une tâche le demande, Claude cherche le bon guide, le lit et l'applique.
+
+```bash
+/plugin marketplace add vantaflow/claude-skills-collection
+/plugin install skills-library
+```
+
+Recherche manuelle, sans Claude : `node library/find.mjs "sql server requête lente"`.
+À préférer si vous touchez à plusieurs domaines. Un bundle reste plus direct pour un domaine utilisé tous les jours : ses skills se déclenchent seuls et ont leur slash command.
+
+### 3. Un bundle thématique
 
 Sept plugins découpent la collection par domaine. Chacun s'installe seul et ne charge que ses propres skills.
 
@@ -38,21 +50,21 @@ Sept plugins découpent la collection par domaine. Chacun s'installe seul et ne 
 
 | Plugin | Domaine | Skills | Contexte permanent | Contenu |
 |--------|---------|-------:|-------------------:|---------|
-| `claude-skills-dev` | Développement & tests | 120 | ~18 594 tok | Skills de développement : langages et frameworks, architecture, API, tests, performance, debug, documentation. |
-| `claude-skills-agents` | Agents IA, LLM & prompting | 68 | ~11 598 tok | Conception d’agents et de systèmes multi-agents, serveurs MCP, orchestration LLM, RAG, fine-tuning, ingénierie de prompts. |
-| `claude-skills-cloud-ops` | Cloud, DevOps & réseaux | 40 | ~5 853 tok | AWS/Azure/GCP, Kubernetes, Terraform, CI/CD, administration Linux, réseaux, API gateways, automatisation et IoT. |
-| `claude-skills-data` | Data & bases de données | 19 | ~2 717 tok | Modélisation et optimisation de bases (Postgres, SQL Server, MongoDB, Redis…), pipelines ETL, dbt, Kafka, BI et qualité de données. |
-| `claude-skills-security` | Sécurité | 10 | ~1 780 tok | Threat modeling, durcissement d’API, audit de dépendances, réponse à incident, conformité et architecture zero-trust. |
+| `claude-skills-dev` | Développement & tests | 120 | ~18 596 tok | Skills de développement : langages et frameworks, architecture, API, tests, performance, debug, documentation. |
+| `claude-skills-agents` | Agents IA, LLM & prompting | 68 | ~11 599 tok | Conception d’agents et de systèmes multi-agents, serveurs MCP, orchestration LLM, RAG, fine-tuning, ingénierie de prompts. |
+| `claude-skills-cloud-ops` | Cloud, DevOps & réseaux | 40 | ~5 858 tok | AWS/Azure/GCP, Kubernetes, Terraform, CI/CD, administration Linux, réseaux, API gateways, automatisation et IoT. |
+| `claude-skills-data` | Data & bases de données | 19 | ~2 721 tok | Modélisation et optimisation de bases (Postgres, SQL Server, MongoDB, Redis…), pipelines ETL, dbt, Kafka, BI et qualité de données. |
+| `claude-skills-security` | Sécurité | 10 | ~1 781 tok | Threat modeling, durcissement d’API, audit de dépendances, réponse à incident, conformité et architecture zero-trust. |
 | `claude-skills-business` | Business, carrière & écriture | 39 | ~6 225 tok | Propositions commerciales, CV et entretiens, freelancing, marketing et SEO, management d’équipe, rédaction et productivité. |
 | `claude-skills-life` | Santé, bien-être & vie quotidienne | 64 | ~11 664 tok | Suivi de santé, bien-être psychologique, parentalité, relations, apprentissage, budget personnel, démarches juridiques et voyage. Accompagnement, jamais un avis professionnel. |
-| `claude-skills-collection` | Tout | 348 | ~56 385 tok | Les 7 bundles réunis |
+| `claude-skills-collection` | Tout | 348 | ~56 399 tok | Les 7 bundles réunis |
 
 <!-- END:BUNDLES -->
 
 Le coût de contexte est une estimation calibrée sur `claude plugin details` ; `npm run check` le recalcule à chaque build.
 Chaque bundle embarque en plus les 2 méta-skills (routeur + mode concis) : `claude-skills-security` = les 8 skills de `security-skills/` + ces 2 méta-skills.
 
-### 3. À la carte — un skill, ou une catégorie
+### 4. À la carte — un skill, ou une catégorie
 
 Plus léger : seuls les skills choisis sont copiés dans `~/.claude/skills`.
 
@@ -75,7 +87,8 @@ iex "& { $(iwr -useb https://raw.githubusercontent.com/vantaflow/claude-skills-c
 ## 🏗️ Architecture & build
 
 - **Source de vérité unique** : les dossiers `<catégorie>-skills/`, `docs/` et `meta-skills/` (noms courts, `kebab-case`). C'est là qu'on édite les skills.
-- **Artefacts générés — ne jamais les éditer à la main** : `skills/` (payload du plugin), `manuals/` (site), `docs/SKILL_CATALOG.md`, `skills.json` et `.claude-plugin/marketplace.json` (les 7 bundles + le plugin complet). Chaque skill du plugin est **préfixé par sa catégorie** (`dev-skills/docker-composer` → `dev-docker-composer`) pour éviter les collisions de slash-commands.
+- **`library/`** : le skill de recherche à la demande et son script `find.mjs`, qui lit `skills.json`. Il ne compte pas dans les 348 skills.
+- **Artefacts générés — ne jamais les éditer à la main** : `skills/` (payload du plugin), `manuals/` (site), `docs/SKILL_CATALOG.md`, `skills.json` et `.claude-plugin/marketplace.json` (la bibliothèque, les 7 bundles et le plugin complet). Chaque skill du plugin est **préfixé par sa catégorie** (`dev-skills/docker-composer` → `dev-docker-composer`) pour éviter les collisions de slash-commands.
 - Un bloc **Communication Rules** adapté au domaine est ajouté à la génération (concis pour le technique, bienveillant + disclaimer pour les domaines humains).
 
 ```bash
@@ -85,7 +98,7 @@ npm test               # tests des scripts de build (parsing, nommage, artefacts
 npm run build          # check + routing + skills/ + manuals/ + catalogue + marketplace
 ```
 
-`npm run check` échoue notamment sur : clé de frontmatter non supportée par Claude Code, `description` > 1024 c., corps > 500 lignes, deux skills à description identique, collision de nom public, catégorie rattachée à zéro ou plusieurs bundles, compteur de skills désynchronisé entre `README`, `index.html`, `package.json` et les manifestes du plugin. Il affiche aussi le coût de contexte permanent de chaque bundle.
+`npm run check` échoue notamment sur : clé de frontmatter non supportée par Claude Code, `description` > 1024 c., corps > 500 lignes, deux skills à description identique, collision de nom public, guillemet non fermé dans une description, catégorie rattachée à zéro ou plusieurs bundles, compteur de skills désynchronisé entre `README`, `index.html`, `package.json` et les manifestes du plugin. Il affiche aussi le coût de contexte permanent de chaque bundle.
 
 `npm run check:routing` échoue si deux skills partagent au moins deux déclencheurs cités, ou portent le même nom de dossier dans deux catégories — un prompt contenant ces mots serait routé au hasard. Les homonymies légitimes se déclarent, avec justification, dans [`scripts/routing-allowlist.json`](./scripts/routing-allowlist.json).
 

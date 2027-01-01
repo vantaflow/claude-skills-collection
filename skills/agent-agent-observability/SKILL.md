@@ -51,19 +51,19 @@ tracer = trace.get_tracer(__name__)
 Wrapper minimal autour des appels LLM :
 
 ```python
-def call_llm(prompt: str, model: str = "claude-sonnet-4-6") -> str:
+def call_llm(prompt: str, model: str = "claude-sonnet-5-6") -> str:
     with tracer.start_as_current_span("llm.call") as span:
         span.set_attributes({
             "llm.model": model,
             "llm.prompt_tokens": count_tokens(prompt),
             "llm.prompt_hash": sha256(prompt)[:8],  # pas le texte en clair
         })
-        response = client.messages.create(model=model, messages=[{"role": "user", "content": prompt}])
+        response = client.messages.create(model=model, max_tokens=4096, messages=[{"role": "user", "content": prompt}])
         span.set_attributes({
             "llm.completion_tokens": response.usage.output_tokens,
             "llm.cost_usd": estimate_cost(response.usage),
         })
-        return response.content[0].text
+        return next(b.text for b in response.content if b.type == "text")
 ```
 
 Propager le context entre agents (HTTP) :

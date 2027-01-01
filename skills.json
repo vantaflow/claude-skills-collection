@@ -340,13 +340,15 @@
       "category": "agent-skills",
       "prefix": "agent",
       "summary": "Construction d'agents de navigation web autonomes incluant scraping intelligent, interaction DOM et gestion de sessions.",
-      "description": "Construction d'agents de navigation web autonomes incluant scraping intelligent, interaction DOM et gestion de sessions. Se déclenche avec \"browser agent\", \"agent navigateur\", \"agent web autonome\", \"Puppeteer agent\", \"Playwright agent. Also triggers on \"web browsing agent\", \"autonomous scraping agent\".",
+      "description": "Construction d'agents de navigation web autonomes incluant scraping intelligent, interaction DOM et gestion de sessions. Se déclenche avec \"browser agent\", \"agent navigateur\", \"agent web autonome\", \"Puppeteer agent\", \"Playwright agent\". Also triggers on \"web browsing agent\", \"autonomous scraping agent\".",
       "triggers": [
         "browser agent",
         "agent navigateur",
         "agent web autonome",
         "Puppeteer agent",
-        "Playwright agent. Also triggers on"
+        "Playwright agent",
+        "web browsing agent",
+        "autonomous scraping agent"
       ],
       "source": "agent-skills/browser-agent-builder/SKILL.md",
       "payload": "skills/agent-browser-agent-builder/SKILL.md",
@@ -638,13 +640,15 @@
       "category": "agent-skills",
       "prefix": "agent",
       "summary": "Construction d'agents de gestion d'emails incluant tri, réponse automatique, extraction et classification.",
-      "description": "Construction d'agents de gestion d'emails incluant tri, réponse automatique, extraction et classification. Se déclenche avec \"email agent\", \"agent email\", \"tri automatique\", \"réponse automatique email\", \"classification email. Also triggers on \"auto reply agent\", \"inbox triage agent\".",
+      "description": "Construction d'agents de gestion d'emails incluant tri, réponse automatique, extraction et classification. Se déclenche avec \"email agent\", \"agent email\", \"tri automatique\", \"réponse automatique email\", \"classification email\". Also triggers on \"auto reply agent\", \"inbox triage agent\".",
       "triggers": [
         "email agent",
         "agent email",
         "tri automatique",
         "réponse automatique email",
-        "classification email. Also triggers on"
+        "classification email",
+        "auto reply agent",
+        "inbox triage agent"
       ],
       "source": "agent-skills/email-agent-builder/SKILL.md",
       "payload": "skills/agent-email-agent-builder/SKILL.md",
@@ -1456,13 +1460,16 @@
       "category": "agent-skills",
       "prefix": "agent",
       "summary": "Construction d'agents d'automatisation de workflows métier incluant RPA intelligent, déclencheurs et actions chaînées, orchestration d'étapes avec gestion d'erreurs et monitoring.",
-      "description": "Construction d'agents d'automatisation de workflows métier incluant RPA intelligent, déclencheurs et actions chaînées, orchestration d'étapes avec gestion d'erreurs et monitoring. Se déclenche avec \"workflow agent\", \"RPA\", \"automatisation métier\", \"agent d'automatisation\", \"process automation. Also triggers on \"business process agent\", \"workflow automation agent\", \"intelligent RPA\".",
+      "description": "Construction d'agents d'automatisation de workflows métier incluant RPA intelligent, déclencheurs et actions chaînées, orchestration d'étapes avec gestion d'erreurs et monitoring. Se déclenche avec \"workflow agent\", \"RPA\", \"automatisation métier\", \"agent d'automatisation\", \"process automation\". Also triggers on \"business process agent\", \"workflow automation agent\", \"intelligent RPA\".",
       "triggers": [
         "workflow agent",
         "RPA",
         "automatisation métier",
         "agent d'automatisation",
-        "process automation. Also triggers on"
+        "process automation",
+        "business process agent",
+        "workflow automation agent",
+        "intelligent RPA"
       ],
       "source": "agent-skills/workflow-automation-agent/SKILL.md",
       "payload": "skills/agent-workflow-automation-agent/SKILL.md",
@@ -2025,7 +2032,7 @@
       "category": "cloud-skills",
       "prefix": "cloud",
       "summary": "Architecture AWS couvrant EC2, Lambda, S3, RDS, VPC, IAM et CloudFormation.",
-      "description": "Architecture AWS couvrant EC2, Lambda, S3, RDS, VPC, IAM et CloudFormation. Se déclenche avec \"AWS\", \"Amazon Web Services\", \"Lambda\", \"EC2\", \"S3\", \"CloudFormation\", \"architecture AWS. Also triggers on \"AWS architecture\", \"design on AWS\", \"EC2 Lambda S3 setup\".",
+      "description": "Architecture AWS couvrant EC2, Lambda, S3, RDS, VPC, IAM et CloudFormation. Se déclenche avec \"AWS\", \"Amazon Web Services\", \"Lambda\", \"EC2\", \"S3\", \"CloudFormation\", \"architecture AWS\". Also triggers on \"AWS architecture\", \"design on AWS\", \"EC2 Lambda S3 setup\".",
       "triggers": [
         "AWS",
         "Amazon Web Services",
@@ -2033,7 +2040,10 @@
         "EC2",
         "S3",
         "CloudFormation",
-        "architecture AWS. Also triggers on"
+        "architecture AWS",
+        "AWS architecture",
+        "design on AWS",
+        "EC2 Lambda S3 setup"
       ],
       "source": "cloud-skills/aws-architect/SKILL.md",
       "payload": "skills/cloud-aws-architect/SKILL.md",
@@ -2045,13 +2055,15 @@
       "category": "cloud-skills",
       "prefix": "cloud",
       "summary": "Développement Azure Functions incluant",
-      "description": "Développement Azure Functions incluant triggers, bindings, Durable Functions, deployment et monitoring. Se déclenche avec \"Azure Functions\", \"function Azure\", \"Durable Functions\", \"serverless Azure\", \"trigger Azure. Also triggers on \"serverless on Azure\", \"function triggers and bindings\".",
+      "description": "Développement Azure Functions incluant triggers, bindings, Durable Functions, deployment et monitoring. Se déclenche avec \"Azure Functions\", \"function Azure\", \"Durable Functions\", \"serverless Azure\", \"trigger Azure\". Also triggers on \"serverless on Azure\", \"function triggers and bindings\".",
       "triggers": [
         "Azure Functions",
         "function Azure",
         "Durable Functions",
         "serverless Azure",
-        "trigger Azure. Also triggers on"
+        "trigger Azure",
+        "serverless on Azure",
+        "function triggers and bindings"
       ],
       "source": "cloud-skills/azure-functions-expert/SKILL.md",
       "payload": "skills/cloud-azure-functions-expert/SKILL.md",
@@ -2063,14 +2075,17 @@
       "category": "cloud-skills",
       "prefix": "cloud",
       "summary": "Planification de migration vers le cloud incluant assessment, stratégie, lift-and-shift et refactoring.",
-      "description": "Planification de migration vers le cloud incluant assessment, stratégie, lift-and-shift et refactoring. Se déclenche avec \"migration cloud\", \"lift and shift\", \"cloud migration\", \"on-premise vers cloud\", \"migration strategy\", \"6 R's. Also triggers on \"migrate to the cloud\", \"lift and shift plan\", \"cloud migration assessment\".",
+      "description": "Planification de migration vers le cloud incluant assessment, stratégie, lift-and-shift et refactoring. Se déclenche avec \"migration cloud\", \"lift and shift\", \"cloud migration\", \"on-premise vers cloud\", \"migration strategy\", \"6 R's\". Also triggers on \"migrate to the cloud\", \"lift and shift plan\", \"cloud migration assessment\".",
       "triggers": [
         "migration cloud",
         "lift and shift",
         "cloud migration",
         "on-premise vers cloud",
         "migration strategy",
-        "6 R's. Also triggers on"
+        "6 R's",
+        "migrate to the cloud",
+        "lift and shift plan",
+        "cloud migration assessment"
       ],
       "source": "cloud-skills/cloud-migration-planner/SKILL.md",
       "payload": "skills/cloud-cloud-migration-planner/SKILL.md",
@@ -2082,14 +2097,16 @@
       "category": "cloud-skills",
       "prefix": "cloud",
       "summary": "Sécurité cloud incluant IAM, encryption, networking, compliance, secrets management et CSPM.",
-      "description": "Sécurité cloud incluant IAM, encryption, networking, compliance, secrets management et CSPM. Se déclenche avec \"sécurité cloud\", \"cloud security\", \"IAM\", \"encryption at rest\", \"CSPM\", \"compliance cloud. Also triggers on \"IAM hardening\", \"secrets management in the cloud\".",
+      "description": "Sécurité cloud incluant IAM, encryption, networking, compliance, secrets management et CSPM. Se déclenche avec \"sécurité cloud\", \"cloud security\", \"IAM\", \"encryption at rest\", \"CSPM\", \"compliance cloud\". Also triggers on \"IAM hardening\", \"secrets management in the cloud\".",
       "triggers": [
         "sécurité cloud",
         "cloud security",
         "IAM",
         "encryption at rest",
         "CSPM",
-        "compliance cloud. Also triggers on"
+        "compliance cloud",
+        "IAM hardening",
+        "secrets management in the cloud"
       ],
       "source": "cloud-skills/cloud-security-guide/SKILL.md",
       "payload": "skills/cloud-cloud-security-guide/SKILL.md",
@@ -2101,14 +2118,16 @@
       "category": "cloud-skills",
       "prefix": "cloud",
       "summary": "Services Google Cloud Platform incluant Cloud Run, BigQuery, GKE, Cloud Functions et Firestore.",
-      "description": "Services Google Cloud Platform incluant Cloud Run, BigQuery, GKE, Cloud Functions et Firestore. Se déclenche avec \"GCP\", \"Google Cloud\", \"BigQuery\", \"Cloud Run\", \"GKE\", \"Firestore. Also triggers on \"BigQuery setup\", \"GKE cluster\".",
+      "description": "Services Google Cloud Platform incluant Cloud Run, BigQuery, GKE, Cloud Functions et Firestore. Se déclenche avec \"GCP\", \"Google Cloud\", \"BigQuery\", \"Cloud Run\", \"GKE\", \"Firestore\". Also triggers on \"BigQuery setup\", \"GKE cluster\".",
       "triggers": [
         "GCP",
         "Google Cloud",
         "BigQuery",
         "Cloud Run",
         "GKE",
-        "Firestore. Also triggers on"
+        "Firestore",
+        "BigQuery setup",
+        "GKE cluster"
       ],
       "source": "cloud-skills/gcp-guide/SKILL.md",
       "payload": "skills/cloud-gcp-guide/SKILL.md",
@@ -2120,13 +2139,15 @@
       "category": "cloud-skills",
       "prefix": "cloud",
       "summary": "Stratégie multi-cloud et cloud hybride couvrant la portabilité, le vendor lock-in et le networking inter-cloud.",
-      "description": "Stratégie multi-cloud et cloud hybride couvrant la portabilité, le vendor lock-in et le networking inter-cloud. Se déclenche avec \"multi-cloud\", \"hybrid cloud\", \"vendor lock-in\", \"cloud agnostic\", \"cloud hybride. Also triggers on \"multi-cloud strategy\", \"avoid vendor lock-in\".",
+      "description": "Stratégie multi-cloud et cloud hybride couvrant la portabilité, le vendor lock-in et le networking inter-cloud. Se déclenche avec \"multi-cloud\", \"hybrid cloud\", \"vendor lock-in\", \"cloud agnostic\", \"cloud hybride\". Also triggers on \"multi-cloud strategy\", \"avoid vendor lock-in\".",
       "triggers": [
         "multi-cloud",
         "hybrid cloud",
         "vendor lock-in",
         "cloud agnostic",
-        "cloud hybride. Also triggers on"
+        "cloud hybride",
+        "multi-cloud strategy",
+        "avoid vendor lock-in"
       ],
       "source": "cloud-skills/multi-cloud-strategist/SKILL.md",
       "payload": "skills/cloud-multi-cloud-strategist/SKILL.md",
@@ -2138,7 +2159,7 @@
       "category": "cloud-skills",
       "prefix": "cloud",
       "summary": "Conception d'architectures serverless couvrant Functions, event-driven, cold start et patterns avancés.",
-      "description": "Conception d'architectures serverless couvrant Functions, event-driven, cold start et patterns avancés. Se déclenche avec \"serverless\", \"functions as a service\", \"FaaS\", \"cold start\", \"event-driven serverless\", \"Azure Functions\", \"Lambda. Also triggers on \"serverless architecture\", \"event-driven functions\", \"cold start optimization\".",
+      "description": "Conception d'architectures serverless couvrant Functions, event-driven, cold start et patterns avancés. Se déclenche avec \"serverless\", \"functions as a service\", \"FaaS\", \"cold start\", \"event-driven serverless\", \"Azure Functions\", \"Lambda\". Also triggers on \"serverless architecture\", \"event-driven functions\", \"cold start optimization\".",
       "triggers": [
         "serverless",
         "functions as a service",
@@ -2146,7 +2167,10 @@
         "cold start",
         "event-driven serverless",
         "Azure Functions",
-        "Lambda. Also triggers on"
+        "Lambda",
+        "serverless architecture",
+        "event-driven functions",
+        "cold start optimization"
       ],
       "source": "cloud-skills/serverless-designer/SKILL.md",
       "payload": "skills/cloud-serverless-designer/SKILL.md",
@@ -2241,13 +2265,14 @@
       "category": "data-skills",
       "prefix": "data",
       "summary": "Gouvernance des données incluant catalogues, lineage, qualité, ownership, politiques et metadata management.",
-      "description": "Gouvernance des données incluant catalogues, lineage, qualité, ownership, politiques et metadata management. Se déclenche avec \"data governance\", \"gouvernance données\", \"data catalog\", \"data lineage\", \"metadata\", \"data ownership",
+      "description": "Gouvernance des données incluant catalogues, lineage, qualité, ownership, politiques et metadata management. Se déclenche avec \"data governance\", \"gouvernance données\", \"data catalog\", \"data lineage\", \"metadata\", \"data ownership\"",
       "triggers": [
         "data governance",
         "gouvernance données",
         "data catalog",
         "data lineage",
-        "metadata"
+        "metadata",
+        "data ownership"
       ],
       "source": "data-skills/data-governance-guide/SKILL.md",
       "payload": "skills/data-data-governance-guide/SKILL.md",
@@ -2391,13 +2416,14 @@
       "category": "data-skills",
       "prefix": "data",
       "summary": "Conception de dashboards Tableau incluant calculated fields, LOD expressions, actions et storytelling.",
-      "description": "Conception de dashboards Tableau incluant calculated fields, LOD expressions, actions et storytelling. Se déclenche avec \"Tableau\", \"dashboard Tableau\", \"LOD expression\", \"calculated field\", \"Tableau Server. Also triggers on \"Tableau dashboard\".",
+      "description": "Conception de dashboards Tableau incluant calculated fields, LOD expressions, actions et storytelling. Se déclenche avec \"Tableau\", \"dashboard Tableau\", \"LOD expression\", \"calculated field\", \"Tableau Server\". Also triggers on \"Tableau dashboard\".",
       "triggers": [
         "Tableau",
         "dashboard Tableau",
         "LOD expression",
         "calculated field",
-        "Tableau Server. Also triggers on"
+        "Tableau Server",
+        "Tableau dashboard"
       ],
       "source": "data-skills/tableau-designer/SKILL.md",
       "payload": "skills/data-tableau-designer/SKILL.md",
@@ -2409,13 +2435,16 @@
       "category": "database-skills",
       "prefix": "database",
       "summary": "Modélisation et administration Apache Cassandra incluant partition keys, clustering, compaction, réplication et tuning opérationnel.",
-      "description": "Modélisation et administration Apache Cassandra incluant partition keys, clustering, compaction, réplication et tuning opérationnel. Se déclenche avec \"Cassandra\", \"Apache Cassandra\", \"partition key\", \"CQL\", \"NoSQL distribué. Also triggers on \"Cassandra data model\", \"partition key design\", \"wide column store\".",
+      "description": "Modélisation et administration Apache Cassandra incluant partition keys, clustering, compaction, réplication et tuning opérationnel. Se déclenche avec \"Cassandra\", \"Apache Cassandra\", \"partition key\", \"CQL\", \"NoSQL distribué\". Also triggers on \"Cassandra data model\", \"partition key design\", \"wide column store\".",
       "triggers": [
         "Cassandra",
         "Apache Cassandra",
         "partition key",
         "CQL",
-        "NoSQL distribué. Also triggers on"
+        "NoSQL distribué",
+        "Cassandra data model",
+        "partition key design",
+        "wide column store"
       ],
       "source": "database-skills/cassandra-guide/SKILL.md",
       "payload": "skills/database-cassandra-guide/SKILL.md",
@@ -2427,14 +2456,17 @@
       "category": "database-skills",
       "prefix": "database",
       "summary": "Conception et modélisation de schémas de bases de données.",
-      "description": "Conception et modélisation de schémas de bases de données. Se déclenche avec \"schéma base de données\", \"normalisation\", \"3NF\", \"database design\", \"modélisation relationnelle\", \"ERD. Also triggers on \"design a database schema\", \"normalize my tables\", \"ER model\".",
+      "description": "Conception et modélisation de schémas de bases de données. Se déclenche avec \"schéma base de données\", \"normalisation\", \"3NF\", \"database design\", \"modélisation relationnelle\", \"ERD\". Also triggers on \"design a database schema\", \"normalize my tables\", \"ER model\".",
       "triggers": [
         "schéma base de données",
         "normalisation",
         "3NF",
         "database design",
         "modélisation relationnelle",
-        "ERD. Also triggers on"
+        "ERD",
+        "design a database schema",
+        "normalize my tables",
+        "ER model"
       ],
       "source": "database-skills/database-design-advisor/SKILL.md",
       "payload": "skills/database-database-design-advisor/SKILL.md",
@@ -2446,13 +2478,16 @@
       "category": "database-skills",
       "prefix": "database",
       "summary": "Modélisation et requêtes DynamoDB incluant single-table design, GSI, LSI, capacity modes et streams.",
-      "description": "Modélisation et requêtes DynamoDB incluant single-table design, GSI, LSI, capacity modes et streams. Se déclenche avec \"DynamoDB\", \"NoSQL AWS\", \"single-table design\", \"GSI\", \"partition key. Also triggers on \"DynamoDB single-table design\", \"GSI design\", \"DynamoDB capacity\".",
+      "description": "Modélisation et requêtes DynamoDB incluant single-table design, GSI, LSI, capacity modes et streams. Se déclenche avec \"DynamoDB\", \"NoSQL AWS\", \"single-table design\", \"GSI\", \"partition key\". Also triggers on \"DynamoDB single-table design\", \"GSI design\", \"DynamoDB capacity\".",
       "triggers": [
         "DynamoDB",
         "NoSQL AWS",
         "single-table design",
         "GSI",
-        "partition key. Also triggers on"
+        "partition key",
+        "DynamoDB single-table design",
+        "GSI design",
+        "DynamoDB capacity"
       ],
       "source": "database-skills/dynamodb-guide/SKILL.md",
       "payload": "skills/database-dynamodb-guide/SKILL.md",
@@ -2464,14 +2499,17 @@
       "category": "database-skills",
       "prefix": "database",
       "summary": "Recherche et analyse avec Elasticsearch et la stack ELK.",
-      "description": "Recherche et analyse avec Elasticsearch et la stack ELK. Se déclenche avec \"Elasticsearch\", \"Elastic\", \"Kibana\", \"full-text search\", \"recherche plein texte\", \"ELK. Also triggers on \"Elasticsearch query\", \"ELK stack\", \"full-text search setup\".",
+      "description": "Recherche et analyse avec Elasticsearch et la stack ELK. Se déclenche avec \"Elasticsearch\", \"Elastic\", \"Kibana\", \"full-text search\", \"recherche plein texte\", \"ELK\". Also triggers on \"Elasticsearch query\", \"ELK stack\", \"full-text search setup\".",
       "triggers": [
         "Elasticsearch",
         "Elastic",
         "Kibana",
         "full-text search",
         "recherche plein texte",
-        "ELK. Also triggers on"
+        "ELK",
+        "Elasticsearch query",
+        "ELK stack",
+        "full-text search setup"
       ],
       "source": "database-skills/elasticsearch-guide/SKILL.md",
       "payload": "skills/database-elasticsearch-guide/SKILL.md",
@@ -2483,14 +2521,16 @@
       "category": "database-skills",
       "prefix": "database",
       "summary": "Modélisation et requêtes MongoDB.",
-      "description": "Modélisation et requêtes MongoDB. Se déclenche avec \"MongoDB\", \"Mongo\", \"NoSQL\", \"aggregation pipeline\", \"sharding\", \"replica set. Also triggers on \"MongoDB schema\", \"document model\".",
+      "description": "Modélisation et requêtes MongoDB. Se déclenche avec \"MongoDB\", \"Mongo\", \"NoSQL\", \"aggregation pipeline\", \"sharding\", \"replica set\". Also triggers on \"MongoDB schema\", \"document model\".",
       "triggers": [
         "MongoDB",
         "Mongo",
         "NoSQL",
         "aggregation pipeline",
         "sharding",
-        "replica set. Also triggers on"
+        "replica set",
+        "MongoDB schema",
+        "document model"
       ],
       "source": "database-skills/mongodb-guide/SKILL.md",
       "payload": "skills/database-mongodb-guide/SKILL.md",
@@ -2502,14 +2542,17 @@
       "category": "database-skills",
       "prefix": "database",
       "summary": "Optimisation MySQL/MariaDB incluant slow query log, stratégie d'index, tuning InnoDB, réplication et monitoring.",
-      "description": "Optimisation MySQL/MariaDB incluant slow query log, stratégie d'index, tuning InnoDB, réplication et monitoring. Se déclenche avec \"MySQL\", \"MariaDB\", \"slow query\", \"InnoDB\", \"MySQL tuning\", \"requête MySQL lente. Also triggers on \"MySQL slow query\", \"InnoDB tuning\", \"MariaDB performance\".",
+      "description": "Optimisation MySQL/MariaDB incluant slow query log, stratégie d'index, tuning InnoDB, réplication et monitoring. Se déclenche avec \"MySQL\", \"MariaDB\", \"slow query\", \"InnoDB\", \"MySQL tuning\", \"requête MySQL lente\". Also triggers on \"MySQL slow query\", \"InnoDB tuning\", \"MariaDB performance\".",
       "triggers": [
         "MySQL",
         "MariaDB",
         "slow query",
         "InnoDB",
         "MySQL tuning",
-        "requête MySQL lente. Also triggers on"
+        "requête MySQL lente",
+        "MySQL slow query",
+        "InnoDB tuning",
+        "MariaDB performance"
       ],
       "source": "database-skills/mysql-tuner/SKILL.md",
       "payload": "skills/database-mysql-tuner/SKILL.md",
@@ -2521,7 +2564,7 @@
       "category": "database-skills",
       "prefix": "database",
       "summary": "Administration et optimisation PostgreSQL — diagnostic de performance, indexation, partitioning, tuning mémoire, VACUUM, backup/restore, JSONB, réplication.",
-      "description": "Administration et optimisation PostgreSQL — diagnostic de performance, indexation, partitioning, tuning mémoire, VACUUM, backup/restore, JSONB, réplication. Se déclenche avec \"PostgreSQL\", \"Postgres\", \"pg_stat\", \"JSONB\", \"partitioning\", \"VACUUM\", \"pg_dump. Also triggers on \"PostgreSQL performance\", \"Postgres index\", \"EXPLAIN ANALYZE\", \"table partitioning\".",
+      "description": "Administration et optimisation PostgreSQL — diagnostic de performance, indexation, partitioning, tuning mémoire, VACUUM, backup/restore, JSONB, réplication. Se déclenche avec \"PostgreSQL\", \"Postgres\", \"pg_stat\", \"JSONB\", \"partitioning\", \"VACUUM\", \"pg_dump\". Also triggers on \"PostgreSQL performance\", \"Postgres index\", \"EXPLAIN ANALYZE\", \"table partitioning\".",
       "triggers": [
         "PostgreSQL",
         "Postgres",
@@ -2529,7 +2572,11 @@
         "JSONB",
         "partitioning",
         "VACUUM",
-        "pg_dump. Also triggers on"
+        "pg_dump",
+        "PostgreSQL performance",
+        "Postgres index",
+        "EXPLAIN ANALYZE",
+        "table partitioning"
       ],
       "source": "database-skills/postgres-expert/SKILL.md",
       "payload": "skills/database-postgres-expert/SKILL.md",
@@ -2541,13 +2588,15 @@
       "category": "database-skills",
       "prefix": "database",
       "summary": "Patterns d'utilisation Redis pour le cache, pub/sub, streams et sessions.",
-      "description": "Patterns d'utilisation Redis pour le cache, pub/sub, streams et sessions. Se déclenche avec \"Redis\", \"cache distribué\", \"pub/sub Redis\", \"Redis streams\", \"session store. Also triggers on \"Redis cache\", \"Redis pub/sub\".",
+      "description": "Patterns d'utilisation Redis pour le cache, pub/sub, streams et sessions. Se déclenche avec \"Redis\", \"cache distribué\", \"pub/sub Redis\", \"Redis streams\", \"session store\". Also triggers on \"Redis cache\", \"Redis pub/sub\".",
       "triggers": [
         "Redis",
         "cache distribué",
         "pub/sub Redis",
         "Redis streams",
-        "session store. Also triggers on"
+        "session store",
+        "Redis cache",
+        "Redis pub/sub"
       ],
       "source": "database-skills/redis-patterns/SKILL.md",
       "payload": "skills/database-redis-patterns/SKILL.md",
@@ -2559,14 +2608,17 @@
       "category": "database-skills",
       "prefix": "database",
       "summary": "Optimisation et administration SQL Server.",
-      "description": "Optimisation et administration SQL Server. Se déclenche avec \"SQL Server\", \"SSMS\", \"execution plan\", \"index SQL Server\", \"Always On\", \"tempdb. Also triggers on \"SQL Server performance\", \"T-SQL tuning\", \"execution plan analysis\".",
+      "description": "Optimisation et administration SQL Server. Se déclenche avec \"SQL Server\", \"SSMS\", \"execution plan\", \"index SQL Server\", \"Always On\", \"tempdb\". Also triggers on \"SQL Server performance\", \"T-SQL tuning\", \"execution plan analysis\".",
       "triggers": [
         "SQL Server",
         "SSMS",
         "execution plan",
         "index SQL Server",
         "Always On",
-        "tempdb. Also triggers on"
+        "tempdb",
+        "SQL Server performance",
+        "T-SQL tuning",
+        "execution plan analysis"
       ],
       "source": "database-skills/sql-server-tuner/SKILL.md",
       "payload": "skills/database-sql-server-tuner/SKILL.md",
@@ -5155,14 +5207,17 @@
       "category": "devops-skills",
       "prefix": "devops",
       "summary": "GitOps avec ArgoCD incluant applications, sync, rollbacks, multi-cluster et App of Apps pattern.",
-      "description": "GitOps avec ArgoCD incluant applications, sync, rollbacks, multi-cluster et App of Apps pattern. Se déclenche avec \"ArgoCD\", \"Argo CD\", \"GitOps\", \"sync ArgoCD\", \"application ArgoCD\", \"App of Apps. Also triggers on \"ArgoCD application\", \"GitOps deployment\", \"sync and rollback\".",
+      "description": "GitOps avec ArgoCD incluant applications, sync, rollbacks, multi-cluster et App of Apps pattern. Se déclenche avec \"ArgoCD\", \"Argo CD\", \"GitOps\", \"sync ArgoCD\", \"application ArgoCD\", \"App of Apps\". Also triggers on \"ArgoCD application\", \"GitOps deployment\", \"sync and rollback\".",
       "triggers": [
         "ArgoCD",
         "Argo CD",
         "GitOps",
         "sync ArgoCD",
         "application ArgoCD",
-        "App of Apps. Also triggers on"
+        "App of Apps",
+        "ArgoCD application",
+        "GitOps deployment",
+        "sync and rollback"
       ],
       "source": "devops-skills/argocd-guide/SKILL.md",
       "payload": "skills/devops-argocd-guide/SKILL.md",
@@ -5196,13 +5251,16 @@
       "category": "devops-skills",
       "prefix": "devops",
       "summary": "Orchestration avec Docker Swarm incluant services, stacks, overlay networks, secrets, rolling updates et haute disponibilité.",
-      "description": "Orchestration avec Docker Swarm incluant services, stacks, overlay networks, secrets, rolling updates et haute disponibilité. Se déclenche avec \"Docker Swarm\", \"swarm mode\", \"docker service\", \"docker stack\", \"overlay network. Also triggers on \"Docker Swarm stack\", \"swarm services\", \"rolling update in Swarm\".",
+      "description": "Orchestration avec Docker Swarm incluant services, stacks, overlay networks, secrets, rolling updates et haute disponibilité. Se déclenche avec \"Docker Swarm\", \"swarm mode\", \"docker service\", \"docker stack\", \"overlay network\". Also triggers on \"Docker Swarm stack\", \"swarm services\", \"rolling update in Swarm\".",
       "triggers": [
         "Docker Swarm",
         "swarm mode",
         "docker service",
         "docker stack",
-        "overlay network. Also triggers on"
+        "overlay network",
+        "Docker Swarm stack",
+        "swarm services",
+        "rolling update in Swarm"
       ],
       "source": "devops-skills/docker-swarm-guide/SKILL.md",
       "payload": "skills/devops-docker-swarm-guide/SKILL.md",
@@ -6588,7 +6646,7 @@
       "category": "networking-skills",
       "prefix": "networking",
       "summary": "Configuration et dépannage DNS incluant zones, records, DNSSEC, résolution et intégration CDN.",
-      "description": "Configuration et dépannage DNS incluant zones, records, DNSSEC, résolution et intégration CDN. Se déclenche avec \"DNS\", \"zone DNS\", \"enregistrement DNS\", \"CNAME\", \"A record\", \"DNSSEC\", \"résolution DNS. Also triggers on \"DNS records\", \"DNS not resolving\", \"DNSSEC setup\".",
+      "description": "Configuration et dépannage DNS incluant zones, records, DNSSEC, résolution et intégration CDN. Se déclenche avec \"DNS\", \"zone DNS\", \"enregistrement DNS\", \"CNAME\", \"A record\", \"DNSSEC\", \"résolution DNS\". Also triggers on \"DNS records\", \"DNS not resolving\", \"DNSSEC setup\".",
       "triggers": [
         "DNS",
         "zone DNS",
@@ -6596,7 +6654,10 @@
         "CNAME",
         "A record",
         "DNSSEC",
-        "résolution DNS. Also triggers on"
+        "résolution DNS",
+        "DNS records",
+        "DNS not resolving",
+        "DNSSEC setup"
       ],
       "source": "networking-skills/dns-expert/SKILL.md",
       "payload": "skills/networking-dns-expert/SKILL.md",
@@ -6608,7 +6669,7 @@
       "category": "networking-skills",
       "prefix": "networking",
       "summary": "Configuration de firewalls et règles de sécurité réseau pour iptables/nftables, pfSense, Azure NSG, AWS Security Groups et Cisco ACL.",
-      "description": "Configuration de firewalls et règles de sécurité réseau pour iptables/nftables, pfSense, Azure NSG, AWS Security Groups et Cisco ACL. Se déclenche avec \"firewall\", \"iptables\", \"pfSense\", \"NSG\", \"Security Group\", \"règles firewall\", \"ports. Also triggers on \"firewall rules\", \"iptables config\", \"security group rules\".",
+      "description": "Configuration de firewalls et règles de sécurité réseau pour iptables/nftables, pfSense, Azure NSG, AWS Security Groups et Cisco ACL. Se déclenche avec \"firewall\", \"iptables\", \"pfSense\", \"NSG\", \"Security Group\", \"règles firewall\", \"ports\". Also triggers on \"firewall rules\", \"iptables config\", \"security group rules\".",
       "triggers": [
         "firewall",
         "iptables",
@@ -6616,7 +6677,10 @@
         "NSG",
         "Security Group",
         "règles firewall",
-        "ports. Also triggers on"
+        "ports",
+        "firewall rules",
+        "iptables config",
+        "security group rules"
       ],
       "source": "networking-skills/firewall-configurator/SKILL.md",
       "payload": "skills/networking-firewall-configurator/SKILL.md",
@@ -6628,7 +6692,7 @@
       "category": "networking-skills",
       "prefix": "networking",
       "summary": "Diagnostic et résolution de problèmes réseau TCP/IP incluant latence, perte de paquets, DNS et routing.",
-      "description": "Diagnostic et résolution de problèmes réseau TCP/IP incluant latence, perte de paquets, DNS et routing. Se déclenche avec \"TCP/IP\", \"problème réseau\", \"latence réseau\", \"ping\", \"traceroute\", \"DNS\", \"perte de paquets. Also triggers on \"network troubleshooting\", \"packet loss\", \"high latency\", \"traceroute analysis\".",
+      "description": "Diagnostic et résolution de problèmes réseau TCP/IP incluant latence, perte de paquets, DNS et routing. Se déclenche avec \"TCP/IP\", \"problème réseau\", \"latence réseau\", \"ping\", \"traceroute\", \"DNS\", \"perte de paquets\". Also triggers on \"network troubleshooting\", \"packet loss\", \"high latency\", \"traceroute analysis\".",
       "triggers": [
         "TCP/IP",
         "problème réseau",
@@ -6636,7 +6700,11 @@
         "ping",
         "traceroute",
         "DNS",
-        "perte de paquets. Also triggers on"
+        "perte de paquets",
+        "network troubleshooting",
+        "packet loss",
+        "high latency",
+        "traceroute analysis"
       ],
       "source": "networking-skills/tcp-ip-troubleshooter/SKILL.md",
       "payload": "skills/networking-tcp-ip-troubleshooter/SKILL.md",
@@ -6648,14 +6716,17 @@
       "category": "networking-skills",
       "prefix": "networking",
       "summary": "Conception et déploiement de VPN incluant WireGuard, OpenVPN, IPSec pour les architectures site-to-site et remote access.",
-      "description": "Conception et déploiement de VPN incluant WireGuard, OpenVPN, IPSec pour les architectures site-to-site et remote access. Se déclenche avec \"VPN\", \"WireGuard\", \"OpenVPN\", \"IPSec\", \"tunnel VPN\", \"site-to-site. Also triggers on \"set up a VPN\", \"WireGuard config\", \"site-to-site tunnel\".",
+      "description": "Conception et déploiement de VPN incluant WireGuard, OpenVPN, IPSec pour les architectures site-to-site et remote access. Se déclenche avec \"VPN\", \"WireGuard\", \"OpenVPN\", \"IPSec\", \"tunnel VPN\", \"site-to-site\". Also triggers on \"set up a VPN\", \"WireGuard config\", \"site-to-site tunnel\".",
       "triggers": [
         "VPN",
         "WireGuard",
         "OpenVPN",
         "IPSec",
         "tunnel VPN",
-        "site-to-site. Also triggers on"
+        "site-to-site",
+        "set up a VPN",
+        "WireGuard config",
+        "site-to-site tunnel"
       ],
       "source": "networking-skills/vpn-architect/SKILL.md",
       "payload": "skills/networking-vpn-architect/SKILL.md",
@@ -6667,14 +6738,17 @@
       "category": "networking-skills",
       "prefix": "networking",
       "summary": "Analyse de trafic réseau avec Wireshark incluant capture, filtres, protocoles et diagnostic réseau.",
-      "description": "Analyse de trafic réseau avec Wireshark incluant capture, filtres, protocoles et diagnostic réseau. Se déclenche avec \"Wireshark\", \"capture réseau\", \"analyse de trafic\", \"pcap\", \"packet capture\", \"tcpdump. Also triggers on \"Wireshark capture\", \"analyze a pcap\", \"packet analysis\".",
+      "description": "Analyse de trafic réseau avec Wireshark incluant capture, filtres, protocoles et diagnostic réseau. Se déclenche avec \"Wireshark\", \"capture réseau\", \"analyse de trafic\", \"pcap\", \"packet capture\", \"tcpdump\". Also triggers on \"Wireshark capture\", \"analyze a pcap\", \"packet analysis\".",
       "triggers": [
         "Wireshark",
         "capture réseau",
         "analyse de trafic",
         "pcap",
         "packet capture",
-        "tcpdump. Also triggers on"
+        "tcpdump",
+        "Wireshark capture",
+        "analyze a pcap",
+        "packet analysis"
       ],
       "source": "networking-skills/wireshark-analyst/SKILL.md",
       "payload": "skills/networking-wireshark-analyst/SKILL.md",
@@ -7319,7 +7393,7 @@
       "category": "security-skills",
       "prefix": "security",
       "summary": "Vérification de conformité sécurité incluant ISO 27001, SOC 2, HIPAA, NIST et audit trail.",
-      "description": "Vérification de conformité sécurité incluant ISO 27001, SOC 2, HIPAA, NIST et audit trail. Se déclenche avec \"ISO 27001\", \"SOC 2\", \"HIPAA\", \"NIST\", \"conformité sécurité\", \"audit sécurité\", \"compliance. Also triggers on \"ISO 27001 compliance\", \"SOC 2 readiness\", \"security audit trail\".",
+      "description": "Vérification de conformité sécurité incluant ISO 27001, SOC 2, HIPAA, NIST et audit trail. Se déclenche avec \"ISO 27001\", \"SOC 2\", \"HIPAA\", \"NIST\", \"conformité sécurité\", \"audit sécurité\", \"compliance\". Also triggers on \"ISO 27001 compliance\", \"SOC 2 readiness\", \"security audit trail\".",
       "triggers": [
         "ISO 27001",
         "SOC 2",
@@ -7327,7 +7401,10 @@
         "NIST",
         "conformité sécurité",
         "audit sécurité",
-        "compliance. Also triggers on"
+        "compliance",
+        "ISO 27001 compliance",
+        "SOC 2 readiness",
+        "security audit trail"
       ],
       "source": "security-skills/compliance-checker/SKILL.md",
       "payload": "skills/security-compliance-checker/SKILL.md",
@@ -7385,7 +7462,7 @@
       "category": "security-skills",
       "prefix": "security",
       "summary": "Automatisation d'audits de sécurité incluant scanning, reporting, intégration CI/CD et remediation tracking.",
-      "description": "Automatisation d'audits de sécurité incluant scanning, reporting, intégration CI/CD et remediation tracking. Se déclenche avec \"audit automatisé\", \"security scanning\", \"SAST\", \"DAST\", \"Trivy\", \"Snyk\", \"audit CI/CD. Also triggers on \"automate security scans\", \"security in CI/CD\", \"continuous security audit\".",
+      "description": "Automatisation d'audits de sécurité incluant scanning, reporting, intégration CI/CD et remediation tracking. Se déclenche avec \"audit automatisé\", \"security scanning\", \"SAST\", \"DAST\", \"Trivy\", \"Snyk\", \"audit CI/CD\". Also triggers on \"automate security scans\", \"security in CI/CD\", \"continuous security audit\".",
       "triggers": [
         "audit automatisé",
         "security scanning",
@@ -7393,7 +7470,10 @@
         "DAST",
         "Trivy",
         "Snyk",
-        "audit CI/CD. Also triggers on"
+        "audit CI/CD",
+        "automate security scans",
+        "security in CI/CD",
+        "continuous security audit"
       ],
       "source": "security-skills/security-audit-automation/SKILL.md",
       "payload": "skills/security-security-audit-automation/SKILL.md",
@@ -7573,14 +7653,16 @@
       "category": "testing-skills",
       "prefix": "testing",
       "summary": "Tests d'API REST et GraphQL avec les outils majeurs du marché, incluant le contract testing, l'automatisation CI/CD et les tests de performance.",
-      "description": "Tests d'API REST et GraphQL avec les outils majeurs du marché, incluant le contract testing, l'automatisation CI/CD et les tests de performance. Se déclenche avec \"test API\", \"Postman\", \"Newman\", \"REST Assured\", \"contract testing\", \"Pact. Also triggers on \"API testing\", \"Postman or REST Assured tests\".",
+      "description": "Tests d'API REST et GraphQL avec les outils majeurs du marché, incluant le contract testing, l'automatisation CI/CD et les tests de performance. Se déclenche avec \"test API\", \"Postman\", \"Newman\", \"REST Assured\", \"contract testing\", \"Pact\". Also triggers on \"API testing\", \"Postman or REST Assured tests\".",
       "triggers": [
         "test API",
         "Postman",
         "Newman",
         "REST Assured",
         "contract testing",
-        "Pact. Also triggers on"
+        "Pact",
+        "API testing",
+        "Postman or REST Assured tests"
       ],
       "source": "testing-skills/api-testing-expert/SKILL.md",
       "payload": "skills/testing-api-testing-expert/SKILL.md",
@@ -7592,14 +7674,15 @@
       "category": "testing-skills",
       "prefix": "testing",
       "summary": "Principes et outils de chaos engineering pour tester la résilience des systèmes distribués, incluant fault injection, game days, blast radius, et intégration CI/CD.",
-      "description": "Principes et outils de chaos engineering pour tester la résilience des systèmes distribués, incluant fault injection, game days, blast radius, et intégration CI/CD. Se déclenche avec \"chaos engineering\", \"Chaos Monkey\", \"fault injection\", \"résilience\", \"Litmus\", \"game day. Also triggers on \"test system resilience\".",
+      "description": "Principes et outils de chaos engineering pour tester la résilience des systèmes distribués, incluant fault injection, game days, blast radius, et intégration CI/CD. Se déclenche avec \"chaos engineering\", \"Chaos Monkey\", \"fault injection\", \"résilience\", \"Litmus\", \"game day\". Also triggers on \"test system resilience\".",
       "triggers": [
         "chaos engineering",
         "Chaos Monkey",
         "fault injection",
         "résilience",
         "Litmus",
-        "game day. Also triggers on"
+        "game day",
+        "test system resilience"
       ],
       "source": "testing-skills/chaos-engineering-guide/SKILL.md",
       "payload": "skills/testing-chaos-engineering-guide/SKILL.md",
@@ -7611,13 +7694,16 @@
       "category": "testing-skills",
       "prefix": "testing",
       "summary": "Tests end-to-end avec Cypress, couvrant le setup, les commandes personnalisées, les fixtures, l'interception réseau et l'intégration CI.",
-      "description": "Tests end-to-end avec Cypress, couvrant le setup, les commandes personnalisées, les fixtures, l'interception réseau et l'intégration CI. Se déclenche avec \"Cypress\", \"test e2e\", \"end-to-end Cypress\", \"cy.get\", \"cypress.config. Also triggers on \"Cypress tests\", \"end-to-end testing\", \"intercept network in tests\".",
+      "description": "Tests end-to-end avec Cypress, couvrant le setup, les commandes personnalisées, les fixtures, l'interception réseau et l'intégration CI. Se déclenche avec \"Cypress\", \"test e2e\", \"end-to-end Cypress\", \"cy.get\", \"cypress.config\". Also triggers on \"Cypress tests\", \"end-to-end testing\", \"intercept network in tests\".",
       "triggers": [
         "Cypress",
         "test e2e",
         "end-to-end Cypress",
         "cy.get",
-        "cypress.config. Also triggers on"
+        "cypress.config",
+        "Cypress tests",
+        "end-to-end testing",
+        "intercept network in tests"
       ],
       "source": "testing-skills/cypress-e2e-guide/SKILL.md",
       "payload": "skills/testing-cypress-e2e-guide/SKILL.md",
@@ -7629,7 +7715,7 @@
       "category": "testing-skills",
       "prefix": "testing",
       "summary": "Conception de mocks, stubs et fakes pour les tests unitaires et d'intégration avec les principaux frameworks de mocking.",
-      "description": "Conception de mocks, stubs et fakes pour les tests unitaires et d'intégration avec les principaux frameworks de mocking. Se déclenche avec \"mock\", \"stub\", \"fake\", \"Moq\", \"NSubstitute\", \"Mockito\", \"jest.mock\", \"test double. Also triggers on \"mock a dependency\", \"stubs and fakes\", \"test doubles\".",
+      "description": "Conception de mocks, stubs et fakes pour les tests unitaires et d'intégration avec les principaux frameworks de mocking. Se déclenche avec \"mock\", \"stub\", \"fake\", \"Moq\", \"NSubstitute\", \"Mockito\", \"jest.mock\", \"test double\". Also triggers on \"mock a dependency\", \"stubs and fakes\", \"test doubles\".",
       "triggers": [
         "mock",
         "stub",
@@ -7638,7 +7724,10 @@
         "NSubstitute",
         "Mockito",
         "jest.mock",
-        "test double. Also triggers on"
+        "test double",
+        "mock a dependency",
+        "stubs and fakes",
+        "test doubles"
       ],
       "source": "testing-skills/mock-designer/SKILL.md",
       "payload": "skills/testing-mock-designer/SKILL.md",
@@ -7650,13 +7739,14 @@
       "category": "testing-skills",
       "prefix": "testing",
       "summary": "Automatisation de tests avec Selenium WebDriver, couvrant les locators, les waits, le Page Object Model et Selenium Grid.",
-      "description": "Automatisation de tests avec Selenium WebDriver, couvrant les locators, les waits, le Page Object Model et Selenium Grid. Se déclenche avec \"Selenium\", \"WebDriver\", \"test automatisé\", \"Page Object Model\", \"Selenium Grid. Also triggers on \"flaky UI tests\".",
+      "description": "Automatisation de tests avec Selenium WebDriver, couvrant les locators, les waits, le Page Object Model et Selenium Grid. Se déclenche avec \"Selenium\", \"WebDriver\", \"test automatisé\", \"Page Object Model\", \"Selenium Grid\". Also triggers on \"flaky UI tests\".",
       "triggers": [
         "Selenium",
         "WebDriver",
         "test automatisé",
         "Page Object Model",
-        "Selenium Grid. Also triggers on"
+        "Selenium Grid",
+        "flaky UI tests"
       ],
       "source": "testing-skills/selenium-guide/SKILL.md",
       "payload": "skills/testing-selenium-guide/SKILL.md",
@@ -7668,13 +7758,16 @@
       "category": "testing-skills",
       "prefix": "testing",
       "summary": "Planification de stratégie de test incluant la pyramide de tests, les quadrants de tests, la couverture et l'analyse de risques.",
-      "description": "Planification de stratégie de test incluant la pyramide de tests, les quadrants de tests, la couverture et l'analyse de risques. Se déclenche avec \"stratégie de test\", \"pyramide de tests\", \"test plan\", \"couverture de tests\", \"risk-based testing. Also triggers on \"test strategy\", \"testing pyramid\", \"what should we test\".",
+      "description": "Planification de stratégie de test incluant la pyramide de tests, les quadrants de tests, la couverture et l'analyse de risques. Se déclenche avec \"stratégie de test\", \"pyramide de tests\", \"test plan\", \"couverture de tests\", \"risk-based testing\". Also triggers on \"test strategy\", \"testing pyramid\", \"what should we test\".",
       "triggers": [
         "stratégie de test",
         "pyramide de tests",
         "test plan",
         "couverture de tests",
-        "risk-based testing. Also triggers on"
+        "risk-based testing",
+        "test strategy",
+        "testing pyramid",
+        "what should we test"
       ],
       "source": "testing-skills/test-strategy-planner/SKILL.md",
       "payload": "skills/testing-test-strategy-planner/SKILL.md",

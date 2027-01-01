@@ -227,11 +227,11 @@ async def parallel_analysis(doc: str) -&gt; dict:
 
 client = Anthropic()
 response = client.messages.create(
-    model=&quot;claude-opus-4-5&quot;,
+    model=&quot;claude-opus-5-6&quot;,
     system=[{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: long_system_prompt,
              &quot;cache_control&quot;: {&quot;type&quot;: &quot;ephemeral&quot;}}],
     messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: user_query}],
-    max_tokens=1024,
+    max_tokens=16000,
 )</code></pre>
 <p><strong>Batch API OpenAI (-50 % coût, latence différée acceptable)</strong></p>
 <pre><code class="lang-python"># Soumettre un batch de requêtes indépendantes

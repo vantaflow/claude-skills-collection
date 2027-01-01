@@ -109,7 +109,7 @@ class AgentTemplate:
     name: str                          # identifiant du gabarit
     system_prompt: str                 # supporte les placeholders {domain}, {task}…
     tools: list[str]                   # liste des tools autorisés
-    model: str = &quot;claude-sonnet-4-5&quot;   # modèle par défaut
+    model: str = &quot;claude-sonnet-5-6&quot;   # modèle par défaut
     max_tokens: int = 4096
     timeout_seconds: int = 120</code></pre>
 <p>Exemples de templates courants :</p>
@@ -120,8 +120,8 @@ class AgentTemplate:
 <li><code>summarizer</code> — aucun tool, haiku suffit</li>
 </ul>
 <h3>2. Critères de décision : quel modèle choisir ?</h3>
-<table><thead><tr><th>Criticité / Complexité</th><th>Modèle recommandé</th></tr></thead><tbody><tr><td>Analyse simple, résumé</td><td><code>claude-haiku-4</code></td></tr><tr><td>Tâche de code standard</td><td><code>claude-sonnet-4-5</code></td></tr><tr><td>Raisonnement multi-étapes, debugging</td><td><code>claude-opus-4</code></td></tr><tr><td>Réponses temps-réel &lt; 2 s</td><td><code>claude-haiku-4</code></td></tr></tbody></table>
-<p>Règle : <strong>ne jamais utiliser opus pour les agents répétitifs à fort volume</strong> — le coût est 10–20× celui de haiku.</p>
+<table><thead><tr><th>Criticité / Complexité</th><th>Modèle recommandé</th></tr></thead><tbody><tr><td>Analyse simple, résumé</td><td><code>claude-haiku-5-5</code></td></tr><tr><td>Tâche de code standard</td><td><code>claude-sonnet-5-6</code></td></tr><tr><td>Raisonnement multi-étapes, debugging</td><td><code>claude-opus-5-6</code></td></tr><tr><td>Réponses temps-réel &lt; 2 s</td><td><code>claude-haiku-5-5</code></td></tr></tbody></table>
+<p>Règle : <strong>ne jamais utiliser opus pour les agents répétitifs à fort volume</strong> — le coût par token est environ 40× celui de haiku.</p>
 <h3>3. Implémenter la factory</h3>
 <pre><code class="lang-python">import uuid
 from datetime import datetime, timezone
@@ -187,14 +187,14 @@ AgentFactory.register_template(AgentTemplate(
     name=&quot;researcher&quot;,
     system_prompt=&quot;Expert en {domain}. Analyse : {task}&quot;,
     tools=[&quot;search_web&quot;, &quot;fetch_url&quot;],
-    model=&quot;claude-haiku-4&quot;,
+    model=&quot;claude-haiku-5-5&quot;,
 ))
 
 AgentFactory.register_template(AgentTemplate(
     name=&quot;coder&quot;,
     system_prompt=&quot;Tu codes en {language}. Tâche : {task}&quot;,
     tools=[&quot;bash&quot;, &quot;read_file&quot;, &quot;write_file&quot;],
-    model=&quot;claude-sonnet-4-5&quot;,
+    model=&quot;claude-sonnet-5-6&quot;,
     timeout_seconds=300,
 ))
 
@@ -219,7 +219,7 @@ print(f&quot;Agents nettoyés par GC : {stale}&quot;)</code></pre>
   &quot;parent_id&quot;: &quot;orchestrator-001&quot;,
   &quot;status&quot;:    &quot;running&quot;,
   &quot;created_at&quot;:&quot;2026-06-24T10:00:00Z&quot;,
-  &quot;model&quot;:     &quot;claude-haiku-4&quot;,
+  &quot;model&quot;:     &quot;claude-haiku-5-5&quot;,
   &quot;tools&quot;:     [&quot;search_web&quot;, &quot;fetch_url&quot;],
   &quot;result&quot;:    null,
   &quot;error&quot;:     null

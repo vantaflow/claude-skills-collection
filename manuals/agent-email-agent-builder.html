@@ -84,7 +84,7 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center;color:v
 <p style="margin-top:.8rem;color:var(--text-muted);font-size:.9rem">Ou tapez <code style="font-family:'JetBrains Mono',monospace;font-size:.82em">/agent-email-agent-builder</code> dans une session Claude Code, ou décrivez simplement votre besoin — le skill se déclenche automatiquement via le <a href="https://github.com/vantaflow/claude-skills-collection/tree/main/agent-skills/skill-router">skill-router</a>.</p>
 </div>
 
-<div class="panel"><h2>🔑 Déclencheurs automatiques</h2><p style="color:var(--text-muted);font-size:.9rem;margin-bottom:.8rem">Le skill s'active automatiquement quand votre demande contient :</p><div class="triggers"><span class="trigger">email agent</span><span class="trigger">agent email</span><span class="trigger">tri automatique</span><span class="trigger">réponse automatique email</span><span class="trigger">classification email. Also triggers on</span></div></div>
+<div class="panel"><h2>🔑 Déclencheurs automatiques</h2><p style="color:var(--text-muted);font-size:.9rem;margin-bottom:.8rem">Le skill s'active automatiquement quand votre demande contient :</p><div class="triggers"><span class="trigger">email agent</span><span class="trigger">agent email</span><span class="trigger">tri automatique</span><span class="trigger">réponse automatique email</span><span class="trigger">classification email</span><span class="trigger">auto reply agent</span><span class="trigger">inbox triage agent</span></div></div>
 
 <div class="panel">
 <h2>📦 Installation manuelle</h2>
@@ -183,12 +183,13 @@ def classify(email_data: dict) -&gt; dict:
     client = anthropic.Anthropic()
     prompt = f&quot;Sujet: {email_data['subject']}\n\nCorps:\n{email_data['body_plain'][:1500]}&quot;
     resp = client.messages.create(
-        model=&quot;claude-sonnet-4-5&quot;,
+        model=&quot;claude-haiku-5-5&quot;,
         max_tokens=200,
+        thinking={&quot;type&quot;: &quot;disabled&quot;},  # classification courte : pas de réflexion
         system=SYSTEM,
         messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: prompt}]
     )
-    return json.loads(resp.content[0].text)</code></pre>
+    return json.loads(next(b.text for b in resp.content if b.type == &quot;text&quot;))</code></pre>
 <p><strong>Seuils de confiance :</strong></p>
 <ul>
 <li><code>confidence &gt;= 0.85</code> → action automatique autorisée</li>
@@ -204,12 +205,13 @@ Schéma : {&quot;references&quot;: [], &quot;amounts&quot;: [], &quot;dates&quot
 def extract_entities(email_data: dict) -&gt; dict:
     client = anthropic.Anthropic()
     resp = client.messages.create(
-        model=&quot;claude-sonnet-4-5&quot;,
+        model=&quot;claude-haiku-5-5&quot;,
         max_tokens=400,
+        thinking={&quot;type&quot;: &quot;disabled&quot;},
         system=EXTRACT_SYSTEM,
         messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: email_data[&quot;body_plain&quot;][:2000]}]
     )
-    return json.loads(resp.content[0].text)</code></pre>
+    return json.loads(next(b.text for b in resp.content if b.type == &quot;text&quot;))</code></pre>
 <p>Mapper ensuite vers votre CRM/ERP via l'API correspondante (Salesforce REST, Jira REST, SAP via RFC).</p>
 <hr>
 <h3>5. Générer les réponses automatiques</h3>
@@ -220,15 +222,15 @@ de délais sans les avoir vérifiés. Ne divulgue pas d'informations internes.&q
 def draft_response(email_data: dict, classification: dict, context: str) -&gt; str:
     client = anthropic.Anthropic()
     resp = client.messages.create(
-        model=&quot;claude-sonnet-4-5&quot;,
-        max_tokens=500,
+        model=&quot;claude-sonnet-5-6&quot;,
+        max_tokens=4096,  # la réflexion compte dans max_tokens
         system=RESPONSE_SYSTEM.format(company=&quot;Acme&quot;, lang=&quot;français&quot;),
         messages=[{
             &quot;role&quot;: &quot;user&quot;,
             &quot;content&quot;: f&quot;Email reçu:\n{email_data['body_plain'][:1000]}\n\nContexte CRM:\n{context}&quot;
         }]
     )
-    return resp.content[0].text</code></pre>
+    return next(b.text for b in resp.content if b.type == &quot;text&quot;)</code></pre>
 <p><strong>Règle d'or :</strong> toute réponse générée est un <strong>draft</strong> par défaut. L'envoi automatique n'est activé qu'après validation explicite en configuration, pour des catégories à risque nul (accusé de réception, confirmation de rendez-vous sans engagement).</p>
 <hr>
 <h3>6. Routage et orchestration</h3>
@@ -288,7 +290,7 @@ elif redis.get(key) &gt; 1:
 <hr>
 <h2>Bonnes pratiques 2026</h2>
 <ul>
-<li><strong>Model routing</strong> : utiliser <code>claude-haiku-4-5</code> pour la classification (faible coût, latence &lt; 1 s) et <code>claude-sonnet-4-5</code> pour la génération de réponse.</li>
+<li><strong>Model routing</strong> : utiliser <code>claude-haiku-5-5</code> pour la classification (faible coût, latence &lt; 1 s) et <code>claude-sonnet-5-6</code> pour la génération de réponse.</li>
 <li><strong>Structured outputs</strong> : préférer <code>tool_use</code> ou JSON-mode pour garantir un schéma strict plutôt que parser du texte libre.</li>
 <li><strong>RGPD</strong> : anonymiser les emails dans les logs (remplacer adresses par hash SHA-256). Définir une politique de rétention (ex. 90 jours) avec purge automatique.</li>
 <li><strong>Test harness</strong> : maintenir un dataset de 200+ emails labelisés pour régression à chaque changement de prompt ou de modèle.</li>

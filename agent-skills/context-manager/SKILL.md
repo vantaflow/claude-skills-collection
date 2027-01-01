@@ -18,7 +18,7 @@ description: Gestion avancée du contexte pour agents IA — fenêtre de context
 
 | Modèle | Fenêtre | Prompt cache natif |
 |---|---|---|
-| Claude 3.7 Sonnet | 200 k tokens | Oui (Anthropic API) |
+| Claude Opus 5.6 / Sonnet 5.6 / Haiku 5.5 | 1 M tokens | Oui (Anthropic API) |
 | GPT-4o | 128 k tokens | Oui (OpenAI API) |
 | Gemini 2.0 Flash | 1 M tokens | Oui (Google AI) |
 | Llama 3.3 70B | 128 k tokens | Non (self-hosted) |
@@ -56,7 +56,7 @@ n_tokens = len(enc.encode(text))
 import anthropic
 client = anthropic.Anthropic()
 response = client.messages.count_tokens(
-    model="claude-sonnet-4-5",
+    model="claude-sonnet-5-6",
     system=system_prompt,
     messages=messages,
 )

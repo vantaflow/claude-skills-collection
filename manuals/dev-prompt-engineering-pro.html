@@ -168,34 +168,38 @@ Ensuite, recommande la meilleure avec justification.</code></pre>
 
 client = anthropic.Anthropic()
 
+def text_of(response) -&gt; str:
+    &quot;&quot;&quot;Texte de la réponse : un bloc de réflexion peut le précéder.&quot;&quot;&quot;
+    return next(b.text for b in response.content if b.type == &quot;text&quot;)
+
 def chain(topic: str) -&gt; str:
     # Étape 1 : plan
-    outline = client.messages.create(
-        model=&quot;claude-sonnet-4-5&quot;,
-        max_tokens=512,
+    outline = text_of(client.messages.create(
+        model=&quot;claude-sonnet-5-6&quot;,
+        max_tokens=4096,
         messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: f&quot;Crée un plan en 5 parties pour : {topic}&quot;}]
-    ).content[0].text
+    ))
 
     # Étape 2 : rédaction de chaque section
     sections = []
     for part in outline.split(&quot;\n&quot;):
         if not part.strip():
             continue
-        section = client.messages.create(
-            model=&quot;claude-sonnet-4-5&quot;,
-            max_tokens=1024,
+        section = text_of(client.messages.create(
+            model=&quot;claude-sonnet-5-6&quot;,
+            max_tokens=4096,
             messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;:
                 f&quot;Plan complet :\n{outline}\n\nRédige uniquement cette partie : {part}&quot;}]
-        ).content[0].text
+        ))
         sections.append(section)
 
     # Étape 3 : assemblage
-    return client.messages.create(
-        model=&quot;claude-sonnet-4-5&quot;,
-        max_tokens=2048,
+    return text_of(client.messages.create(
+        model=&quot;claude-sonnet-5-6&quot;,
+        max_tokens=8192,
         messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;:
             f&quot;Assemble et harmonise ces sections en supprimant les redondances :\n\n{'---'.join(sections)}&quot;}]
-    ).content[0].text</code></pre>
+    ))</code></pre>
 <hr>
 <h3>5. Output structuré — fiabiliser le parsing</h3>
 <h4>Option A : JSON natif (OpenAI)</h4>
@@ -241,7 +245,7 @@ prompt = &quot;&quot;&quot;Analyse ce code et retourne :
 Code : {code}&quot;&quot;&quot;
 
 response = client.messages.create(...)
-bugs = re.search(r&quot;&lt;bugs&gt;(.*?)&lt;/bugs&gt;&quot;, response.content[0].text, re.DOTALL).group(1)</code></pre>
+bugs = re.search(r&quot;&lt;bugs&gt;(.*?)&lt;/bugs&gt;&quot;, text_of(response), re.DOTALL).group(1)</code></pre>
 <hr>
 <h3>6. Évaluation et versioning — ne jamais avancer à l'aveugle</h3>
 <pre><code class="lang-python"># Structure d'un dataset d'évaluation minimal
@@ -269,7 +273,7 @@ def evaluate_prompt(prompt_template: str, dataset: list) -&gt; dict:
   classify_ticket.v3.txt   # current — ajout contrainte langue</code></pre>
 <hr>
 <h3>7. Spécificités par modèle (2026)</h3>
-<table><thead><tr><th>Modèle</th><th>Points forts</th><th>Contexte</th><th>Coût approx.</th></tr></thead><tbody><tr><td>Claude Sonnet 4.5</td><td>Code, raisonnement long, XML</td><td>200K</td><td>$3/1M tokens input</td></tr><tr><td>Claude Opus 4</td><td>Tâches très complexes, agentic</td><td>200K</td><td>$15/1M tokens input</td></tr><tr><td>GPT-4o</td><td>JSON natif, multimodal, outil calling</td><td>128K</td><td>$2.50/1M tokens input</td></tr><tr><td>Gemini 2.0 Flash</td><td>Vitesse, contexte massif</td><td>1M</td><td>$0.10/1M tokens input</td></tr><tr><td>Llama 3.3 70B (local)</td><td>Gratuit, confidentiel, via Ollama</td><td>128K</td><td>coût GPU</td></tr><tr><td>Mistral Large</td><td>Rapport qualité/coût, bon en FR</td><td>128K</td><td>$2/1M tokens input</td></tr></tbody></table>
+<table><thead><tr><th>Modèle</th><th>Points forts</th><th>Contexte</th><th>Coût approx.</th></tr></thead><tbody><tr><td>Claude Sonnet 5.6</td><td>Code, raisonnement long, XML</td><td>1M</td><td>$2/1M tokens input</td></tr><tr><td>Claude Opus 5.6</td><td>Tâches très complexes, agentic</td><td>1M</td><td>$4/1M tokens input</td></tr><tr><td>GPT-4o</td><td>JSON natif, multimodal, outil calling</td><td>128K</td><td>$2.50/1M tokens input</td></tr><tr><td>Gemini 2.0 Flash</td><td>Vitesse, contexte massif</td><td>1M</td><td>$0.10/1M tokens input</td></tr><tr><td>Llama 3.3 70B (local)</td><td>Gratuit, confidentiel, via Ollama</td><td>128K</td><td>coût GPU</td></tr><tr><td>Mistral Large</td><td>Rapport qualité/coût, bon en FR</td><td>128K</td><td>$2/1M tokens input</td></tr></tbody></table>
 <p><strong>Règle</strong> : un prompt optimisé pour Claude peut donner des résultats médiocres sur GPT-4. Toujours tester sur le modèle de production final.</p>
 <hr>
 <h2>Anti-patterns et pièges</h2>

@@ -25,7 +25,17 @@ translated, that's an open contribution — see [Contributing](#-contributing).
 
 ## 📥 Installation
 
-### 1. A single bundle — recommended
+### 1. The on-demand library — recommended
+
+One small skill is loaded; the other 348 stay on disk. When a task calls for it, Claude searches the
+collection, reads the right guide and follows it.
+
+```bash
+/plugin marketplace add vantaflow/claude-skills-collection
+/plugin install skills-library
+```
+
+### 2. A single bundle
 
 The collection ships as **seven thematic plugins**. Each one installs on its own and loads only its
 own skills.

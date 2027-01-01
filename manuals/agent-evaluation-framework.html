@@ -200,7 +200,7 @@ jobs:
   eval:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: pip install deepeval pytest
       - run: pytest tests/eval/ --tb=short
       - name: Gate de déploiement

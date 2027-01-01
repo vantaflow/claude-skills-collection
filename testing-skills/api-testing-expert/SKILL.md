@@ -1,6 +1,6 @@
 ---
 name: api-testing-expert
-description: Tests d'API REST et GraphQL avec les outils majeurs du marché, incluant le contract testing, l'automatisation CI/CD et les tests de performance. Se déclenche avec "test API", "Postman", "Newman", "REST Assured", "contract testing", "Pact. Also triggers on "API testing", "Postman or REST Assured tests".
+description: Tests d'API REST et GraphQL avec les outils majeurs du marché, incluant le contract testing, l'automatisation CI/CD et les tests de performance. Se déclenche avec "test API", "Postman", "Newman", "REST Assured", "contract testing", "Pact". Also triggers on "API testing", "Postman or REST Assured tests".
 ---
 
 # API Testing Expert
@@ -163,7 +163,7 @@ k6 run --env TOKEN=$API_TOKEN perf/users.js
     API_KEY: ${{ secrets.API_KEY }}
 
 - name: Upload test results
-  uses: actions/upload-artifact@v4
+  uses: actions/upload-artifact@v7
   if: always()
   with:
     name: api-test-results

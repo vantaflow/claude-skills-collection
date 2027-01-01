@@ -1,6 +1,6 @@
 ---
 name: email-agent-builder
-description: Construction d'agents de gestion d'emails incluant tri, réponse automatique, extraction et classification. Se déclenche avec "email agent", "agent email", "tri automatique", "réponse automatique email", "classification email. Also triggers on "auto reply agent", "inbox triage agent".
+description: Construction d'agents de gestion d'emails incluant tri, réponse automatique, extraction et classification. Se déclenche avec "email agent", "agent email", "tri automatique", "réponse automatique email", "classification email". Also triggers on "auto reply agent", "inbox triage agent".
 ---
 
 # Email Agent Builder
@@ -116,12 +116,13 @@ def classify(email_data: dict) -> dict:
     client = anthropic.Anthropic()
     prompt = f"Sujet: {email_data['subject']}\n\nCorps:\n{email_data['body_plain'][:1500]}"
     resp = client.messages.create(
-        model="claude-sonnet-4-5",
+        model="claude-haiku-5-5",
         max_tokens=200,
+        thinking={"type": "disabled"},  # classification courte : pas de réflexion
         system=SYSTEM,
         messages=[{"role": "user", "content": prompt}]
     )
-    return json.loads(resp.content[0].text)
+    return json.loads(next(b.text for b in resp.content if b.type == "text"))
 ```
 
 **Seuils de confiance :**
@@ -141,12 +142,13 @@ Schéma : {"references": [], "amounts": [], "dates": [], "persons": [],
 def extract_entities(email_data: dict) -> dict:
     client = anthropic.Anthropic()
     resp = client.messages.create(
-        model="claude-sonnet-4-5",
+        model="claude-haiku-5-5",
         max_tokens=400,
+        thinking={"type": "disabled"},
         system=EXTRACT_SYSTEM,
         messages=[{"role": "user", "content": email_data["body_plain"][:2000]}]
     )
-    return json.loads(resp.content[0].text)
+    return json.loads(next(b.text for b in resp.content if b.type == "text"))
 ```
 
 Mapper ensuite vers votre CRM/ERP via l'API correspondante (Salesforce REST, Jira REST, SAP via RFC).
@@ -163,15 +165,15 @@ de délais sans les avoir vérifiés. Ne divulgue pas d'informations internes.""
 def draft_response(email_data: dict, classification: dict, context: str) -> str:
     client = anthropic.Anthropic()
     resp = client.messages.create(
-        model="claude-sonnet-4-5",
-        max_tokens=500,
+        model="claude-sonnet-5-6",
+        max_tokens=4096,  # la réflexion compte dans max_tokens
         system=RESPONSE_SYSTEM.format(company="Acme", lang="français"),
         messages=[{
             "role": "user",
             "content": f"Email reçu:\n{email_data['body_plain'][:1000]}\n\nContexte CRM:\n{context}"
         }]
     )
-    return resp.content[0].text
+    return next(b.text for b in resp.content if b.type == "text")
 ```
 
 **Règle d'or :** toute réponse générée est un **draft** par défaut. L'envoi automatique n'est activé qu'après validation explicite en configuration, pour des catégories à risque nul (accusé de réception, confirmation de rendez-vous sans engagement).
@@ -258,7 +260,7 @@ Feedback loop :
 
 ## Bonnes pratiques 2026
 
-- **Model routing** : utiliser `claude-haiku-4-5` pour la classification (faible coût, latence < 1 s) et `claude-sonnet-4-5` pour la génération de réponse.
+- **Model routing** : utiliser `claude-haiku-5-5` pour la classification (faible coût, latence < 1 s) et `claude-sonnet-5-6` pour la génération de réponse.
 - **Structured outputs** : préférer `tool_use` ou JSON-mode pour garantir un schéma strict plutôt que parser du texte libre.
 - **RGPD** : anonymiser les emails dans les logs (remplacer adresses par hash SHA-256). Définir une politique de rétention (ex. 90 jours) avec purge automatique.
 - **Test harness** : maintenir un dataset de 200+ emails labelisés pour régression à chaque changement de prompt ou de modèle.

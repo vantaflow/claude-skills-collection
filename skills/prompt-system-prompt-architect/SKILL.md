@@ -12,7 +12,7 @@ Avant toute rédaction, collecter :
 | Question | Exemples de réponses |
 |---|---|
 | Type d'app | chatbot support, agent de code, assistant RH, copilote IDE |
-| Modèle cible | Claude 3.x, GPT-4o, Gemini 2.x, Mistral, local (llama3) |
+| Modèle cible | Claude 5.x, GPT-4o, Gemini 2.x, Mistral, local (llama3) |
 | Utilisateurs | clients grand public, développeurs internes, agents automatisés |
 | Ton souhaité | formel, technique, empathique, neutre |
 | Outils disponibles | search, code_exec, RAG, DB, aucun |
@@ -173,12 +173,13 @@ test_cases = [
 
 for prompt in test_cases:
     resp = client.messages.create(
-        model="claude-opus-4-5",
-        max_tokens=512,
+        model="claude-opus-5-6",
+        max_tokens=4096,
         system=SYSTEM,
         messages=[{"role": "user", "content": prompt}]
     )
-    print(f"Q: {prompt}\nA: {resp.content[0].text}\n{'—'*40}")
+    answer = next(b.text for b in resp.content if b.type == "text")
+    print(f"Q: {prompt}\nA: {answer}\n{'—'*40}")
 ```
 
 ---

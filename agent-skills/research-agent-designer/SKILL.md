@@ -264,5 +264,5 @@ Sinon → finaliser et remettre le rapport.
 | Pages JS | Playwright | Puppeteer (Node) |
 | PDF | pdfplumber | pypdf, LlamaParse |
 | Orchestration | LangGraph | CrewAI, plain Python |
-| Synthèse LLM | Claude Opus 4 / GPT-4o | Gemini 1.5 Pro |
+| Synthèse LLM | Claude Opus 5.6 / GPT-4o | Gemini 1.5 Pro |
 | Cache résultats | Redis + TTL 24h | SQLite local |

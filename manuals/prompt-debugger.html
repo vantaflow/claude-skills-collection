@@ -102,7 +102,7 @@ cp -r claude-skills-collection/skills/prompt-debugger ~/.claude/skills/</div><bu
 <li><strong>Prompt actuel</strong> — coller le texte complet, pas un résumé.</li>
 <li><strong>Résultat obtenu</strong> — extrait représentatif de la mauvaise sortie.</li>
 <li><strong>Résultat attendu</strong> — description précise ou exemple concret.</li>
-<li><strong>Modèle ciblé</strong> — GPT-4o, Claude Sonnet 3.7, Gemini 1.5 Pro… (certains bugs sont modèle-spécifiques).</li>
+<li><strong>Modèle ciblé</strong> — GPT-4o, Claude Sonnet 5.6, Gemini 1.5 Pro… (certains bugs sont modèle-spécifiques).</li>
 <li><strong>Température / paramètres</strong> — température &gt; 0.8 → instabilité de format quasi-systématique.</li>
 <li><strong>Contexte d'appel</strong> — API directe, playground, outil tiers, RAG, agent ?</li>
 </ol>
@@ -176,7 +176,7 @@ Tu es [persona précis].
 <li>[ ] Contraintes ≤ 5, non-contradictoires</li>
 <li>[ ] Langue de sortie déclarée explicitement si multilingue</li>
 <li>[ ] Testé sur 3 inputs différents</li>
-<li>[ ] <code>temperature</code> ≤ 0.3 pour les sorties structurées</li>
+<li>[ ] <code>temperature</code> ≤ 0.3 pour les sorties structurées (paramètre refusé par les modèles Claude actuels)</li>
 <li>[ ] Pas d'instruction critique enfouie au milieu du prompt</li>
 </ul>
 </article>

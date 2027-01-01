@@ -9,6 +9,7 @@
  *   - `name` ≠ nom du dossier ;
  *   - nom non kebab-case, ou nom public préfixé > 64 caractères ;
  *   - description > 1024 caractères (limite Claude Code) ou sur plusieurs lignes ;
+ *   - guillemet non fermé dans la description ;
  *   - corps vide, ou > MAX_BODY_LINES lignes (budget de contexte) ;
  *   - deux skills avec la même description ;
  *   - collision de nom public entre catégories ;
@@ -104,6 +105,9 @@ for (const s of skills) {
     else if (desc.length < MIN_DESC) errors.push(`${where}: description trop courte (${desc.length} c., minimum ${MIN_DESC})`);
     else if (desc.length < SHORT_DESC) warnings.push(`${where}: description peu descriptive (${desc.length} c.)`);
 
+    if ((desc.match(/"/g) ?? []).length % 2) {
+      errors.push(`${where}: guillemet non fermé dans la description — les déclencheurs qui suivent sont mal lus`);
+    }
     if (/^[>|]/.test(s.meta.description ?? '')) {
       warnings.push(`${where}: description en bloc YAML (> ou |) — préférez une seule ligne`);
     }

@@ -78,7 +78,7 @@ export function parseSkillFile(raw) {
     if (kv) {
       current = kv[1];
       keys.push(current);
-      meta[current] = kv[2].trim().replace(/^["']|["']$/g, '');
+      meta[current] = kv[2].trim().replace(/^(["'])(.*)\1$/, '$2');
     } else if (current && /^\s+\S/.test(line)) {
       meta[current] = `${meta[current]} ${line.trim()}`.trim();
     }
@@ -146,6 +146,24 @@ export function loadSkills() {
   }
   return skills;
 }
+
+/** Skills cités par le routeur : identifiants kebab-case entre accents graves, hors noms de plugins. */
+export const routerRefs = (body) => [
+  ...new Set([...body.matchAll(/`(?!claude-skills-|skills-library`)([a-z0-9]+(?:-[a-z0-9]+)+)`/g)].map((m) => m[1])),
+];
+
+/**
+ * Modèles Claude dépassés (génération 4 et antérieures) cités dans un texte, en
+ * identifiant d'API ou en toutes lettres. Un exemple copié avec un vieux modèle
+ * échoue ou coûte plus cher : ce contrôle bloque le build.
+ */
+export const staleModels = (text) => [
+  ...new Set(
+    text.match(
+      /\bclaude-(?:[1-4]\b|(?:opus|sonnet|haiku)-[1-4]\b)[\w.-]*|\bClaude (?:[1-4](?:\.\w+)?\b|(?:Opus|Sonnet|Haiku) [1-4](?:\.\d+)?\b)/g,
+    ) ?? [],
+  ),
+];
 
 /** { cat: nombre de skills }, ordre alphabétique de catégorie. */
 export function countsByCategory(skills) {

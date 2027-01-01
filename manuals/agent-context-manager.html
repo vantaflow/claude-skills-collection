@@ -105,7 +105,7 @@ cp -r claude-skills-collection/skills/agent-context-manager ~/.claude/skills/</d
 </ul>
 <hr>
 <h2>Fenêtres de contexte de référence (2026)</h2>
-<table><thead><tr><th>Modèle</th><th>Fenêtre</th><th>Prompt cache natif</th></tr></thead><tbody><tr><td>Claude 3.7 Sonnet</td><td>200 k tokens</td><td>Oui (Anthropic API)</td></tr><tr><td>GPT-4o</td><td>128 k tokens</td><td>Oui (OpenAI API)</td></tr><tr><td>Gemini 2.0 Flash</td><td>1 M tokens</td><td>Oui (Google AI)</td></tr><tr><td>Llama 3.3 70B</td><td>128 k tokens</td><td>Non (self-hosted)</td></tr></tbody></table>
+<table><thead><tr><th>Modèle</th><th>Fenêtre</th><th>Prompt cache natif</th></tr></thead><tbody><tr><td>Claude Opus 5.6 / Sonnet 5.6 / Haiku 5.5</td><td>1 M tokens</td><td>Oui (Anthropic API)</td></tr><tr><td>GPT-4o</td><td>128 k tokens</td><td>Oui (OpenAI API)</td></tr><tr><td>Gemini 2.0 Flash</td><td>1 M tokens</td><td>Oui (Google AI)</td></tr><tr><td>Llama 3.3 70B</td><td>128 k tokens</td><td>Non (self-hosted)</td></tr></tbody></table>
 <hr>
 <h2>Workflow en 10 étapes</h2>
 <h3>1. Cartographier le budget par couche</h3>
@@ -129,7 +129,7 @@ n_tokens = len(enc.encode(text))
 import anthropic
 client = anthropic.Anthropic()
 response = client.messages.count_tokens(
-    model=&quot;claude-sonnet-4-5&quot;,
+    model=&quot;claude-sonnet-5-6&quot;,
     system=system_prompt,
     messages=messages,
 )
