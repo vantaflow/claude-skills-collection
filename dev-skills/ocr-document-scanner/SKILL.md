@@ -99,10 +99,10 @@ Formats ICAO 9303 à connaître :
 from mrz.checker.td3 import TD3CodeChecker
 
 # 2 lignes de 44 caractères exactement
-checker = TD3CodeChecker("P<MARBENBRAHIM<<KHALIL<<<<<<<<<<<<<<<<<<<<<<\nAB12345671MAR9001011M3012316<<<<<<<<<<<<<<06")
+checker = TD3CodeChecker("P<MARBENBRAHIM<<SAMIR<<<<<<<<<<<<<<<<<<<<<<<\nAB12345671MAR9001011M3012316<<<<<<<<<<<<<<06")
 if checker:  # bool : toutes les clés de contrôle sont justes
     fields = checker.fields()
-    print(fields.surname, fields.name, fields.birth_date)  # BENBRAHIM KHALIL 900101
+    print(fields.surname, fields.name, fields.birth_date)  # BENBRAHIM SAMIR 900101
 ```
 
 **Pièges MRZ** :

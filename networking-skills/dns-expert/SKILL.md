@@ -24,7 +24,7 @@ nmcli dev show | grep DNS  # NetworkManager
 Critères de décision :
 - **Hébergé chez registrar** → modifier via interface web (Cloudflare, OVH, Gandi…)
 - **BIND/PowerDNS auto-hébergé** → éditer fichiers de zone + reload
-- **DNS interne (Active Directory)** → utiliser DNSMGMT ou `dnscmd` PowerShell
+- **DNS interne (Active Directory)** → utiliser DNSMGMT ou le module PowerShell `DnsServer` (`Get-DnsServerResourceRecord`, `Add-DnsServerResourceRecordA`…)
 
 ---
 
@@ -95,7 +95,9 @@ mail    IN  A   203.0.113.30
 
 ; SPF / DKIM / DMARC
 @       IN  TXT  "v=spf1 mx -all"
-_dmarc  IN  TXT  "v=DMARC1; p=reject; rua=mailto:dmarc@exemple.com"
+; DMARC : commencer en p=none, lire les rapports, puis quarantine et enfin reject
+; (p=reject d'emblée fait perdre les emails légitimes mal alignés)
+_dmarc  IN  TXT  "v=DMARC1; p=none; rua=mailto:dmarc@exemple.com"
 
 ; SRV (exemple SIP)
 _sip._tcp  IN  SRV  10 20 5060 sip.exemple.com.
@@ -107,25 +109,40 @@ Validation avant reload :
 named-checkzone exemple.com /etc/bind/db.exemple.com
 named-checkconf /etc/bind/named.conf
 rndc reload exemple.com          # BIND
-pdnsutil check-zone exemple.com  # PowerDNS
+pdnsutil zone check exemple.com  # PowerDNS 5.0+ (avant : pdnsutil check-zone)
 ```
 
 ---
 
 ### 4. DNSSEC — mise en place
 
+**Recommandé (BIND 9.16+)** : laisser BIND créer les clés, signer et renouveler les signatures seul :
+
+```text
+zone "exemple.com" {
+    type primary;
+    file "db.exemple.com";
+    dnssec-policy default;   // ECDSAP256SHA256, signatures de 14 jours renouvelées automatiquement
+    inline-signing yes;
+};
+```
+
+**Signature manuelle** (à relancer avant chaque expiration, 30 jours par défaut) :
+
 ```bash
 # Générer KSK (Key Signing Key) et ZSK (Zone Signing Key)
-dnssec-keygen -a ECDSAP256SHA256 -f KSK -n ZONE exemple.com
-dnssec-keygen -a ECDSAP256SHA256 -n ZONE exemple.com
+dnssec-keygen -a ECDSAP256SHA256 -f KSK exemple.com
+dnssec-keygen -a ECDSAP256SHA256 exemple.com
 
-# Signer la zone
-dnssec-signzone -A -3 $(head -c 16 /dev/urandom | xxd -p) \
-  -N INCREMENT -o exemple.com -t db.exemple.com
+# Signer la zone (-S ajoute les clés à la zone ; NSEC3 sans sel ni itération : RFC 9276)
+dnssec-signzone -S -3 - -N INCREMENT -o exemple.com -t db.exemple.com
 
-# Publier le DS chez le registrar (hash de la KSK)
+# Publier le DS chez le registrar (hash de la KSK), EN DERNIER : seulement quand
+# la zone signée est servie par tous les serveurs autoritaires, sinon SERVFAIL partout
 dnssec-dsfromkey Kexemple.com.+013+XXXXX.key
 ```
+
+Avant de changer d'hébergeur DNS ou d'arrêter DNSSEC : retirer d'abord le DS chez le registrar et attendre l'expiration de son TTL.
 
 Validation de la chaîne de confiance :
 
@@ -158,14 +175,14 @@ Rotation des clés ZSK (tous les 3 mois recommandé) :
 Intégration CDN — points d'attention :
 - **Cloudflare orange-cloud** : le CNAME est résolu en IP Cloudflare — le `dig` ne retourne pas votre IP origine
 - **Akamai / Fastly** : utiliser le CNAME fourni par le CDN, ne pas hardcoder les IP Anycast
-- **Apex + CDN** : utiliser ALIAS (Route53), ANAME (PowerDNS) ou activer le "CNAME flattening" (Cloudflare)
+- **Apex + CDN** : utiliser un enregistrement alias (Route 53), ALIAS (PowerDNS) ou activer le "CNAME flattening" (Cloudflare)
 
 ---
 
 ### 6. Haute disponibilité et transferts de zone
 
-```bash
-# named.conf — autoriser les transferts vers secondaires
+```text
+// named.conf — autoriser les transferts vers secondaires
 zone "exemple.com" {
     type master;
     file "db.exemple.com";
@@ -173,7 +190,9 @@ zone "exemple.com" {
     notify yes;
     also-notify { 203.0.113.2; };
 };
+```
 
+```bash
 # Tester le transfert AXFR
 dig AXFR exemple.com @ns1.exemple.com
 
@@ -195,7 +214,7 @@ Métriques à surveiller :
 
 ```bash
 # Vérifier expiration RRSIG
-dig RRSIG A exemple.com +short | awk '{print $5}'  # date expiration
+dig A exemple.com +dnssec +short | awk '$1 == "A" {print $5}'  # date expiration (AAAAMMJJhhmmss)
 
 # Script de vérification rapide
 for ns in ns1.exemple.com ns2.exemple.com; do
@@ -213,8 +232,8 @@ done
 | CNAME à l'apex (@) | Violation RFC 1034 — certains résolveurs rejettent | Utiliser A/AAAA ou ALIAS |
 | Oublier d'incrémenter le SOA serial | Secondaires ne propagent pas | Utiliser format `YYYYMMDDnn` |
 | TTL trop long avant migration | Downtime prolongé | Baisser à 300 s 48 h avant |
-| DNSSEC sans monitoring de RRSIG | Expiration silencieuse → SERVFAIL | Alerter 30 j avant expiration |
-| Wildcard `*` + DNSSEC | Enregistrements NSEC exposent la structure | Utiliser NSEC3 avec opt-out |
+| DNSSEC sans monitoring de RRSIG | Expiration silencieuse → SERVFAIL | Alerter quand il reste moins de 4 jours (BIND signe pour 14 jours et renouvelle à 5 jours de l'échéance par défaut) |
+| DNSSEC en NSEC sur une zone à contenu sensible | La zone peut être énumérée nom par nom | NSEC3 sans sel, 0 itération, sans opt-out (RFC 9276) — ne protège pas des noms devinables |
 | Split-horizon sans cohérence | Comportement imprévisible en VPN | Documenter et tester les deux vues |
 | `allow-transfer { any; }` | Transfert de zone public (fuite d'info) | Restreindre aux IPs secondaires |
 

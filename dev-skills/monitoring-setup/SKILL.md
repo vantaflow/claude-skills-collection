@@ -40,7 +40,11 @@ Règle : un SLO non documenté ne sera jamais respecté.
 ```bash
 # .NET
 dotnet add package OpenTelemetry.Extensions.Hosting
-dotnet add package OpenTelemetry.Exporter.Prometheus.AspNetCore
+dotnet add package OpenTelemetry.Instrumentation.AspNetCore
+dotnet add package OpenTelemetry.Instrumentation.Http
+dotnet add package OpenTelemetry.Instrumentation.Runtime
+dotnet add package OpenTelemetry.Exporter.OpenTelemetryProtocol
+dotnet add package OpenTelemetry.Exporter.Prometheus.AspNetCore --prerelease   # pas encore de version stable
 
 # Node.js
 npm install @opentelemetry/sdk-node @opentelemetry/auto-instrumentations-node
@@ -57,6 +61,9 @@ builder.Services.AddOpenTelemetry()
         .AddAspNetCoreInstrumentation()
         .AddHttpClientInstrumentation()
         .AddOtlpExporter()); // vers Grafana Tempo ou Jaeger
+
+var app = builder.Build();
+app.MapPrometheusScrapingEndpoint(); // expose /metrics — réseau interne uniquement
 ```
 
 ```python
@@ -68,10 +75,15 @@ FastAPIInstrumentor.instrument_app(app, excluded_urls="health,ready")
 ### Étape 3 — Déployer Prometheus + Grafana sur Kubernetes
 
 ```bash
+# Mot de passe Grafana dans un Secret, pas sur la ligne de commande
+kubectl create namespace monitoring
+kubectl -n monitoring create secret generic grafana-admin \
+  --from-literal=admin-user=admin --from-literal=admin-password="$(openssl rand -base64 24)"
+
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm upgrade --install kube-prometheus-stack prometheus-community/kube-prometheus-stack \
-  --namespace monitoring --create-namespace \
-  --set grafana.adminPassword=changeme \
+  --namespace monitoring \
+  --set grafana.admin.existingSecret=grafana-admin \
   --set prometheus.prometheusSpec.retention=15d \
   --set prometheus.prometheusSpec.retentionSize=10GB
 ```
@@ -99,23 +111,41 @@ using (LogContext.PushProperty("TraceId", Activity.Current?.TraceId))
 }
 ```
 
-```yaml
-# Promtail config pour Loki — scrape les pods K8s
-scrape_configs:
-  - job_name: kubernetes-pods
-    kubernetes_sd_configs:
-      - role: pod
-    pipeline_stages:
-      - json:
-          expressions:
-            level: level
-            traceId: traceId
-      - labels:
-          level:
-          traceId:
+```alloy
+// Grafana Alloy vers Loki — logs des pods K8s (Promtail n'est plus maintenu depuis le 02/03/2026)
+discovery.kubernetes "pod" {
+  role = "pod"
+}
+
+loki.source.kubernetes "pod_logs" {
+  targets    = discovery.kubernetes.pod.targets
+  forward_to = [loki.process.pod_logs.receiver]
+}
+
+loki.process "pod_logs" {
+  stage.json {
+    expressions = { level = "level", traceId = "traceId" }
+  }
+  stage.labels {
+    values = { level = "" }
+  }
+  // traceId en métadonnée, jamais en label : une série par requête saturerait Loki
+  stage.structured_metadata {
+    values = { traceId = "" }
+  }
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint { url = "http://loki-gateway.monitoring.svc/loki/api/v1/push" }
+}
 ```
 
+Ajouter un `discovery.relabel` pour poser les labels `namespace`, `pod` et `app`.
+
 ### Étape 5 — Règles d'alerte Prometheus — Golden Signals
+
+Les noms ci-dessous sont ceux de l'instrumentation OpenTelemetry de l'étape 2 ; vérifier les noms réels sur `/metrics` avant d'activer, une alerte sur une métrique inexistante ne se déclenche jamais.
 
 ```yaml
 # alerts.yaml
@@ -124,17 +154,17 @@ groups:
     rules:
       - alert: HighErrorRate
         expr: |
-          sum(rate(http_requests_total{status=~"5.."}[5m]))
-          / sum(rate(http_requests_total[5m])) > 0.01
+          sum by (job) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+          / sum by (job) (rate(http_server_request_duration_seconds_count[5m])) > 0.01
         for: 2m
         labels:
           severity: critical
         annotations:
-          summary: "Error rate {{ $value | humanizePercentage }} on {{ $labels.service }}"
+          summary: "Error rate {{ $value | humanizePercentage }} on {{ $labels.job }}"
           runbook: "https://wiki/runbooks/high-error-rate"
 
       - alert: HighLatency
-        expr: histogram_quantile(0.99, rate(http_request_duration_seconds_bucket[5m])) > 0.5
+        expr: histogram_quantile(0.99, sum by (le, job) (rate(http_server_request_duration_seconds_bucket[5m]))) > 0.5
         for: 5m
         labels:
           severity: warning
@@ -166,7 +196,7 @@ _telemetry.TrackMetric("Payment.Amount", amount, new Dictionary<string, string> 
 // Requête Log Analytics — taux d'erreur par endpoint (dernière heure)
 requests
 | where timestamp > ago(1h)
-| summarize total=count(), errors=countif(resultCode >= 500) by name
+| summarize total=count(), errors=countif(toint(resultCode) >= 500) by name   // resultCode est une chaîne
 | extend errorRate = round(100.0 * errors / total, 2)
 | order by errorRate desc
 ```
@@ -185,26 +215,26 @@ Importer le dashboard ID `1860` (Node Exporter Full) et `15661` (Kubernetes) com
 ```yaml
 # alertmanager.yml
 route:
-  group_by: ['alertname', 'service']
+  group_by: ['alertname', 'job']
   group_wait: 30s
   group_interval: 5m
   repeat_interval: 4h
   receiver: slack-default
   routes:
-    - match:
-        severity: critical
+    - matchers: ['severity="critical"']
       receiver: pagerduty-oncall
 
 receivers:
   - name: slack-default
     slack_configs:
-      - api_url: $SLACK_WEBHOOK
+      # Alertmanager ne remplace pas les variables d'environnement : lire les secrets dans des fichiers
+      - api_url_file: /etc/alertmanager/secrets/slack-webhook
         channel: '#alerts'
         text: "{{ .CommonAnnotations.summary }}\nRunbook: {{ .CommonAnnotations.runbook }}"
 
   - name: pagerduty-oncall
     pagerduty_configs:
-      - routing_key: $PD_KEY
+      - routing_key_file: /etc/alertmanager/secrets/pagerduty-key
 ```
 
 ---

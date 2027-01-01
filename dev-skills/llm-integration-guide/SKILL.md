@@ -7,15 +7,17 @@ description: Intégration de LLMs dans des applications via API. Se déclenche a
 
 ## 1. Choisir le bon modèle
 
-**Critères de décision 2026 :**
+**Critères de décision** (modèles et prix au 01/01/2027 ; ils changent souvent, à revérifier avant de choisir) :
 
-| Besoin | Modèle recommandé | Prix indicatif |
+| Besoin | Modèle recommandé | Prix par 1M tokens (entrée / sortie) |
 |--------|-------------------|---------------|
-| Tâches complexes (analyse, code) | claude-sonnet-5-6, gpt-4o | $2–10/1M tokens |
-| Tâches simples (classification, résumé) | claude-haiku-5-5, gpt-4o-mini | $0.10–0.30/1M tokens |
-| Latence critique < 200 ms | groq/llama-3.3-70b, mistral-large | API Groq ~gratuit tier |
-| Données sensibles / offline | Ollama + llama-3.3, mistral-nemo | Gratuit (infra propre) |
-| Long contexte (> 200K tokens) | claude-opus-5-6 (1M), gemini-2.0-flash (1M) | Variable |
+| Tâches complexes (analyse, code) | claude-sonnet-5-6, gpt-6.2-sol | 2 $ / 10 $ |
+| Tâches simples (classification, résumé) | claude-haiku-5-5, gpt-6-luna | 0,10 $ / 0,50 $ |
+| Latence critique < 200 ms | openai/gpt-oss-120b sur Groq | 0,33 $ / 0,71 $ |
+| Données sensibles / offline | Ollama + llama3.3, mistral-nemo | Gratuit (infra propre) |
+| Long contexte (> 200K tokens) | claude-opus-5-6 (1M), gemini-4-neon (1M) | 4 $ / 20 $ (Opus) ; souvent majoré au-delà d'un seuil |
+
+**Tout modèle finit par être retiré** : garder son nom dans la configuration, jamais en dur, et suivre les pages de retrait ([OpenAI](https://developers.openai.com/api/docs/deprecations), [Anthropic](https://platform.claude.com/docs/en/about-claude/model-deprecations), [Gemini](https://ai.google.dev/gemini-api/docs/deprecations), [Groq](https://console.groq.com/docs/deprecations)). Exemple : `gpt-4o`, `gpt-4o-mini` et `gpt-4.1` s'arrêtent le 14/01/2027 ; `gemini-2.0-flash` est arrêté depuis juin 2026.
 
 **Règle d'or :** essayer d'abord le modèle le moins cher qui atteint la qualité cible. Benchmarker sur 50 exemples réels avant de choisir.
 
@@ -26,6 +28,8 @@ description: Intégration de LLMs dans des applications via API. Se déclenche a
 Clés dans `.env` ou secret manager — jamais dans le code.
 
 ```python
+import os
+
 # python-dotenv
 from dotenv import load_dotenv; load_dotenv()
 
@@ -45,12 +49,10 @@ client = Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
 from ollama import Client
 client = Client(host="http://localhost:11434")
 
-# Azure OpenAI
-from openai import AzureOpenAI
-client = AzureOpenAI(
-    azure_endpoint=os.environ["AZURE_ENDPOINT"],
+# Azure OpenAI — API v1 : plus de paramètre api_version daté
+client = OpenAI(
+    base_url="https://<ressource>.openai.azure.com/openai/v1/",
     api_key=os.environ["AZURE_API_KEY"],
-    api_version="2024-12-01-preview"
 )
 ```
 
@@ -70,7 +72,9 @@ Estimer avant de déployer, mesurer en production.
 ```python
 import tiktoken
 
-enc = tiktoken.encoding_for_model("gpt-4o")
+# Estimation pour les modèles GPT (tiktoken ne connaît pas toujours les derniers noms de modèles).
+# Le compte réel est dans response.usage ; pour Claude, utiliser client.messages.count_tokens(), pas tiktoken.
+enc = tiktoken.get_encoding("o200k_base")
 
 def count_tokens(messages: list[dict]) -> int:
     return sum(len(enc.encode(m["content"])) for m in messages)
@@ -81,15 +85,15 @@ def trim_context(messages: list[dict], max_tokens: int = 90_000) -> list[dict]:
         messages.pop(1)
     return messages
 
-# Budget guard
-def check_budget(tokens_in: int, tokens_out: int, model="gpt-4o") -> float:
-    rates = {"gpt-4o": (2.50, 10.0), "gpt-4o-mini": (0.15, 0.60)}
+# Budget guard — $ par 1M tokens (entrée, sortie) au 01/01/2027, à revérifier sur la page tarifs du fournisseur
+def check_budget(tokens_in: int, tokens_out: int, model="gpt-6-luna") -> float:
+    rates = {"gpt-6.2-sol": (2.00, 10.0), "gpt-6-luna": (0.10, 0.50)}
     r_in, r_out = rates.get(model, (3.0, 12.0))
     return (tokens_in * r_in + tokens_out * r_out) / 1_000_000
 ```
 
 **Stratégies de réduction de coûts :**
-- Anthropic prompt caching : `"cache_control": {"type": "ephemeral"}` sur les blocs longs (réduction jusqu'à 90 %).
+- Anthropic prompt caching : `"cache_control": {"type": "ephemeral"}` sur les blocs longs et stables, placés en tête (lecture du cache à 5–10 % du prix d'entrée selon le modèle, écriture à 125 %).
 - OpenAI Batch API : `-50 %` sur les requêtes async non-urgentes.
 - Semantic caching (GPTCache / Redis + embeddings) pour les questions répétitives.
 
@@ -106,15 +110,15 @@ from fastapi.responses import StreamingResponse
 import anthropic, json
 
 app = FastAPI()
-client = anthropic.Anthropic()
+client = anthropic.AsyncAnthropic()  # client asynchrone : le client synchrone bloquerait tout le serveur
 
 async def stream_claude(prompt: str):
-    with client.messages.stream(
+    async with client.messages.stream(
         model="claude-sonnet-5-6",
         max_tokens=16000,
         messages=[{"role": "user", "content": prompt}]
     ) as stream:
-        for text in stream.text_stream:
+        async for text in stream.text_stream:
             yield f"data: {json.dumps({'text': text})}\n\n"
     yield "data: [DONE]\n\n"
 
@@ -138,23 +142,32 @@ es.onmessage = (e) => {
 ## 5. Résilience et error handling
 
 ```python
-from tenacity import retry, wait_exponential, stop_after_attempt, retry_if_exception_type
+from tenacity import retry, wait_exponential, stop_after_attempt, retry_if_exception
 import openai
+
+# max_retries=0 : le SDK retente déjà 2 fois tout seul, ne pas cumuler avec tenacity
+client = openai.AsyncOpenAI(timeout=30.0, max_retries=0)
+
+def is_retryable(e: BaseException) -> bool:
+    if isinstance(e, openai.RateLimitError):
+        return e.code != "insufficient_quota"  # quota épuisé : réessayer ne sert à rien
+    return isinstance(e, (openai.APIConnectionError, openai.InternalServerError))  # timeouts inclus
 
 @retry(
     wait=wait_exponential(multiplier=1, min=4, max=60),
     stop=stop_after_attempt(4),
-    retry=retry_if_exception_type(openai.RateLimitError)
+    retry=retry_if_exception(is_retryable),
+    reraise=True,
 )
-async def safe_completion(messages: list, model: str = "gpt-4o") -> str:
+async def safe_completion(messages: list, model: str = "gpt-6.2-sol") -> str:
     try:
         resp = await client.chat.completions.create(model=model, messages=messages)
         return resp.choices[0].message.content
-    except openai.ContextLengthExceededError:
+    except openai.BadRequestError as e:
+        if e.code != "context_length_exceeded":
+            raise
         # Fallback : tronquer + modèle moins cher
-        return await safe_completion(trim_context(messages, 50_000), "gpt-4o-mini")
-    except openai.APITimeoutError:
-        raise  # tenacity retentera
+        return await safe_completion(trim_context(messages, 50_000), "gpt-6-luna")
 
 # Circuit breaker simple avec pybreaker
 from pybreaker import CircuitBreaker
@@ -169,9 +182,9 @@ def call_llm(messages): ...
 | Erreur | Action |
 |--------|--------|
 | `RateLimitError` | Exponential backoff (4 s → 60 s) |
-| `ContextLengthExceededError` | Tronquer + fallback modèle light |
+| `BadRequestError`, code `context_length_exceeded` | Tronquer + fallback modèle light |
 | `APITimeoutError` | Retry × 3, puis fallback |
-| `InsufficientQuotaError` | Alerte immédiate, coupe le feature |
+| `RateLimitError`, code `insufficient_quota` | Ne pas retenter — alerte immédiate, coupe le feature |
 | `AuthenticationError` | Ne pas retenter — logguer et alerter |
 
 ---
@@ -239,18 +252,18 @@ with open("train.jsonl", "w") as f:
         f.write(json.dumps(ex, ensure_ascii=False) + "\n")
 ```
 
-**Lancer le fine-tuning OpenAI :**
-```bash
-openai api fine_tuning.jobs.create \
-  -t train.jsonl \
-  --validation-file val.jsonl \
-  --model gpt-4o-mini \
-  --suffix "support-fr"
+**Où fine-tuner :** OpenAI a fermé son fine-tuning en libre-service le 15/12/2026 (les modèles déjà entraînés répondent jusqu'à l'arrêt de leur modèle de base). Restent les modèles à poids ouverts, sur sa propre machine GPU ou chez un hébergeur, par exemple avec TRL (Hugging Face), qui lit ce format `messages` :
 
-openai api fine_tuning.jobs.follow -i <job_id>
+```bash
+pip install trl peft
+mkdir -p dataset && cp train.jsonl dataset/
+trl sft --model_name_or_path Qwen/Qwen2.5-0.5B-Instruct \
+  --dataset_name ./dataset \
+  --use_peft \
+  --output_dir support-fr
 ```
 
-**Coûts OpenAI 2026 :** ~$0.003/1K tokens training, inférence ×2 le modèle de base.
+Avant de s'engager : chiffrer l'entraînement **et** l'hébergement du modèle obtenu, et vérifier la licence du modèle de base.
 
 ---
 
@@ -268,26 +281,26 @@ class Ticket(BaseModel):
     resume: str
 
 client = OpenAI()
-resp = client.beta.chat.completions.parse(
-    model="gpt-4o-mini",
+resp = client.chat.completions.parse(
+    model="gpt-6-luna",
     messages=[{"role": "user", "content": "Mon serveur est en feu depuis 2h !"}],
     response_format=Ticket
 )
-ticket: Ticket = resp.choices[0].message.parsed
+ticket = resp.choices[0].message.parsed  # None si le modèle a refusé (message.refusal)
 # ticket.priorite == "haute"
 ```
 
-Anthropic : utiliser `tool_use` avec un schéma JSON pour le même résultat.
+Anthropic : `client.messages.parse(..., output_format=Ticket)`, puis `response.parsed_output` ; vérifier d'abord que `stop_reason` vaut `end_turn`.
 
 ---
 
 ## Anti-patterns et pièges
 
 - **Clé API hardcodée** — une clé exposée sur GitHub peut coûter des milliers d'euros en quelques heures (bots de scan actifs en permanence).
-- **Pas de timeout** — un appel bloqué indéfiniment plante le thread worker entier. Toujours `timeout=30`.
+- **Pas de timeout** — un appel bloqué indéfiniment plante le thread worker entier. Toujours un timeout explicite : 30 s pour une réponse courte, davantage (ou du streaming) pour une réponse longue ou un modèle qui raisonne.
 - **Concaténer le contexte sans limite** — le contexte grossit à chaque tour ; sans `trim_context`, on dépasse le max et les coûts explosent.
 - **Pas de fallback** — un seul provider sans fallback = indisponibilité totale si rate limit ou outage.
-- **`temperature=1` sur des tâches d'extraction** — génère des hallucinations évitables ; utiliser `temperature=0` pour extraction/classification. Les modèles Claude actuels refusent ce paramètre (erreur 400) : y utiliser une sortie structurée (`output_config.format`) et `output_config.effort`.
+- **`temperature=1` sur des tâches d'extraction** — génère des hallucinations évitables ; utiliser `temperature=0` pour extraction/classification. Les modèles Claude actuels et les GPT récents avec raisonnement refusent ce paramètre (erreur 400) : y utiliser une sortie structurée et le réglage d'effort (`output_config.effort` chez Claude, `reasoning_effort` chez OpenAI).
 - **Fine-tuner avant de tester le prompt engineering** — le fine-tuning est coûteux et long ; un bon prompt résout 80 % des cas.
 - **Ignorer les coûts en dev** — les tokens de dev s'accumulent ; configurer un budget alert sur la console provider dès le premier jour.
 - **Stocker les embeddings en mémoire seule** — redémarrage = recalcul de tout. Persister dans pgvector ou FAISS sur disque.
@@ -302,5 +315,5 @@ Anthropic : utiliser `tool_use` avec un schéma JSON pour le même résultat.
 - [ ] Budget alert activé sur la console provider
 - [ ] Logging des tokens in/out par requête (coût traçable)
 - [ ] Streaming activé pour toute interface conversationnelle
-- [ ] Tâches déterministes : `temperature=0` si le modèle l'accepte, sortie structurée sur Claude
+- [ ] Tâches déterministes : `temperature=0` si le modèle l'accepte, sinon sortie structurée
 - [ ] Tests d'intégration avec mock du provider (éviter les coûts CI)

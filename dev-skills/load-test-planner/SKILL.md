@@ -46,7 +46,7 @@ Critère de décision : si pas de SLA formalisé, partir des mesures de producti
 ### 4. Écrire le script — exemple k6 complet
 
 ```javascript
-// k6 run --vus 100 --duration 5m script.js
+// k6 run script.js   (ne pas ajouter --vus/--duration : ils remplaceraient les paliers ci-dessous)
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { SharedArray } from 'k6/data';
@@ -94,8 +94,8 @@ export default function () {
 ```kotlin
 setUp(
   scn.injectOpen(
-    rampUsers(100).during(2.minutes),
-    constantUsersPerSec(20.0).during(5.minutes)
+    rampUsers(100).during(Duration.ofMinutes(2)),
+    constantUsersPerSec(20.0).during(Duration.ofMinutes(5))
   )
 ).protocols(httpProtocol)
  .assertions(
@@ -137,7 +137,7 @@ curl -s http://localhost:8080/actuator/metrics/hikaricp.connections.active | jq 
 tail -f /var/log/app/error.log | grep -E 'ERROR|WARN|timeout'
 ```
 
-Stack recommandée : k6 → InfluxDB → Grafana (dashboard k6 officiel ID `2587`).
+Stack recommandée : k6 → Prometheus (remote write) → Grafana (dashboard k6 officiel ID `19665`), ou k6 → InfluxDB v1 → Grafana (dashboard communautaire ID `2587`).
 
 ---
 
@@ -152,9 +152,9 @@ Checklist d'interprétation :
 - **Memory croissante sur soak test** → memory leak : heap dump + analyse (Eclipse MAT, jmap).
 
 ```bash
-# k6 — extraire p95 du rapport JSON
-k6 run --out json=results.json script.js
-cat results.json | jq '.metrics.http_req_duration.values["p(95)"]'
+# k6 — extraire p95 du résumé JSON (--out json écrit chaque mesure brute, pas le résumé)
+k6 run --summary-export=summary.json script.js
+jq '.metrics.http_req_duration["p(95)"]' summary.json
 ```
 
 ---

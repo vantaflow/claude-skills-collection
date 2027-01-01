@@ -29,7 +29,12 @@ val cameraProvider = ProcessCameraProvider.getInstance(context).await()
 val preview = Preview.Builder().build()
 val imageCapture = ImageCapture.Builder()
     .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-    .setTargetResolution(Size(1920, 1080))
+    .setResolutionSelector(   // remplace setTargetResolution (déprécié)
+        ResolutionSelector.Builder().setResolutionStrategy(
+            ResolutionStrategy(Size(1920, 1080),
+                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+        ).build()
+    )
     .build()
 val imageAnalysis = ImageAnalysis.Builder()
     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -40,13 +45,15 @@ cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, preview, imageCap
 
 Correction EXIF obligatoire avant tout traitement :
 ```kotlin
-val matrix = Matrix().apply { postRotate(exifOrientation.toFloat()) }
+// rotationDegrees (androidx.exifinterface) donne des degrés ; TAG_ORIENTATION est un code de 1 à 8, pas un angle
+val degrees = ExifInterface(inputStream).rotationDegrees
+val matrix = Matrix().apply { postRotate(degrees.toFloat()) }
 val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
 ```
 
 ### 2. Détection de document / rectification perspective
 
-Avec ML Kit Document Scanner (API 23+) :
+Avec ML Kit Document Scanner (Android API 21+, services Google Play, au moins 1,7 Go de RAM) :
 ```kotlin
 val options = GmsDocumentScannerOptions.Builder()
     .setGalleryImportAllowed(false)
@@ -61,7 +68,7 @@ scanner.getStartScanIntent(activity).addOnSuccessListener { intentSender ->
 
 Fallback OpenCV pour contrôle fin :
 ```kotlin
-val gray = Mat(); Imgproc.cvtColor(src, gray, Imgproc.COLOR_BGR2GRAY)
+val gray = Mat(); Imgproc.cvtColor(src, gray, Imgproc.COLOR_RGBA2GRAY)  // bitmapToMat produit du RGBA
 Imgproc.GaussianBlur(gray, gray, Size(5.0, 5.0), 0.0)
 Imgproc.Canny(gray, gray, 75.0, 200.0)
 val contours = mutableListOf<MatOfPoint>()
@@ -72,7 +79,7 @@ Imgproc.findContours(gray, contours, Mat(), Imgproc.RETR_LIST, Imgproc.CHAIN_APP
 ### 3. Enhancement qualité
 
 Ordre d'application recommandé :
-1. Débruitage : `Imgproc.fastNlMeansDenoisingColored(src, dst, 10f, 10f, 7, 21)`
+1. Débruitage : `Photo.fastNlMeansDenoisingColored(src, dst, 10f, 10f, 7, 21)` (`org.opencv.photo.Photo`, image à 3 canaux : convertir le RGBA avant)
 2. Sharpening (unsharp mask) :
 ```kotlin
 val blurred = Mat(); Imgproc.GaussianBlur(src, blurred, Size(0.0, 0.0), 3.0)
@@ -124,7 +131,7 @@ fun compressImage(bitmap: Bitmap, maxSizeKb: Int = 800): ByteArray {
     var bytes: ByteArray
     do {
         val out = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, quality, out)
+        bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, quality, out)  // API 30+ ; avant : CompressFormat.WEBP
         bytes = out.toByteArray()
         quality -= 5
     } while (bytes.size / 1024 > maxSizeKb && quality > 50)
@@ -143,6 +150,7 @@ val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS
 val inputImage = InputImage.fromBitmap(enhancedBitmap, 0)
 recognizer.process(inputImage)
     .addOnSuccessListener { visionText ->
+        // Formats à adapter au pays (RIB : 20 chiffres en Tunisie, 24 au Maroc)
         val cin = Regex("""[A-Z]\d{7}""").find(visionText.text)?.value
         val rib = Regex("""\d{20}""").find(visionText.text)?.value
         // Luhn check sur carte, MRZ parser pour passeport
@@ -160,11 +168,12 @@ implementation 'com.google.mlkit:text-recognition:16.0.1'
 ### 7. Stockage temporaire sécurisé
 
 ```kotlin
-// Fichier chiffré via EncryptedFile (Jetpack Security)
+// Fichier chiffré via EncryptedFile (Jetpack Security) — bibliothèque dépréciée depuis la 1.1.0 :
+// nouveau projet = clé AES-GCM dans l'Android Keystore, ou Tink
 val encryptedFile = EncryptedFile.Builder(
     context, File(context.cacheDir, "img_${uuid}.tmp"),
     MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
-    EncryptedFile.FileEncryptionScheme.AES256_GCM_HASHED_FILENAME
+    EncryptedFile.FileEncryptionScheme.AES256_GCM_HKDF_4KB
 ).build()
 encryptedFile.openFileOutput().use { it.write(imageBytes) }
 
@@ -174,8 +183,8 @@ encryptedFile.openFileOutput().use { it.write(imageBytes) }
 ### 8. Performance et gestion mémoire
 
 ```kotlin
-// Processing asynchrone — toujours sur IO
-viewModelScope.launch(Dispatchers.IO) {
+// Traitement d'image = calcul → Dispatchers.Default ; Dispatchers.IO pour lire/écrire/envoyer les fichiers
+viewModelScope.launch(Dispatchers.Default) {
     val result = processImage(bitmap)   // timeout : 5 s max
     withContext(Dispatchers.Main) { updateUI(result) }
 }
@@ -194,7 +203,7 @@ imageView.load(uri) { size(800, 600); allowHardware(false) }
 
 | Anti-pattern | Conséquence | Correction |
 |---|---|---|
-| Traiter le Bitmap sur le thread principal | ANR / freeze UI | `Dispatchers.IO` obligatoire |
+| Traiter le Bitmap sur le thread principal | ANR / freeze UI | `Dispatchers.Default` obligatoire |
 | Ne pas appeler `mat.release()` | OOM natif non détecté par GC Java | Bloc `try/finally` systématique |
 | Stocker images brutes non chiffrées dans le cache | Fuite données KYC | `EncryptedFile` + purge auto |
 | Enhancement avant rectification perspective | Artefacts sur bords déformés | Toujours rectifier **avant** d'améliorer |
@@ -207,7 +216,7 @@ imageView.load(uri) { size(800, 600); allowHardware(false) }
 ## Bonnes pratiques 2026
 
 - **ML Kit Text Recognition v2** : scripts pris en charge = latin, chinois, devanagari, japonais, coréen (un artefact bundled par script). L'arabe n'est PAS supporté nativement — pour de l'OCR arabe, prévoir Tesseract (tessdata `ara`) ou un service cloud.
-- **CameraX 1.4+** : utiliser `ZoomState` et `TapToFocus` via `CameraControl` plutôt que manipuler manuellement la mise au point.
+- **CameraX 1.4+** : utiliser `CameraControl.setZoomRatio()` et `startFocusAndMetering()` plutôt que manipuler manuellement la mise au point.
 - **Kotlin Multiplatform** : factoriser `processImage(ImageData) -> ProcessedResult` dans `:shared` ; `CameraX` (Android) et `AVFoundation` (iOS) restent dans les modules platform via `expect`/`actual`.
 - **Privacy by design** : traitement 100 % on-device quand possible, pas de transfert d'image brute vers serveur, auto-delete après upload confirmé.
 - **Profiling** : utiliser Android Studio Profiler (Memory + CPU) sur un appareil physique mid-range (≤ 3 Go RAM) — les émulateurs masquent les fuites de mémoire native OpenCV.

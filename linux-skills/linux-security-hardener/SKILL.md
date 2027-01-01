@@ -32,13 +32,20 @@ find / -xdev \( -perm -4000 -o -perm -2000 \) -type f 2>/dev/null | sort
 
 ## Étape 2 — Durcissement SSH
 
-**Toujours garder une session SSH ouverte avant de modifier `sshd_config`.**
+**Toujours garder une session SSH ouverte avant de modifier `sshd_config`.** Ordre à respecter pour ne pas s'enfermer dehors :
 
-```bash
-# /etc/ssh/sshd_config — paramètres minimaux (2026)
+1. Déposer la clé publique de chaque compte listé dans `AllowUsers` et vérifier qu'une connexion **par clé** fonctionne.
+2. Ouvrir le nouveau port dans le pare-feu de la machine **et** du fournisseur cloud ; avec SELinux : `semanage port -a -t ssh_port_t -p tcp 2222`.
+3. Garder `Port 22` à côté de `Port 2222` le temps du test.
+4. Recharger, ouvrir une **nouvelle** session sur 2222, et seulement ensuite retirer `Port 22`.
+
+```text
+# /etc/ssh/sshd_config — paramètres minimaux
+Port 22                            # à retirer une fois 2222 testé
 Port 2222                          # changer le port par défaut
 PermitRootLogin no
 PasswordAuthentication no
+KbdInteractiveAuthentication no    # sinon PAM peut encore demander un mot de passe
 PubkeyAuthentication yes
 AuthorizedKeysFile .ssh/authorized_keys
 AllowUsers deployer ops-user       # liste blanche explicite
@@ -52,33 +59,45 @@ AllowTcpForwarding no
 Banner /etc/ssh/banner.txt
 Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com
 MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com
-KexAlgorithms curve25519-sha256,diffie-hellman-group16-sha512
+# Échanges de clés post-quantiques d'abord ; mlkem768 demande OpenSSH 9.9+ (le retirer si sshd -t le refuse)
+KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com,curve25519-sha256,diffie-hellman-group16-sha512
 ```
 
 ```bash
-# Valider la config avant reload
-sshd -t && systemctl reload sshd
+# Valider la config avant reload (unité ssh sur Debian/Ubuntu, sshd sur RHEL)
+sshd -t && systemctl reload ssh
+
+# Ubuntu 22.10+ : si ssh.socket est actif, c'est lui qui ouvre le port, à relancer après un changement de port
+# (ne pas le démarrer s'il est inactif : il entrerait en conflit avec ssh.service)
+if systemctl is-active -q ssh.socket; then systemctl daemon-reload; systemctl restart ssh.socket; fi
+
+# Valeurs réellement appliquées : /etc/ssh/sshd_config.d/*.conf est lu en premier et l'emporte
+sshd -T | grep -E '^(port|passwordauthentication|permitrootlogin|allowusers) '
 ```
 
 ---
 
 ## Étape 3 — fail2ban
 
-```bash
+```ini
 # /etc/fail2ban/jail.local
 [DEFAULT]
 bantime  = 1h
 findtime = 10m
 maxretry = 4
-backend  = systemd
+# Ne jamais se bannir soi-même : ajouter l'IP du bastion ou du VPN
+ignoreip = 127.0.0.1/8 ::1
 
 [sshd]
 enabled  = true
 port     = 2222
-logpath  = %(sshd_log)s
+# sshd écrit dans le journal systemd (logpath est alors ignoré)
+backend  = systemd
 
 [nginx-http-auth]
 enabled  = true
+# nginx écrit dans ses fichiers : avec backend = systemd, cette prison ne verrait rien
+backend  = auto
 ```
 
 ```bash
@@ -96,22 +115,28 @@ fail2ban-client set sshd unbanip 1.2.3.4   # débannir manuellement
 # Verrouiller un compte inutilisé
 usermod -L -e 1 ancien-user     # -e 1 = date expiration passée
 
-# Politique mots de passe (pam_pwquality)
-# /etc/security/pwquality.conf
+# Expiration des mots de passe : comptes administrateurs, ou si une norme l'impose
+# (NIST SP 800-63B-4 et CNIL déconseillent le renouvellement périodique pour les simples utilisateurs)
+chage -M 90 -W 14 -I 30 username
+chage -l username               # vérifier
+
+# Sudoers granulaire : toujours passer par visudo, qui refuse une syntaxe cassée
+visudo -f /etc/sudoers.d/deployer
+```
+
+```ini
+# /etc/security/pwquality.conf — politique mots de passe (pam_pwquality)
 minlen = 14
 dcredit = -1
 ucredit = -1
 lcredit = -1
 ocredit = -1
 maxrepeat = 3
+```
 
-# Expiration des mots de passe
-chage -M 90 -W 14 -I 30 username
-chage -l username               # vérifier
-
-# Sudoers granulaire (jamais éditer /etc/sudoers directement)
+```text
 # /etc/sudoers.d/deployer
-deployer ALL=(ALL) NOPASSWD: /usr/bin/systemctl restart nginx, /usr/bin/systemctl reload nginx
+deployer ALL=(root) NOPASSWD: /usr/bin/systemctl restart nginx, /usr/bin/systemctl reload nginx
 ```
 
 ---
@@ -122,8 +147,10 @@ deployer ALL=(ALL) NOPASSWD: /usr/bin/systemctl restart nginx, /usr/bin/systemct
 
 ```bash
 sestatus                        # vérifier le mode
-setenforce 1                    # enforcing temporairement
-# /etc/selinux/config : SELINUX=enforcing
+setenforce 1                    # enforcing temporairement (impossible si SELinux est « disabled »)
+# /etc/selinux/config : SELINUX=enforcing, seulement après une période en permissive sans refus.
+# Depuis « disabled » : passer d'abord en permissive, puis touch /.autorelabel et redémarrer,
+# sinon la machine peut ne plus démarrer ou refuser SSH
 
 # Diagnostiquer un AVC denial
 ausearch -m AVC -ts recent | audit2why
@@ -146,7 +173,7 @@ aa-logprof                      # générer profil depuis les logs
 
 ## Étape 6 — auditd (traçabilité)
 
-```bash
+```text
 # /etc/audit/rules.d/hardening.rules
 -w /etc/passwd -p wa -k identity
 -w /etc/shadow -p wa -k identity
@@ -167,15 +194,40 @@ aureport --summary              # rapport synthétique
 
 ## Étape 7 — Firewall (nftables / firewalld)
 
-```bash
-# nftables — exemple minimal
-nft add table inet filter
-nft add chain inet filter input  '{ type filter hook input priority 0; policy drop; }'
-nft add rule inet filter input iif lo accept
-nft add rule inet filter input ct state established,related accept
-nft add rule inet filter input tcp dport 2222 ct state new limit rate 5/minute accept
-nft list ruleset > /etc/nftables.conf
+Écrire le jeu de règles dans un fichier et le charger d'un bloc : taper d'abord `policy drop` puis les règles une à une coupe SSH dès la première commande.
+
+```nft
+#!/usr/sbin/nft -f
+# /etc/nftables.conf — exemple minimal, à adapter aux services exposés
+# flush ruleset efface aussi les règles de Docker et fail2ban : redémarrer ces services ensuite
+flush ruleset
+
+table inet filter {
+  chain input {
+    type filter hook input priority 0; policy drop;
+    iif lo accept
+    ct state established,related accept
+    meta l4proto { icmp, ipv6-icmp } accept   # IPv6 ne marche pas sans ICMPv6
+    tcp dport { 22, 2222 } accept             # retirer 22 une fois 2222 testé ; idéalement limiter à l'IP du bastion
+    tcp dport { 80, 443 } accept              # si serveur web
+  }
+}
 ```
+
+```bash
+# 1. Sauvegarder et programmer un retour arrière automatique dans 5 minutes
+{ echo 'flush ruleset'; nft list ruleset; } > /root/nft-avant.conf
+systemd-run --on-active=5min --unit=nft-rollback /usr/sbin/nft -f /root/nft-avant.conf
+
+# 2. Vérifier la syntaxe, puis charger d'un bloc
+nft -c -f /etc/nftables.conf && nft -f /etc/nftables.conf
+
+# 3. Tester une NOUVELLE connexion SSH ; si elle passe, annuler le retour arrière et activer au démarrage
+systemctl stop nft-rollback.timer
+systemctl enable nftables
+```
+
+Ne pas limiter SSH avec un `limit rate` global : il est partagé par toutes les sources, un robot qui scanne suffirait à bloquer l'administrateur. Laisser fail2ban s'en charger.
 
 ---
 
@@ -203,8 +255,8 @@ systemctl enable --now dnf-automatic-install.timer
 | `PermitRootLogin yes` "temporairement" | Oubli fréquent, vecteur d'attaque majeur | Créer un compte dédié avec sudo limité |
 | Modifier `sshd_config` sans session ouverte | Exclusion complète du serveur | Garder 2 sessions actives, valider avec `sshd -t` |
 | `NOPASSWD: ALL` dans sudoers | Escalade de privilèges triviale | Lister les commandes exactes autorisées |
-| Désactiver `auditd` pour les perfs | Aucune traçabilité forensique | Tuner `backlog_limit` dans `/etc/audit/auditd.conf` |
-| fail2ban sans `backend = systemd` | Faux négatifs si journald utilisé | Toujours préciser le backend |
+| Désactiver `auditd` pour les perfs | Aucune traçabilité forensique | Augmenter le tampon avec `-b 8192` dans `/etc/audit/rules.d/` |
+| Mauvais `backend` fail2ban | Prison active mais qui ne voit aucun log | `systemd` pour ce qui écrit dans journald (sshd), `auto` pour ce qui écrit dans un fichier (nginx) |
 | Oublier les mises à jour du noyau | Vulnérabilités persistantes | `needrestart -r a` post-upgrade, planifier reboot maintenance |
 
 ---

@@ -95,7 +95,7 @@ Stocker dans `/docs/adr/ADR-NNN-titre-court.md`. Numérotation séquentielle, ja
 
 **Statut** : Accepted
 **Date** : 2026-03-15
-**Auteur** : @khalil
+**Auteur** : @alice
 **Remplacé par** : —
 
 ## Contexte
@@ -133,7 +133,7 @@ Utiliser quand la décision est ouverte au débat (> 2 équipes concernées, imp
 
 **Statut** : Draft | In Review | Accepted | Rejected
 **Deadline feedback** : 2026-07-01
-**Auteur** : @khalil
+**Auteur** : @alice
 **Reviewers** : @ops-lead, @security-team
 
 ## Résumé (TL;DR)

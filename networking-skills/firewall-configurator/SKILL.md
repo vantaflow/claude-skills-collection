@@ -48,10 +48,11 @@ Avant d'écrire une règle, remplir ce tableau pour chaque flux :
 
 **iptables — politique par défaut DROP + règles minimales**
 ```bash
-# Vider et poser la politique DROP
+# Préparer d'abord le rollback automatique (étape 5), puis lancer le tout en un seul script.
+# Repasser en ACCEPT avant de vider : un flush sous politique DROP coupe la session SSH.
+# Attention : -F efface aussi les règles posées par Docker et fail2ban (à redémarrer ensuite).
+iptables -P INPUT ACCEPT
 iptables -F && iptables -X
-iptables -P INPUT DROP
-iptables -P FORWARD DROP
 iptables -P OUTPUT ACCEPT
 
 # Permettre loopback et connexions établies
@@ -64,7 +65,13 @@ iptables -A INPUT -s 10.0.0.5/32 -p tcp --dport 22 -m comment --comment "SSH dep
 # HTTPS public
 iptables -A INPUT -p tcp --dport 443 -j ACCEPT
 
-# Persister (Debian/Ubuntu)
+# Poser la politique DROP EN DERNIER, une fois les règles d'autorisation en place
+iptables -P INPUT DROP
+iptables -P FORWARD DROP
+
+# IPv6 : ces règles n'ont aucun effet dessus — refaire l'équivalent avec ip6tables (accepter ipv6-icmp)
+
+# Persister (Debian/Ubuntu, paquet iptables-persistent) — après avoir testé une NOUVELLE connexion SSH
 iptables-save > /etc/iptables/rules.v4
 ```
 
@@ -75,7 +82,8 @@ table inet filter {
     type filter hook input priority 0; policy drop;
     iif lo accept
     ct state established,related accept
-    ip saddr 10.0.0.5 tcp dport 22 comment "SSH bastion" accept
+    meta l4proto ipv6-icmp accept   # sans lui, IPv6 ne fonctionne plus (découverte de voisins)
+    ip saddr 10.0.0.5 tcp dport 22 accept comment "SSH bastion"
     tcp dport 443 accept
     limit rate 5/second counter log prefix "DROP: " drop
   }
@@ -98,7 +106,9 @@ az network nsg rule create \
   --destination-port-ranges 443 \
   --description "HTTPS public"
 
-# Bloquer tout le reste (règle de fin explicite, priorité 4096)
+# Facultatif : la règle par défaut DenyAllInBound (65500) refuse déjà le reste.
+# Cette règle 4096 passe avant AllowVnetInBound et AllowAzureLoadBalancerInBound :
+# sans règles Allow explicites, elle coupe le trafic interne du VNet et les sondes du Load Balancer.
 az network nsg rule create \
   --resource-group myRG --nsg-name myNSG \
   --name DenyAll-In --priority 4096 \
@@ -122,14 +132,14 @@ aws ec2 revoke-security-group-ingress \
 ### 4. Validation avant production
 
 ```bash
-# Tester la connectivité TCP sans établir de session (ncat)
+# Tester l'ouverture d'un port TCP (connexion complète, sans envoi de données)
 nc -zv 10.0.2.10 443
 
-# Simuler un paquet avec hping3
+# Envoyer un simple SYN avec hping3 (sans établir la connexion)
 hping3 -S -p 443 10.0.2.10
 
 # Test de port bloqué (doit timeout)
-curl --connect-timeout 3 http://10.0.2.10:8080 || echo "Bloqué OK"
+curl -s --connect-timeout 3 http://10.0.2.10:8080; [ $? -eq 28 ] && echo "Bloqué OK"  # 28 = délai dépassé ; 7 = connexion refusée
 
 # Azure — tester le routage effectif
 az network watcher test-connectivity \
@@ -141,45 +151,52 @@ az network watcher test-connectivity \
 ### 5. Déploiement avec rollback prêt
 
 ```bash
-# iptables — sauvegarder AVANT toute modification
-iptables-save > /tmp/iptables_backup_$(date +%Y%m%d_%H%M%S).rules
+# 1. Sauvegarder AVANT toute modification
+iptables-save > /root/iptables_backup.rules
 
-# Appliquer les nouvelles règles (script à rouler)
+# 2. À distance (SSH) : programmer le rollback automatique AVANT d'appliquer (paquet "at")
+echo "iptables-restore < /root/iptables_backup.rules" | at now + 5 minutes
+
+# 3. Appliquer les nouvelles règles (script à rouler)
 bash apply_rules.sh
 
-# En cas de coupure : rollback en 1 ligne
-iptables-restore < /tmp/iptables_backup_20260624_143000.rules
+# 4. Garder la session ouverte et tester une NOUVELLE connexion SSH depuis un autre terminal.
+#    Si elle passe, annuler le rollback (numéro donné par atq) :
+atq
+atrm 12
+
+# Rollback manuel en 1 ligne
+iptables-restore < /root/iptables_backup.rules
 ```
 
-Pour les sessions SSH à risque : utiliser `at` pour un rollback automatique :
-```bash
-echo "iptables-restore < /tmp/backup.rules" | at now + 5 minutes
-# Si tout va bien, annuler le job
-atrm <job-id>
-```
+Sur Debian/Ubuntu, `iptables-apply -t 60 /etc/iptables/rules.v4` (paquet `iptables`) fait la même chose : il restaure les anciennes règles sans confirmation sous 60 s.
 
 ### 6. Journalisation et monitoring
 
 ```bash
-# iptables — loguer les paquets DROP avant la règle terminale
-iptables -I INPUT -m limit --limit 5/min -j LOG --log-prefix "FW-DROP: " --log-level 4
+# iptables — journaliser ce qui va être refusé : la règle LOG s'ajoute EN FIN de chaîne (-A),
+# après tous les ACCEPT ; en tête (-I) elle journaliserait tout le trafic
+iptables -A INPUT -m limit --limit 5/min -j LOG --log-prefix "FW-DROP: " --log-level 4
 
-# nftables — compteur + log
+# Analyser les logs (systemd) : sources les plus refusées
+journalctl -k | grep "FW-DROP" | grep -o 'SRC=[^ ]*' | sort | uniq -c | sort -rn | head -n 20
+```
+
+```nft
+# nftables — compteur + log, en dernière règle de la chaîne input
 table inet filter {
   chain input {
     ...
-    counter log prefix "DROP: " drop
+    limit rate 5/minute log prefix "FW-DROP: "
+    counter drop
   }
 }
-
-# Analyser les logs (systemd)
-journalctl -k | grep "FW-DROP" | awk '{print $12}' | sort | uniq -c | sort -rn | head 20
 ```
 
 Outils de monitoring recommandés :
 - **iptraf-ng** — trafic réseau temps réel
 - **fail2ban** — ban automatique sur patterns de logs
-- **Azure Monitor / NSG Flow Logs** — activez via Azure Network Watcher
+- **Azure VNet flow logs** — activer via Azure Network Watcher (les NSG flow logs ne peuvent plus être créés et s'arrêtent le 30/09/2027)
 - **AWS VPC Flow Logs** — activer sur le VPC ou ENI cible
 
 ### 7. Documentation
@@ -195,7 +212,7 @@ Chaque règle doit avoir : date, auteur, ticket associé, justification. Version
 | Politique par défaut ACCEPT | Toute règle manquante = ouverture | Toujours `policy drop` en INPUT/FORWARD |
 | Règle `0.0.0.0/0` sur port 22 | Exposition SSH au monde | Restreindre au bastion ou VPN |
 | Appliquer sans backup | Rollback impossible | `iptables-save` avant chaque modif |
-| Priorités NSG toutes à 100 | Conflits silencieux | Espacer de 100 (100, 200, 300…) |
+| Priorités NSG collées (100, 101, 102…) | Azure refuse deux règles de même priorité et même sens : plus de place pour insérer | Espacer de 100 (100, 200, 300…) |
 | Security Group sans description | Audit impossible | Toujours renseigner le champ `description` |
 | Règles temporaires jamais nettoyées | Surface d'attaque croissante | Revue trimestrielle + TTL documenté |
 | Ouvrir un range de ports (1000-9000) | Moindre privilège violé | Ouvrir uniquement les ports nécessaires |

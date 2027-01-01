@@ -80,14 +80,14 @@ dig -x 93.184.216.34
 nslookup 93.184.216.34
 
 # Vider le cache DNS
-sudo systemd-resolve --flush-caches    # Linux systemd
+sudo resolvectl flush-caches           # Linux systemd
 ipconfig /flushdns                     # Windows
 ```
 
 Pièges DNS courants :
-- TTL élevé après changement d'IP → attendre ou forcer `dig +nocache`
+- TTL élevé après changement d'IP → attendre, ou interroger directement le serveur autoritaire (`dig @ns1.example.com`)
 - Split-horizon DNS : réponse différente interne/externe → tester depuis les deux zones
-- DNSSEC invalide → `dig +dnssec` montre `SERVFAIL`
+- DNSSEC invalide → `dig` répond `SERVFAIL` alors que `dig +cd` (validation désactivée) répond normalement
 
 ---
 
@@ -120,10 +120,10 @@ Vérifier :
 # Capturer le trafic vers une IP/port cible
 sudo tcpdump -i eth0 -nn host 93.184.216.34 and port 443 -w /tmp/cap.pcap
 
-# Afficher en direct les retransmissions TCP
+# Afficher en direct les ouvertures (SYN) et coupures (RST) TCP
 sudo tcpdump -i eth0 'tcp[tcpflags] & (tcp-rst|tcp-syn) != 0' -nn
 
-# Statistiques de retransmission sans capture complète
+# Retransmissions, sans capture complète (dans Wireshark : tcp.analysis.retransmission)
 ss -ti dst 93.184.216.34       # retrans, rtt, cwnd
 ```
 
@@ -147,7 +147,7 @@ ss -tlnp | grep :443           # Linux
 netstat -ano | findstr :443    # Windows
 
 # Tracer une connexion applicative avec strace (Linux)
-strace -e trace=network -p <pid>
+strace -e trace=network -p "<pid>"
 ```
 
 Critère : si `nc` KO depuis client mais `ss` montre le port ouvert → firewall intermédiaire ou binding incorrect (écoute sur 127.0.0.1 au lieu de 0.0.0.0).
@@ -159,7 +159,7 @@ Critère : si `nc` KO depuis client mais `ss` montre le port ouvert → firewall
 1. Documenter l'état avant modification (snapshots `ip route`, `iptables -L`, etc.)
 2. Appliquer **un seul changement à la fois** et tester immédiatement
 3. Valider end-to-end avec le même chemin que l'utilisateur final
-4. Pour un rollback réseau Linux : `ip route replace` / `ip addr replace` ou redémarrage interface `ip link set eth0 down && ip link set eth0 up`
+4. Pour un rollback réseau Linux : `ip route replace` / `ip addr replace` ou `networkctl reconfigure eth0` / `nmcli device reapply eth0`. Ne pas faire `ip link set eth0 down` à distance : la session SSH coupe et les routes de l'interface sont perdues — seulement depuis une console hors bande
 
 ---
 

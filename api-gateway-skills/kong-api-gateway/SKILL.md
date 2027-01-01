@@ -12,17 +12,17 @@ description: Configuration de Kong API Gateway — services, routes, plugins, ra
 | Critère | DB-less (declarative) | DB (PostgreSQL) |
 |---|---|---|
 | Environnement immutable / GitOps | Oui | Non |
-| Portail dev, plugins KonnectCI | Non | Oui |
+| Plugin `oauth2`, modification par l'Admin API | Non | Oui |
 | Multi-noeud avec sync dynamique | Non | Oui |
 | Démarrage simple (Docker, K8s) | Oui | Non |
 
-Règle : choisir **DB-less** par défaut. Passer en mode DB uniquement si Kong Manager, Konnect, ou des plugins enterprise nécessitent une base.
+Règle : choisir **DB-less** par défaut. Passer en mode DB uniquement s'il faut modifier la configuration à chaud par l'Admin API ou Kong Manager (en lecture seule en DB-less), ou utiliser un plugin qui stocke des données (`oauth2`). Avec Konnect, la base est chez Kong : les data planes n'en ont pas.
 
 ### 2. Écrire le kong.yml (DB-less)
 
 ```yaml
 _format_version: "3.0"
-_transform: true   # permet d'utiliser des urls courtes (http://host:port)
+_transform: true   # défaut ; false = les secrets (ex. mots de passe basic-auth) sont déjà hachés dans ce fichier
 
 services:
   - name: payment-service
@@ -43,8 +43,9 @@ services:
         config:
           minute: 100
           policy: redis
-          redis_host: redis
-          redis_port: 6379
+          redis:               # redis_host / redis_port sont dépréciés (retirés en 4.0)
+            host: redis
+            port: 6379
       - name: jwt
         config:
           claims_to_verify: [exp]
@@ -103,6 +104,9 @@ plugins:
 ### 3. Valider et appliquer la configuration
 
 ```bash
+# L'Admin API n'écoute que dans le conteneur (127.0.0.1) : lancer ces commandes depuis
+# le conteneur (docker compose exec kong …) ou publier le port sur 127.0.0.1 de l'hôte seulement
+
 # Valider la syntaxe AVANT de déployer
 kong config parse kong.yml
 
@@ -122,12 +126,13 @@ curl -s http://localhost:8001/status | jq .
 ```yaml
 services:
   kong:
-    image: kong:3.9          # version LTS 2026
+    image: kong:3.9          # dernière série open source publiée en image (correctifs jusqu'à 3.9.5, décembre 2026) ; les suivantes sont Enterprise (kong/kong-gateway, licence)
     environment:
       KONG_DATABASE: "off"
       KONG_DECLARATIVE_CONFIG: /etc/kong/kong.yml
       KONG_PROXY_LISTEN: "0.0.0.0:8000, 0.0.0.0:8443 ssl"
       KONG_ADMIN_LISTEN: "127.0.0.1:8001"   # jamais 0.0.0.0 en prod
+      KONG_STATUS_LISTEN: "0.0.0.0:8100"    # lecture seule : /status et /metrics pour Prometheus (réseau interne, ne pas publier)
       KONG_LOG_LEVEL: warn
       KONG_NGINX_WORKER_PROCESSES: auto
       KONG_PLUGINS: bundled              # ou liste explicite
@@ -156,13 +161,15 @@ curl -s http://localhost:8001/services | jq '.data[].name'
 curl -s http://localhost:8001/routes   | jq '.data[] | {name, paths}'
 curl -s http://localhost:8001/plugins  | jq '.data[] | {name, enabled}'
 
-# Désactiver un plugin à chaud (sans redémarrage)
+# Désactiver un plugin à chaud — mode DB seulement ; en DB-less (Admin API en lecture seule),
+# mettre enabled: false dans kong.yml puis recharger
 PLUGIN_ID=$(curl -s http://localhost:8001/plugins?name=jwt | jq -r '.data[0].id')
 curl -sX PATCH http://localhost:8001/plugins/$PLUGIN_ID \
   -d enabled=false
 
 # Tester une route (proxy sur port 8000)
-curl -sI -H "Authorization: Bearer <token>" http://localhost:8000/api/payments
+# (-i et non -I : -I envoie un HEAD, absent de methods, donc 404)
+curl -si -H "Authorization: Bearer <token>" http://localhost:8000/api/payments
 
 # Recharger la config sans downtime (DB-less)
 curl -sX POST http://localhost:8001/config -F config=@kong.yml | jq .
@@ -171,13 +178,13 @@ curl -sX POST http://localhost:8001/config -F config=@kong.yml | jq .
 ### 6. Monitoring et observabilité
 
 ```bash
-# Métriques Prometheus (scraper sur :8001/metrics)
-curl -s http://localhost:8001/metrics | grep kong_http
+# Métriques Prometheus (Status API, :8100/metrics)
+curl -s http://kong:8100/metrics | grep kong_http
 
 # Règle Prometheus à ajouter dans prometheus.yml :
 # - job_name: kong
 #   static_configs:
-#     - targets: ['kong:8001']
+#     - targets: ['kong:8100']
 
 # Grafana dashboard ID officiel Kong : 7424
 ```
@@ -187,9 +194,9 @@ curl -s http://localhost:8001/metrics | grep kong_http
 | Plugin | Quand l'utiliser | Scope recommandé |
 |---|---|---|
 | `rate-limiting` | Toutes les routes publiques | Par route (sinon trop permissif) |
-| `rate-limiting-advanced` | Fenêtres glissantes, quotas par consumer | Par route / consumer |
+| `rate-limiting-advanced` (Enterprise) | Fenêtres glissantes, quotas par consumer | Par route / consumer |
 | `jwt` | Auth stateless, microservices | Par route |
-| `oauth2` | Auth déléguée, portail dev | Par service |
+| `oauth2` (mode DB seulement) | Auth déléguée, portail dev | Par service |
 | `key-auth` | API B2B simple, M2M | Par route |
 | `acl` | Restriction par groupe après auth | Après `jwt`/`key-auth` |
 | `cors` | APIs consommées depuis un browser | Par route |
@@ -212,17 +219,17 @@ curl -s http://localhost:8001/metrics | grep kong_http
 
 **strip_path mal configuré** : si `strip_path: false` et que le service upstream ne s'attend pas au préfixe `/api/payments`, toutes les requêtes retournent 404. Valider avec `curl -v`.
 
-**Order des plugins** : Kong applique les plugins dans l'ordre de priorité interne (pas l'ordre du YAML). Vérifier avec `GET /plugins?size=100` pour confirmer que `jwt` s'exécute avant `acl`.
+**Order des plugins** : Kong applique les plugins dans l'ordre de priorité interne (pas l'ordre du YAML). `GET /` liste la priorité de chaque plugin (`plugins.available_on_server`) : `jwt` (1450) s'exécute bien avant `acl` (950) et `rate-limiting` (910).
 
-**Timeouts trop courts sur des endpoints batch** : `read_timeout: 60000` (60 s) par défaut. Pour des imports lourds, augmenter explicitement par route avec `config.read_timeout` dans le plugin `request-termination` ou via un service dédié.
+**Timeouts trop courts sur des endpoints batch** : `read_timeout: 60000` (60 s) par défaut. Pour des imports lourds, créer un **service** dédié à ces routes avec un `read_timeout` plus long : ce réglage appartient au service, pas à la route ni à un plugin.
 
-**Rechargement DB-less sans validation préalable** : `POST /config` sans `kong config parse` peut corrompre l'état en mémoire si le YAML est invalide. Toujours valider d'abord.
+**Rechargement DB-less sans validation préalable** : `POST /config` remplace **toute** la configuration. Un YAML invalide est refusé (erreur 400, l'ancienne reste active), mais un YAML valide et incomplet supprime les routes oubliées. Valider, puis relire le diff avant d'envoyer.
 
 ## Bonnes pratiques 2026
 
 - Fixer la version image (`kong:3.9`, pas `kong:latest`) et la mettre à jour via une PR revue.
 - Stocker `kong.yml` en Git, appliquer via CI/CD (`kong config parse` en étape de lint, `POST /config` en deploy).
-- Pour Kubernetes, utiliser le **Kong Ingress Controller** (KIC 3.x) avec CRDs `KongPlugin`, `KongIngress` — évite de gérer le kong.yml manuellement.
+- Pour Kubernetes, utiliser le **Kong Ingress Controller** (KIC 3.x) avec la Gateway API et les CRDs `KongPlugin`, `KongUpstreamPolicy` (`KongIngress` est déprécié) — évite de gérer le kong.yml manuellement.
 - Activer HTTPS côté proxy (`8443`) avec TLS terminé sur Kong ; ne jamais laisser le trafic entre Kong et le client en HTTP en production.
 - Séparer les plugins de sécurité (auth, rate limit) des plugins d'observabilité (logs, metrics) dans la configuration pour faciliter l'audit.
 - Tester les règles de routing avec `curl -v --resolve` avant déploiement pour éviter les surprises `strip_path` / `preserve_host`.

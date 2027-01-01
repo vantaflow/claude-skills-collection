@@ -28,7 +28,7 @@ tcpdump -i eth0 -w /tmp/capture.pcap \
 
 # Capturer avec rotation (100 MB max, 5 fichiers)
 tcpdump -i eth0 -C 100 -W 5 -w /tmp/cap.pcap \
-  'tcp and host 192.168.1.0/24'
+  'tcp and net 192.168.1.0/24'
 
 # Exclure SSH pour ne pas capturer sa propre session
 tcpdump -i eth0 -w /tmp/cap.pcap 'not port 22'
@@ -44,7 +44,7 @@ tcpdump -i any -w /tmp/dns.pcap 'port 53 or icmp'
 | Un hôte uniquement | `host 10.0.0.5` |
 | Subnet | `net 192.168.1.0/24` |
 | Port source ou dest | `port 8080` |
-| TCP SYN uniquement | `tcp[tcpflags] & tcp-syn != 0` |
+| SYN et SYN-ACK TCP | `tcp[tcpflags] & tcp-syn != 0` |
 | UDP + DNS | `udp port 53` |
 | ICMP | `icmp` |
 
@@ -107,8 +107,8 @@ dns.flags.rcode == 3
 
 **tshark — statistiques en ligne de commande :**
 ```bash
-# Top 10 conversations TCP par octets
-tshark -r cap.pcap -q -z conv,tcp | sort -k6 -rn | head -10
+# Top 10 conversations TCP (tshark les trie déjà par nombre total de trames)
+tshark -r cap.pcap -q -z conv,tcp | head -n 15
 
 # Statistiques HTTP
 tshark -r cap.pcap -q -z http,tree
@@ -135,7 +135,7 @@ tshark -r cap.pcap -T fields \
 
 **Analyse de latence :**
 ```bash
-# Extraire RTT TCP (SYN → SYN-ACK) pour chaque connexion
+# Accusés de réception TCP arrivés en plus de 100 ms (RTT du handshake seul : tcp.analysis.initial_rtt)
 tshark -r cap.pcap -T fields \
   -e ip.src -e ip.dst -e tcp.analysis.ack_rtt \
   -Y "tcp.analysis.ack_rtt > 0.1"
@@ -161,12 +161,17 @@ tshark -r cap.pcap -T fields \
 - Inclure : interface, durée, filtres BPF utilisés, volume capturé.
 - Joindre les filtres d'affichage qui reproduisent chaque anomalie.
 - Exporter uniquement les paquets pertinents (`File > Export Specified Packets`).
-- Anonymiser les IPs si le pcap est partagé (`File > Export Packet Dissections` ou `editcap` avec `--anonymize`).
+- Anonymiser les IPs si le pcap est partagé (`tcprewrite`, du paquet `tcpreplay`) : ni Wireshark ni `editcap` ne savent le faire.
 
 ```bash
-# Anonymiser un pcap avant partage
-editcap --anonymize -r cap.pcap cap_anonymized.pcap
+# Remplacer les IPs par des valeurs pseudo-aléatoires (le même seed donne la même correspondance : ne pas le publier)
+tcprewrite --seed="$RANDOM" --infile=cap.pcap --outfile=cap_ips.pcap
+
+# Ne garder que les en-têtes : les noms DNS, URLs, cookies et emails du contenu ne sont PAS anonymisés par tcprewrite
+editcap -s 54 cap_ips.pcap cap_partage.pcap
 ```
+
+Relire le fichier obtenu avant de l'envoyer : les adresses MAC restent visibles.
 
 ---
 
@@ -194,5 +199,5 @@ editcap --anonymize -r cap.pcap cap_anonymized.pcap
 - Préférer **tshark** en CI/CD pour l'automatisation et les rapports scriptés.
 - Utiliser **Zeek** (ex-Bro) pour l'analyse comportementale long terme et la génération de logs structurés.
 - Intégrer les pcap dans **Arkime** (Moloch) pour la rétention et la recherche à grande échelle.
-- Activer le **SSLKEYLOGFILE** dans les navigateurs/JVMs de test pour décrypter TLS en local sans casser le chiffrement en prod.
+- Activer le **SSLKEYLOGFILE** dans les navigateurs de test (la JVM ne le gère pas seule : il faut un agent comme `extract-tls-secrets`) pour décrypter TLS en local sans casser le chiffrement en prod.
 - Pour Kubernetes : utiliser `kubectl sniff` ou **Hubble** (Cilium) plutôt que tcpdump dans les pods.
