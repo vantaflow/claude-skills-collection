@@ -58,8 +58,11 @@ Ne jamais attendre indéfiniment. Lever une exception explicite plutôt que bloq
 ```python
 async def _checkout(self, timeout: float = 5.0) -> PooledAgent:
     try:
-        agent = await asyncio.wait_for(self._available.get(), timeout=timeout)
-    except asyncio.TimeoutError:
+        async with asyncio.timeout(timeout):
+            agent = await self._available.get()
+            while agent.id not in self._all_agents:   # retiré par le health check : ignorer
+                agent = await self._available.get()
+    except TimeoutError:
         raise PoolExhaustedError(
             f"Aucun agent {self.agent_type} disponible après {timeout}s "
             f"(pool size={len(self._all_agents)}, waiters={self._waiters})"
@@ -75,8 +78,10 @@ async def _checkout(self, timeout: float = 5.0) -> PooledAgent:
 @asynccontextmanager
 async def borrow(self, timeout: float = 5.0):
     self._waiters += 1
-    agent = await self._checkout(timeout=timeout)
-    self._waiters -= 1
+    try:
+        agent = await self._checkout(timeout=timeout)
+    finally:
+        self._waiters -= 1           # même si le checkout expire, sinon l'auto-scaler s'emballe
     try:
         yield agent
     finally:
@@ -98,7 +103,7 @@ def reset_state(self):
     self.tool_cache.clear()             # cache des tools
     self.context_vars = {}              # variables de session
     self.status = "available"
-    self.last_used = datetime.utcnow()
+    self.last_used = datetime.now(timezone.utc)
 ```
 
 Checkin avec remplacement automatique si l'agent est usé :
@@ -123,7 +128,7 @@ max_size = ceil(peak_concurrent_tasks * 1.5)  # marge 50 % pour pics
 max_uses = 50  # refresh préventif — ajuster selon dégradation observée
 ```
 
-Calibrer avec des mesures réelles : lancer un test de charge, observer `utilization` et `avg_wait_ms`.
+Calibrer avec des mesures réelles : lancer un test de charge, observer `utilization_pct`, `waiters` et le temps d'attente au checkout.
 
 ### 7. Health monitoring périodique
 
@@ -133,7 +138,7 @@ async def _health_loop(self, interval: float = 30.0):
         await asyncio.sleep(interval)
         for agent_id, agent in list(self._all_agents.items()):
             if agent.status == "available" and not await agent.ping():
-                self._all_agents.pop(agent_id, None)
+                self._all_agents.pop(agent_id, None)   # encore dans la file : _checkout l'écartera
                 fresh = await self._create_agent()
                 self._all_agents[fresh.id] = fresh
                 await self._available.put(fresh)
@@ -153,10 +158,10 @@ async def _autoscale_loop(self, interval: float = 10.0):
             self._all_agents[fresh.id] = fresh
             await self._available.put(fresh)
         # Scale-down : utilisation < 20 % ET au-dessus du min
-        elif m["utilization"] < 0.2 and m["total"] > self.min_size:
+        elif m["utilization_pct"] < 20 and m["total"] > self.min_size:
             try:
                 agent = self._available.get_nowait()
-                del self._all_agents[agent.id]
+                self._all_agents.pop(agent.id, None)
                 await agent.destroy()
             except asyncio.QueueEmpty:
                 pass
@@ -263,7 +268,7 @@ Sans timeout, une tâche bloque indéfiniment si le pool est saturé. Toujours `
 Un pool d'agents généralistes sous-performe face à des pools spécialisés. La spécialisation améliore la qualité, réduit le prompt overhead et permet un sizing indépendant.
 
 **Pas de refresh après N utilisations**
-Les agents LLM accumulent un état interne subtil (cache KV) et peuvent dégrader sur la durée. Définir `max_uses` (50–200 selon le type) et remplacer proactivement.
+Le modèle lui-même ne garde rien d'un appel API à l'autre ; c'est l'objet agent qui se dégrade (connexions périmées, caches d'outils, fuites mémoire, reset incomplet). Définir `max_uses` (50–200 selon le type) et remplacer proactivement.
 
 **Health check trop fréquent**
 Un ping toutes les secondes sur 50 agents génère du bruit et consomme les quotas API. Intervalle recommandé : 30–60 s en production, 5 s en dev.

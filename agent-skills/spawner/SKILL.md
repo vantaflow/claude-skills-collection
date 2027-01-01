@@ -50,7 +50,7 @@ Exemples de templates courants :
 | Raisonnement multi-étapes, debugging | `claude-opus-5-6` |
 | Réponses temps-réel < 2 s | `claude-haiku-5-5` |
 
-Règle : **ne jamais utiliser opus pour les agents répétitifs à fort volume** — le coût par token est environ 40× celui de haiku.
+Règle : **ne jamais utiliser opus pour les agents répétitifs à fort volume** — le coût par token est environ 40× celui de haiku et 2× celui de sonnet (au 01/01/2027, prompts ≤ 100 k tokens — à revérifier sur <https://claude.com/pricing>).
 
 ### 3. Implémenter la factory
 
@@ -62,6 +62,7 @@ from datetime import datetime, timezone
 class AgentInstance:
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
     template_name: str = ""
+    prompt: str = ""
     status: str = "created"   # created | running | done | failed | terminated
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     parent_id: Optional[str] = None
@@ -84,11 +85,11 @@ class AgentFactory:
             raise RuntimeError(f"Limite {cls._max_concurrent} agents concurrents atteinte")
 
         tpl = cls._templates[template_name]
-        agent = AgentInstance(template_name=template_name, parent_id=parent_id)
+        # Avant l'enregistrement : un KeyError ici ne laisse pas d'agent fantôme dans le registre
+        prompt = tpl.system_prompt.format(**context)
+        agent = AgentInstance(template_name=template_name, parent_id=parent_id, prompt=prompt)
         cls._registry[agent.id] = agent
-
-        enriched_prompt = tpl.system_prompt.format(**context)
-        agent.status = "running"
+        agent.status = "running"   # l'exécuteur lance ensuite l'appel LLM avec agent.prompt
         print(f"[SPAWN] {agent.id} ({template_name}) parent={parent_id} at {agent.created_at.isoformat()}")
         return agent
 
@@ -176,7 +177,7 @@ create → initialize → running → done/failed → terminated
 
 Chaque transition doit émettre un événement structuré (JSON) :
 
-```json
+```jsonl
 {"event":"SPAWN","agent_id":"…","template":"coder","ts":"2026-06-24T10:01:00Z"}
 {"event":"TERMINATE","agent_id":"…","status":"done","duration_s":42,"ts":"…"}
 {"event":"GC","agent_id":"…","reason":"timeout","ts":"…"}
@@ -235,7 +236,7 @@ Agent Registry (UUID → AgentInstance)
 | Spawn illimité | Quota API explosé en secondes | `max_concurrent` obligatoire |
 | Pas de `parent_id` | Agents orphelins, résultats perdus | Toujours passer le parent |
 | Pas de GC | Registre pollué, faux "running" | `gc()` périodique (cron ou après chaque batch) |
-| Opus pour tous les agents | Coût ×15 inutile | Haiku pour tâches simples, Sonnet par défaut |
+| Opus pour tous les agents | Coût ×2 (face à Sonnet) à ×40 (face à Haiku) inutile | Haiku pour tâches simples, Sonnet par défaut |
 | Recréer au lieu de réutiliser | Overhead de warm-up | Pooling si agents homogènes (voir `agent-pool-manager`) |
 | Timeout absent | Agent bloqué indéfiniment | `timeout_seconds` dans chaque template |
 | Contexte non validé avant spawn | `KeyError` au format du prompt | Valider les clés du context avant `.spawn()` |

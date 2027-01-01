@@ -46,11 +46,12 @@ Choisir le format de stockage selon le cas d'usage :
 
 Collecter avec provenance :
 ```bash
-# Exemple : snapshot DVC d'une source API
-dvc run -n collect_api \
+# Exemple : snapshot DVC d'une source API (dvc run n'existe plus depuis DVC 3.0)
+dvc stage add -n collect_api \
   -d scripts/collect.py \
   -o data/raw/samples.jsonl \
   python scripts/collect.py --source api --date 2026-06-24
+dvc repro collect_api
 ```
 
 Déduplication à la collecte (texte) :
@@ -73,7 +74,7 @@ with open("data/raw/samples.jsonl", "w") as out:
 Pipeline type avec **Pandas + Pandera** :
 ```python
 import pandas as pd
-import pandera as pa
+import pandera.pandas as pa   # depuis pandera 0.24 ; `import pandera as pa` est déprécié
 
 schema = pa.DataFrameSchema({
     "text": pa.Column(str, pa.Check(lambda s: s.str.len() > 10)),
@@ -123,6 +124,8 @@ print(f"Cohen's Kappa: {kappa:.3f}")
 ### Texte
 ```python
 # back-translation légère avec deep-translator
+# Le texte part chez Google par une interface web non officielle : ni données personnelles ni
+# données confidentielles, et pas de gros volumes. Sinon, modèle local (ex. Helsinki-NLP/opus-mt-fr-en).
 from deep_translator import GoogleTranslator
 
 def back_translate(text, lang="es"):
@@ -176,7 +179,7 @@ Cas spéciaux :
 |---|---|
 | Données temporelles | Split chronologique strict — pas de shuffle |
 | Données groupées (patient, user) | `GroupShuffleSplit` — un groupe = un seul split |
-| Très petit dataset (< 5 k) | Cross-validation k-fold stratifiée |
+| Très petit dataset (< 5 k) | Cross-validation k-fold stratifiée, en gardant un test set à part |
 
 ```python
 # Split temporel
@@ -192,11 +195,20 @@ test  = df_sorted.iloc[int(n*0.9):]
 ## Étape 7 — Valider et documenter
 
 ### Rapport de qualité automatique
-```bash
-pip install great_expectations
-great_expectations init
-great_expectations suite new  # définir les expectations
-great_expectations checkpoint run my_checkpoint  # générer le rapport HTML
+```python
+# pip install great_expectations — GX 1.x : tout se fait en Python, la CLI (init, suite, checkpoint) a disparu
+import great_expectations as gx
+
+context = gx.get_context()
+batch = (
+    context.data_sources.add_pandas("pandas")
+    .add_dataframe_asset(name="samples")
+    .add_batch_definition_whole_dataframe("tout")
+    .get_batch(batch_parameters={"dataframe": df})
+)
+result = batch.validate(gx.expectations.ExpectColumnValuesToBeInSet(
+    column="label", value_set=["positive", "negative", "neutral"]))
+assert result.success, result
 ```
 
 ### Dataset card (HuggingFace standard)
@@ -233,18 +245,17 @@ dvc push  # stockage distant (S3, GCS, Azure…)
 
 ## Étape 8 — Maintenir et itérer
 
-- **Data drift** : surveiller avec `evidently` ou `whylogs` en production
+- **Data drift** : surveiller avec `evidently` en production (`whylogs` n'a plus de version depuis fin 2024)
 - **Active learning** : remonter les exemples incertains du modèle pour re-annotation prioritaire
 - **Changelog** : `CHANGELOG.md` daté sur chaque version du dataset
 
 ```python
 # Détecter un drift de distribution (evidently)
-from evidently.report import Report
-from evidently.metric_preset import DataDriftPreset
+from evidently import Report                     # API d'evidently ≥ 0.7
+from evidently.presets import DataDriftPreset
 
-report = Report(metrics=[DataDriftPreset()])
-report.run(reference_data=df_train, current_data=df_new)
-report.save_html("drift_report.html")
+result = Report([DataDriftPreset()]).run(current_data=df_new, reference_data=df_train)
+result.save_html("drift_report.html")           # run() renvoie le résultat, le Report n'est qu'une configuration
 ```
 
 ---

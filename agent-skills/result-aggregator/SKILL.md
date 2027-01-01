@@ -45,12 +45,13 @@ class AggregatedResult(BaseModel):
 import asyncio
 
 async def collect(agents: list, timeout: int = 60) -> list:
+    # get_result() renvoie un objet avec .data (dict) et .confidence (0-1)
     tasks = [asyncio.wait_for(a.get_result(), timeout=timeout) for a in agents]
     raw = await asyncio.gather(*tasks, return_exceptions=True)
     return [
         {"agent_id": agents[i].id, "status": "failed", "data": None, "confidence": 0.0}
         if isinstance(r, Exception)
-        else {"agent_id": agents[i].id, "status": "complete", "data": r, "confidence": r.confidence}
+        else {"agent_id": agents[i].id, "status": "complete", "data": r.data, "confidence": r.confidence}
         for i, r in enumerate(raw)
     ]
 ```
@@ -157,7 +158,7 @@ def synthesize(ranked: list[dict], output_format: str) -> str:
     )
 ```
 
-**Confiance globale = min des confidences individuelles** (maillon le plus faible), pas la moyenne.
+**Confiance globale = min des confidences individuelles** (maillon le plus faible), pas la moyenne. Calculer ce min sur les résultats réellement agrégés : un agent en échec (confiance 0.0) le ramènerait toujours à zéro — le signaler plutôt dans `sources` et `success_rate`.
 
 ---
 

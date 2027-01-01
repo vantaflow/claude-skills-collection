@@ -1,6 +1,6 @@
 ---
 name: model-optimization-guide
-description: Optimisation de modèles ML pour l'inférence (quantization, pruning, distillation, ONNX) — guide opérationnel avec snippets copiables, critères de choix et anti-patterns. Se déclenche avec \"quantization\", \"pruning\", \"distillation\", \"ONNX\", \"optimiser un modèle\", \"inférence rapide\". Se déclenche avec "quantization", "pruning", "distillation", "ONNX", "optimiser un modèle", "inférence rapide". Also triggers on "optimize inference", "quantize a model", "faster model serving".
+description: Optimisation de modèles ML pour l'inférence (quantization, pruning, distillation, ONNX) — guide opérationnel avec snippets copiables, critères de choix et anti-patterns. Se déclenche avec "quantization", "pruning", "distillation", "ONNX", "optimiser un modèle", "inférence rapide". Also triggers on "optimize inference", "quantize a model", "faster model serving".
 ---
 
 # Model Optimization Guide
@@ -13,8 +13,8 @@ Guide opérationnel pour réduire la taille et accélérer l'inférence d'un mod
 |---|---|
 | Déploiement sans GPU, CPU seul | PTQ INT8 + ONNX Runtime (OpenVINO EP) |
 | Latence < 20 ms sur GPU NVIDIA | TensorRT FP16 ou INT8 |
-| Modèle trop gros pour mémoire edge | Pruning structuré + TFLite/CoreML |
-| LLM > 7B à servir sur 1 GPU | GPTQ 4-bit ou AWQ |
+| Modèle trop gros pour mémoire edge | Pruning structuré + LiteRT (ex-TFLite) / Core ML |
+| LLM > 7B à servir sur 1 GPU | GPTQ ou AWQ 4-bit, via LLM Compressor ou GPTQModel |
 | Contrainte de qualité stricte (< 0,5 % drop) | QAT ou distillation |
 | Pipeline cross-framework | ONNX export + ORT |
 
@@ -35,8 +35,8 @@ with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA],
              record_shapes=True, profile_memory=True) as prof:
     model(inputs)
 
-print(prof.key_averages().table(sort_by="cuda_time_total", row_limit=15))
-prof.export_chrome_trace("trace.json")  # ouvrir dans chrome://tracing
+print(prof.key_averages().table(sort_by="self_cpu_time_total", row_limit=15))   # GPU : "self_device_time_total"
+prof.export_chrome_trace("trace.json")  # ouvrir dans https://ui.perfetto.dev
 ```
 
 Grille d'objectifs à remplir avant de commencer :
@@ -52,24 +52,28 @@ Grille d'objectifs à remplir avant de commencer :
 
 ### 2. Quantification (technique la plus rapide)
 
-**PTQ INT8 — PyTorch (sans réentraînement)**
+`torch.quantization` / `torch.ao.quantization` est déprécié et voué à disparaître de PyTorch : utiliser **torchao** (`pip install torchao`).
+
+**PTQ INT8 statique — torchao, flux pt2e (sans réentraînement)**
 ```python
-import torch.quantization as tq
+import torch
+from torchao.quantization.pt2e.quantize_pt2e import prepare_pt2e, convert_pt2e
 
 model.eval()
-model.qconfig = tq.get_default_qconfig('fbgemm')   # CPU x86
-# ou 'qnnpack' pour ARM/mobile
-tq.prepare(model, inplace=True)
+exported = torch.export.export(model, example_inputs).module()
+prepared = prepare_pt2e(exported, quantizer)   # quantizer propre au backend (x86, XNNPACK pour ARM/mobile…)
 
 # Calibration : passer ~100-500 exemples représentatifs
-for batch in calibration_loader:
-    model(batch)
+with torch.no_grad():
+    for batch in calibration_loader:
+        prepared(batch)
 
-tq.convert(model, inplace=True)
-torch.save(model.state_dict(), "model_int8.pt")
+quantized = convert_pt2e(prepared)
 ```
 
-**PTQ FP16 — ONNX Runtime (le plus portable)**
+Choix du `quantizer` et sauvegarde : [tutoriels torchao](https://docs.pytorch.org/ao/stable/pt2e_quantization/pt2e_quant_ptq.html).
+
+**PTQ INT8 dynamique — ONNX Runtime (le plus portable ; adapté aux Transformers et RNN, pas aux CNN)**
 ```python
 from onnxruntime.quantization import quantize_dynamic, QuantType
 
@@ -97,12 +101,13 @@ model = AutoModelForCausalLM.from_pretrained("mistralai/Mistral-7B-v0.1",
 
 **QAT (quand PTQ dégrade > seuil)**
 ```python
-model.train()
-model.qconfig = tq.get_default_qat_qconfig('fbgemm')
-tq.prepare_qat(model, inplace=True)
-# Fine-tune 3-5 epochs avec LR réduit (~10x)
-trainer.train()
-tq.convert(model.eval(), inplace=True)
+from torchao.quantization.pt2e.quantize_pt2e import prepare_qat_pt2e, convert_pt2e
+
+exported = torch.export.export(model.train(), example_inputs).module()
+prepared = prepare_qat_pt2e(exported, quantizer)   # insère la quantification simulée
+# Fine-tune 3-5 epochs avec LR réduit (~10x), sur `prepared`
+train(prepared)
+quantized = convert_pt2e(prepared)
 ```
 
 ---
@@ -110,14 +115,15 @@ tq.convert(model.eval(), inplace=True)
 ### 3. Pruning (élagage)
 
 **Choix de la stratégie :**
-- Non structuré → sparsité maximale, gains réels seulement avec bibliothèques sparse (cuSPARSE, SparseML)
-- Structuré (filtres/couches) → gains directs sur CPU/GPU classiques ✓
+- Non structuré → sparsité maximale, gains réels seulement avec un moteur d'inférence qui exploite la sparsité
+- Structuré (filtres/couches) → gains directs sur CPU/GPU classiques ✓, **à condition de retirer vraiment les filtres** (`torch.nn.utils.prune` ne fait que les mettre à zéro)
 - 2:4 semi-structuré → gain x2 sur GPU NVIDIA Ampere+ via sparsité matérielle ✓
 
 ```python
 import torch.nn.utils.prune as prune
 
-# Pruning structuré : supprimer 30 % des filtres conv
+# Pruning structuré : met à ZÉRO 30 % des filtres conv (la couche garde sa taille).
+# Pour un gain de vitesse, les retirer ensuite, par ex. avec torch-pruning
 prune.ln_structured(model.layer1[0].conv1, name='weight', amount=0.3, n=2, dim=0)
 
 # Pruning global non structuré (tous les modules conv+linear)
@@ -168,24 +174,29 @@ Valeurs de départ : `temperature=4`, `alpha=0.7`. Augmenter `temperature` si le
 ```python
 import torch
 import onnx
-from onnxruntime.tools.optimizer import optimize_model
+import onnxruntime as ort
 
-# Export
-dummy_input = torch.randn(1, 3, 224, 224)
+# Export (pip install onnx onnxscript) — l'exporteur dynamo est le défaut depuis PyTorch 2.9
+model.eval()
+dummy_input = torch.randn(2, 3, 224, 224)      # lot de 2 : un lot de 1 peut être figé à l'export
 torch.onnx.export(
-    model, dummy_input, "model.onnx",
-    opset_version=17,
+    model, (dummy_input,), "model.onnx",
     input_names=["input"], output_names=["output"],
-    dynamic_axes={"input": {0: "batch_size"}, "output": {0: "batch_size"}}
+    dynamic_shapes=({0: "batch_size"},),       # remplace dynamic_axes, déprécié
 )
 
 # Vérification
 onnx.checker.check_model("model.onnx")
 
-# Optimisation du graphe (fusion conv+bn, élimination nœuds morts)
-optimized = optimize_model("model.onnx", model_type="bert")  # ou "gpt2", "vit"
-optimized.save_model_to_file("model_opt.onnx")
+# Optimisation du graphe (fusions conv+bn, nœuds morts) : ONNX Runtime la fait au chargement ;
+# on l'enregistre ici pour accélérer les démarrages suivants
+opts = ort.SessionOptions()
+opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_EXTENDED
+opts.optimized_model_filepath = "model_opt.onnx"
+ort.InferenceSession("model.onnx", opts, providers=["CPUExecutionProvider"])
 ```
+
+Modèles Transformer : fusions d'attention en plus avec `from onnxruntime.transformers.optimizer import optimize_model`, puis `optimize_model("model.onnx", model_type="bert", num_heads=..., hidden_size=...)` (`"gpt2"`, `"vit"`…). Ne pas l'appliquer à un CNN.
 
 **Benchmark ONNX Runtime vs PyTorch :**
 ```python
@@ -209,11 +220,15 @@ print(f"ORT latency: {(time.perf_counter()-t0)/200*1000:.2f} ms")
 
 **TensorRT (GPU NVIDIA) :**
 ```bash
-# Convertir ONNX → TensorRT engine FP16
-trtexec --onnx=model_opt.onnx \
-        --saveEngine=model_fp16.trt \
-        --fp16 \
-        --workspace=4096 \
+# Partir du model.onnx d'origine, pas de model_opt.onnx (nœuds propres à ONNX Runtime).
+# TensorRT 11 a retiré --fp16, --int8, --calib et --best : la précision se règle avant, avec ModelOpt
+pip install --extra-index-url https://pypi.nvidia.com "nvidia-modelopt[all]"
+python -m modelopt.onnx.autocast --onnx_path model.onnx --output_path model_fp16.onnx
+# INT8 : python -m modelopt.onnx.quantization --onnx_path model.onnx \
+#          --calibration_data calib.npz --output_path model_int8.onnx
+
+trtexec --onnx=model_fp16.onnx \
+        --saveEngine=model_fp16.engine \
         --minShapes=input:1x3x224x224 \
         --optShapes=input:8x3x224x224 \
         --maxShapes=input:32x3x224x224
@@ -221,13 +236,15 @@ trtexec --onnx=model_opt.onnx \
 
 **OpenVINO (Intel CPU/GPU) :**
 ```bash
-mo --input_model model.onnx \
-   --compress_to_fp16 \
-   --output_dir openvino_model/
+# L'ancien outil `mo` (paquet openvino-dev) a été retiré en 2025 ; ovc est dans le paquet openvino
+pip install openvino
+ovc model.onnx --output_model openvino_model/model.xml   # poids compressés en FP16 par défaut
 ```
 
-**TFLite (mobile Android/iOS) :**
+**LiteRT, ex-TFLite (mobile Android/iOS) :**
 ```python
+# Depuis TensorFlow/Keras. Depuis PyTorch : paquet litert-torch
+import tensorflow as tf
 converter = tf.lite.TFLiteConverter.from_saved_model("saved_model/")
 converter.optimizations = [tf.lite.Optimize.DEFAULT]
 converter.target_spec.supported_types = [tf.float16]
@@ -244,6 +261,8 @@ open("model.tflite", "wb").write(tflite_model)
 import numpy as np
 
 def validate_optimization(original_model, optimized_runner, test_loader, tol=1e-3):
+    # tol=1e-3 convient à un export FP32. En FP16 ou INT8 l'écart est normal et plus grand :
+    # juger sur la métrique métier (accuracy, F1), pas sur cet écart
     diffs = []
     for inputs, _ in test_loader:
         ref = original_model(inputs).detach().numpy()
@@ -280,20 +299,20 @@ Calibrer sur le jeu de test → fuite d'information. Calibrer sur un sous-ensemb
 Premières et dernières couches du réseau sont souvent très sensibles à la quantification. Utiliser `per-channel` plutôt que `per-tensor`, ou les laisser en FP32.
 
 **5. Oublier le dynamic batching**
-Un modèle optimisé pour batch=1 peut ne pas bénéficier du throughput à batch=32. Configurer `dynamic_axes` à l'export ONNX et profiler les deux cas.
+Un modèle optimisé pour batch=1 peut ne pas bénéficier du throughput à batch=32. Configurer `dynamic_shapes` à l'export ONNX et profiler les deux cas.
 
 **6. Ne pas vérifier la cohérence numérique**
 Les exporteurs ONNX ont des bugs sur certains opérateurs (attention masks, custom layers). Toujours comparer les sorties sur un jeu fixe.
 
 **7. Pruning non structuré sans framework sparse**
-PyTorch met les poids à zéro mais la couche reste dense en mémoire. Gain réel uniquement avec SparseML, DeepSparse ou en convertissant vers un format sparse explicite.
+PyTorch met les poids à zéro mais la couche reste dense en mémoire. Gain réel uniquement avec un moteur qui exploite la sparsité ou un format sparse explicite. SparseML et DeepSparse sont abandonnés depuis juin 2025 : ne pas bâtir dessus.
 
 ---
 
 ## Bonnes pratiques 2026
 
-- **llm.int8() / bitsandbytes** : standard de facto pour les LLM > 3B sur GPU avec mémoire limitée.
-- **AWQ (Activation-aware Weight Quantization)** : meilleure qualité que GPTQ à 4-bit, privilégier pour les LLM critiques.
+- **bitsandbytes (8-bit, NF4)** : pratique pour essayer ou fine-tuner (QLoRA) un LLM sur un GPU à mémoire limitée. Pour servir à grande échelle, préférer un modèle pré-quantifié (AWQ, GPTQ, FP8) avec vLLM.
+- **AWQ ou GPTQ 4-bit** : qualité proche ; mesurer les deux sur sa tâche. `AutoAWQ` est archivé : quantifier avec `llmcompressor` ou `gptqmodel`.
 - **torch.compile() (PyTorch 2.x)** : avant toute optimisation manuelle, tester `model = torch.compile(model, mode="reduce-overhead")` — gain gratuit 10-40 % sans perte de qualité.
-- **Flash Attention 2/3** : pour les transformers, remplacer l'attention standard par `flash_attn` réduit la mémoire quadratique en linéaire et accélère x2-x4.
+- **Attention optimisée** : SDPA (`torch.nn.functional.scaled_dot_product_attention`) utilise déjà un noyau Flash Attention quand le GPU le permet. N'installer `flash-attn` que si un profil montre un gain.
 - **Continual calibration** : pour les modèles en production, recalibrer la quantification PTQ à chaque dérive significative de la distribution des données.

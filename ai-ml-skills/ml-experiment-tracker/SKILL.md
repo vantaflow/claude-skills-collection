@@ -5,7 +5,7 @@ description: Suivi et comparaison d'expériences d'entraînement ML — runs, hy
 
 # ML Experiment Tracker
 
-Suivi structuré d'expériences ML, versioning de modèles, comparaison de métriques — MLflow, W&B, Neptune, ClearML.
+Suivi structuré d'expériences ML, versioning de modèles, comparaison de métriques — MLflow, W&B, ClearML.
 
 ---
 
@@ -15,24 +15,30 @@ Suivi structuré d'expériences ML, versioning de modèles, comparaison de métr
 |---|---|
 | **MLflow** | On-premise, équipe data interne, pas de budget SaaS |
 | **W&B** | Collaboration multi-équipes, visualisations riches, GPU cloud |
-| **Neptune** | Gros volumes de métadonnées, intégration CI/CD fine |
 | **ClearML** | Orchestration complète (pipeline + HPO + registry) |
+
+**Neptune** a fermé son service le 5 mars 2026, après son rachat par OpenAI ; les données hébergées ont été supprimées. Projet qui l'utilisait encore : repartir des exports locaux et choisir un outil du tableau.
 
 **Installation MLflow (auto-hébergé) :**
 ```bash
-pip install mlflow
+pip install mlflow psycopg2-binary boto3
+# MLFLOW_DB_URI vient d'un coffre, pas de la ligne de commande (visible dans ps et l'historique)
 mlflow server \
-  --backend-store-uri postgresql://user:pass@host:5432/mlflow \
-  --default-artifact-root s3://mon-bucket/mlflow \
-  --host 0.0.0.0 --port 5000
+  --backend-store-uri "$MLFLOW_DB_URI" \
+  --artifacts-destination s3://mon-bucket/mlflow \
+  --host 127.0.0.1 --port 5000
 ```
 
-**Installation W&B (local) :**
+Le serveur n'a **aucune authentification par défaut** : le garder derrière un reverse proxy qui authentifie (TLS + SSO), ou activer `--app-name basic-auth`. Ne jamais l'exposer directement sur `0.0.0.0`.
+
+**Installation W&B :**
 ```bash
 pip install wandb
-wandb login  # ou WANDB_API_KEY=xxx en env var
-wandb server start  # si self-hosted (Weights & Biases Local)
+wandb login         # ou WANDB_API_KEY en variable d'environnement
+wandb server start  # serveur local par Docker, pour essai seulement ; licence exigée
 ```
+
+Auto-hébergement W&B en production : Kubernetes Operator et licence, voir la [documentation](https://docs.wandb.ai/platform/hosting/hosting-options/self-managed).
 
 ---
 
@@ -72,9 +78,10 @@ with mlflow.start_run(run_name="lgbm-lr0.05-depth6"):
         "dataset_version": "v2.3",
         "seed": 42,
     })
-    # ... entraînement ...
+    # ... entraînement ; à chaque epoch :
     mlflow.log_metrics({"val_auc": 0.872, "val_f1": 0.741}, step=epoch)
-    mlflow.sklearn.log_model(model, "model")
+    # puis une fois à la fin (MLflow 3 : `name`, et non plus `artifact_path`)
+    mlflow.sklearn.log_model(model, name="model")
 ```
 
 **W&B :**
@@ -91,9 +98,10 @@ wandb.finish()
 **Auto-logging (MLflow) — à activer systématiquement :**
 ```python
 mlflow.sklearn.autolog()   # scikit-learn
-mlflow.xgboost.autolog()   # XGBoost/LightGBM
-mlflow.pytorch.autolog()   # PyTorch
-mlflow.transformers.autolog()  # HuggingFace
+mlflow.xgboost.autolog()   # XGBoost
+mlflow.lightgbm.autolog()  # LightGBM
+mlflow.pytorch.autolog()   # PyTorch Lightning (une boucle PyTorch manuelle se logue à la main)
+# HuggingFace : TrainingArguments(report_to="mlflow")
 ```
 
 ---
@@ -106,44 +114,46 @@ mlflow.log_artifact("conf/config.yaml")
 mlflow.log_artifact("reports/confusion_matrix.png")
 mlflow.sklearn.log_model(
     sk_model=model,
-    artifact_path="model",
+    name="model",
     registered_model_name="churn-lgbm",
 )
 
-# Lier un dataset DVC au run
-mlflow.log_param("dataset_dvc_hash", subprocess.check_output(
-    ["dvc", "status", "--json"]
-).decode())
+# Lier un dataset DVC au run : le hash est dans le fichier .dvc (`dvc status` ne le donne pas)
+import yaml
+with open("data/clean/samples.parquet.dvc") as f:
+    mlflow.set_tag("dataset_dvc_md5", yaml.safe_load(f)["outs"][0]["md5"])
 ```
 
 Artefacts minimum à logger sur chaque run :
 1. Fichier de config complet (YAML/JSON)
 2. Le modèle sérialisé + signature d'entrée/sortie
-3. Métriques finales sur le test set (pas uniquement validation)
+3. Métriques de validation ; celles du test set **une seule fois**, pour le modèle retenu (les consulter à chaque run revient à choisir le modèle sur le test)
 4. Plot de la courbe d'apprentissage
 5. Version Python + `pip freeze` (ou `conda env export`)
 
 ---
 
-## 5. Model Registry — promotion par statut
+## 5. Model Registry — promotion par alias
 
-```bash
-# MLflow CLI : promouvoir en staging
-mlflow models transition-create \
-  --model-name churn-lgbm \
-  --version 7 \
-  --stage Staging
+Les *stages* (Staging, Production) sont dépréciés depuis MLflow 2.9 : utiliser des **alias**, en Python (pas de commande CLI).
 
-# Puis en Production après validation
-mlflow models transition-create \
-  --model-name churn-lgbm \
-  --version 7 \
-  --stage Production
+```python
+import mlflow
+from mlflow import MlflowClient
+
+client = MlflowClient()
+client.set_model_version_tag("churn-lgbm", "7", "validation", "tests_auto_ok")
+client.set_registered_model_alias("churn-lgbm", "challenger", "7")   # candidat
+# Après validation métier : l'alias bascule, le code de production ne change pas
+client.set_registered_model_alias("churn-lgbm", "champion", "7")
+
+model = mlflow.pyfunc.load_model("models:/churn-lgbm@champion")
 ```
 
 Flux minimal :
 ```
-None → Staging (tests auto) → Production (validation métier) → Archived
+version enregistrée → @challenger (tests auto) → @champion (validation métier)
+Retour arrière : remettre l'alias champion sur la version précédente
 ```
 
 Documenter dans la **model card** (champ `description` du registry) :
@@ -158,12 +168,12 @@ Documenter dans la **model card** (champ `description` du registry) :
 
 **MLflow — comparaison programmatique :**
 ```python
-import mlflow
+from mlflow import MlflowClient
 
-client = mlflow.tracking.MlflowClient()
+client = MlflowClient()
 runs = client.search_runs(
     experiment_ids=["1"],
-    filter_string="metrics.val_auc > 0.85 and params.model_type = 'lgbm'",
+    filter_string="metrics.val_auc > 0.85 and tags.model_type = 'lgbm'",   # tag défini à l'étape 2
     order_by=["metrics.val_auc DESC"],
     max_results=10,
 )

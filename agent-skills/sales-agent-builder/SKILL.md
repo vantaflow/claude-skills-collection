@@ -20,10 +20,10 @@ Avant de coder : décide du niveau d'autonomie selon la maturité de l'équipe.
 | Mode | Comportement | Quand l'utiliser |
 |---|---|---|
 | **Human-in-the-loop** | Propose les emails, attend validation avant envoi | Phase initiale (< 100 emails validés) |
-| **Semi-autonome** | Envoie automatiquement les templates approuvés, escalade les cas ambigus | Taux de réponse > 10% confirmé |
+| **Semi-autonome** | Envoie automatiquement les templates approuvés, escalade les cas ambigus | Taux de réponse > 5% confirmé |
 | **Fully autonomous** | Gère l'intégralité du cycle sans intervention | Après 3+ mois de données, superviseur actif |
 
-**Toujours démarrer en human-in-the-loop.** Passer en semi-autonome uniquement après validation de 100 emails minimum et taux de réponse > 10%.
+**Toujours démarrer en human-in-the-loop.** Passer en semi-autonome uniquement après validation de 100 emails minimum et taux de réponse > 5%.
 
 ---
 
@@ -69,23 +69,25 @@ import requests
 
 def enrich_lead(lead: dict, api_key: str) -> dict:
     resp = requests.post(
-        "https://api.apollo.io/v1/people/match",
-        json={
+        "https://api.apollo.io/api/v1/people/match",
+        params={
             "first_name": lead["first_name"],
             "last_name": lead["last_name"],
             "organization_name": lead["company"],
-            "api_key": api_key,
         },
+        headers={"x-api-key": api_key},   # clé dans l'en-tête, jamais dans le corps ou l'URL
         timeout=10,
     )
     resp.raise_for_status()
-    person = resp.json().get("person", {})
+    person = resp.json().get("person") or {}
+    org = person.get("organization") or {}
     return {
         "title": person.get("title"),
         "linkedin_url": person.get("linkedin_url"),
         "seniority": person.get("seniority"),
-        "company_size": person.get("employment_history", [{}])[0].get("organization", {}).get("estimated_num_employees"),
-        "technologies": person.get("organization", {}).get("current_technologies", []),
+        "company_size": org.get("estimated_num_employees"),
+        "industry": org.get("industry"),
+        "technologies": [t.get("name") for t in org.get("current_technologies") or []],
     }
 ```
 
@@ -104,10 +106,11 @@ def bant_score(lead: dict) -> dict:
     score = 0
     reasons = []
 
-    # Budget (0-25)
-    if lead.get("company_size", 0) > 200:
+    # Budget (0-25) — l'enrichissement peut renvoyer None
+    size = lead.get("company_size") or 0
+    if size > 200:
         score += 25; reasons.append("Budget probable (>200 employés)")
-    elif lead.get("company_size", 0) > 50:
+    elif size > 50:
         score += 15; reasons.append("Budget estimé moyen")
 
     # Authority (0-25)
@@ -117,7 +120,7 @@ def bant_score(lead: dict) -> dict:
 
     # Need (0-25) — basé sur stack / industrie
     pain_industries = ["fintech", "ecommerce", "saas"]
-    if lead.get("industry", "").lower() in pain_industries:
+    if (lead.get("industry") or "").lower() in pain_industries:
         score += 20; reasons.append("Industrie cible prioritaire")
 
     # Timeline (0-25) — basé sur signaux (recrutement SDR, levée récente)
@@ -176,7 +179,7 @@ J15 — Email de rupture ("Dois-je vous retirer de ma liste ?")
 ```python
 CALL_SCRIPT_PROMPT = """Génère un script d'appel de 60 secondes pour :
 - Lead : {lead_name}, {lead_title}
-- Contexte : a ouvert l'email J0 mais pas répondu
+- Contexte : a reçu l'email J0, pas de réponse
 - Pain point : {pain_point}
 Structure : accroche (10s) → raison de l'appel (15s) → question ouverte (10s) → CTA booking (10s)"""
 ```
@@ -209,6 +212,9 @@ Pour `OBJECTION_PRICE` et `OBJECTION_TOOL` : utilise une bibliothèque d'objecti
 
 ```python
 # Mise à jour HubSpot après qualification (SDK officiel)
+# qualification_score et qualification_notes sont des propriétés personnalisées à créer d'abord.
+# hs_lead_status n'accepte que les valeurs internes du portail : les lire avec
+# GET /crm/v3/properties/contacts/hs_lead_status avant d'écrire.
 from hubspot import HubSpot
 
 client = HubSpot(access_token=HUBSPOT_TOKEN)
@@ -218,7 +224,7 @@ def update_lead_hubspot(contact_id: str, score: int, summary: str):
         contact_id=contact_id,
         simple_public_object_input={
             "properties": {
-                "hs_lead_status": "QUALIFIED" if score >= 70 else "IN_PROGRESS",
+                "hs_lead_status": STATUS_QUALIFIED if score >= 70 else STATUS_IN_PROGRESS,
                 "qualification_score": str(score),
                 "qualification_notes": summary,
                 "lifecyclestage": "salesqualifiedlead" if score >= 70 else "lead",
@@ -227,7 +233,7 @@ def update_lead_hubspot(contact_id: str, score: int, summary: str):
     )
 ```
 
-Actions minimales à logger dans le CRM pour chaque lead : email envoyé, email ouvert, réponse reçue, classification de la réponse, score de qualification, meeting booké.
+Actions minimales à logger dans le CRM pour chaque lead : email envoyé, réponse reçue, classification de la réponse, score de qualification, meeting booké.
 
 ---
 
@@ -235,12 +241,13 @@ Actions minimales à logger dans le CRM pour chaque lead : email envoyé, email 
 
 | Métrique | Cible | Alarme si |
 |---|---|---|
-| Taux d'ouverture emails | > 40% | < 25% |
-| Taux de réponse | > 15% | < 8% |
-| Lead → meeting | > 5% | < 2% |
+| Taux de réponse | > 5% (moyenne du marché : 1 à 5 % selon les études 2026) | < 2% |
+| Lead → meeting | À caler sur l'historique de l'équipe (forcément inférieur au taux de réponse) | Baisse de moitié |
 | Bounce rate | < 2% | > 3% |
-| Spam rate | < 0.1% | > 0.08% |
+| Spam rate (Google Postmaster Tools) | < 0.1% | ≥ 0.1% ; ne jamais atteindre 0.3% |
 | Pipeline généré (€) | Dépend du deal size | — |
+
+Ne pas piloter sur le **taux d'ouverture** : il est faussé par le préchargement des images (Apple Mail), et le pixel qui le mesure par destinataire exige un consentement préalable en France, y compris en B2B ([FAQ de la CNIL](https://cnil.fr/fr/faq-recommandation-pixels-courriers-electroniques), recommandation du 14 avril 2026).
 
 Génère un rapport hebdomadaire automatique (Slack/email) pour le manager avec ces indicateurs et les top 3 emails par taux de réponse.
 
@@ -248,7 +255,9 @@ Génère un rapport hebdomadaire automatique (Slack/email) pour le manager avec 
 
 ## Garde-fous et conformité
 
-- **RGPD / CAN-SPAM** : lien de désinscription fonctionnel dans chaque email. Respecter les opt-outs sous 48h. Ne jamais prospecter sur des listes achetées sans consentement documenté.
+- **RGPD / CAN-SPAM** : lien de désinscription fonctionnel dans chaque email. Respecter les opt-outs sous 48h. Ne jamais prospecter sur des listes achetées sans consentement documenté. En France, la prospection B2B par email est possible sans consentement préalable si la personne est informée, peut s'opposer, et si l'objet concerne sa profession ; vers un particulier, il faut son accord.
+- **Appels sortants en France** : depuis le 11 août 2026, appeler un **consommateur** sans son consentement préalable est interdit ([loi n° 2025-594](https://entreprendre.service-public.gouv.fr/actualites/A19003)). Réserver l'étape J10 au B2B.
+- **Transparence IA (UE)** : depuis le 2 août 2026, l'article 50 du règlement européen sur l'IA impose d'informer une personne qu'elle échange avec une IA. Un agent qui dialogue seul doit le dire.
 - **Délivrabilité** : maximum 100-200 emails/jour par domaine. Réchauffage progressif sur 4 semaines (10 → 30 → 80 → 150/jour). Surveiller bounce (< 2%) et spam (< 0.1%) en continu.
 - **Escalade humaine obligatoire** : toute réponse `INTERESTED` ou réponse ambiguë → transfer immédiat à un commercial avec contexte complet. L'agent ne négocie jamais seul.
 - **Audit trail** : chaque email envoyé par l'agent doit être loggé avec timestamp, version du template, données d'enrichissement utilisées. Conserve 12 mois minimum pour conformité.
@@ -257,7 +266,7 @@ Génère un rapport hebdomadaire automatique (Slack/email) pour le manager avec 
 
 ## Anti-patterns à éviter
 
-- **Générer des emails sans accroche contextualisée** : "J'espère que vous allez bien" = taux de réponse < 3%. L'accroche doit citer une donnée concrète.
+- **Générer des emails sans accroche contextualisée** : "J'espère que vous allez bien" ne dit rien au destinataire. L'accroche doit citer une donnée concrète.
 - **Lancer la séquence complète avant validation** : envoyer J0 à J15 sans analyser les réponses intermédiaires brûle les leads et risque le blacklistage.
 - **Score de qualification sans justification** : un score sans `reasons` est inexploitable par le commercial. Toujours fournir les critères.
 - **Pas de limite de volume au démarrage** : un nouveau domaine qui envoie 500 emails J1 sera blacklisté sous 48h. Respecter le réchauffage.

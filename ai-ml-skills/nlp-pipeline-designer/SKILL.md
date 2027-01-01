@@ -1,6 +1,6 @@
 ---
 name: nlp-pipeline-designer
-description: Conception de pipelines NLP (tokenization, embeddings, NER, sentiment, summarization) — guide opérationnel avec snippets, critères de décision et anti-patterns. Se déclenche avec : \"NLP\", \"traitement du langage\", \"NER\", \"sentiment analysis\", \"text classification\", \"spaCy\", \"HuggingFace\". Se déclenche avec "NLP", "traitement du langage", "NER", "sentiment analysis", "text classification", "spaCy", "HuggingFace". Also triggers on "NLP pipeline", "named entity recognition", "embeddings pipeline".
+description: Conception de pipelines NLP (tokenization, embeddings, NER, sentiment, summarization) — guide opérationnel avec snippets, critères de décision et anti-patterns. Se déclenche avec "NLP", "traitement du langage", "NER", "sentiment analysis", "text classification", "spaCy", "HuggingFace". Also triggers on "NLP pipeline", "named entity recognition", "embeddings pipeline".
 ---
 
 # NLP Pipeline Designer
@@ -16,17 +16,19 @@ Guide opérationnel pour concevoir et implémenter des pipelines NLP production-
 | Critère | Approche légère | Approche Transformer |
 |---|---|---|
 | < 10 k exemples annotés | TF-IDF + sklearn | SetFit / few-shot |
-| Latence < 50 ms | DistilBERT, FastText | Non |
-| Corpus français | CamemBERT, FlauBERT | XLM-RoBERTa si multilingue |
-| Généralisation zero-shot | Non | NLI (MNLI) ou GPT-4o |
+| Latence < 50 ms | FastText, TF-IDF + sklearn | DistilBERT / DistilCamemBERT (ONNX) |
+| Corpus français | spaCy `fr_core_news_lg` | CamemBERT, CamemBERTav2 ; XLM-RoBERTa si multilingue |
+| Généralisation zero-shot | Non | NLI multilingue ou LLM (Claude Haiku 5.5, GPT-6 Luna) |
 | Tâche extractive simple | regex + spaCy rules | Rarement utile |
 
 **Tâches → modèles recommandés (2026) :**
-- Classification texte : `CamemBERT-base` (FR), `DeBERTa-v3-base` (EN)
+- Classification texte : `almanach/camembertav2-base` ou `camembert-base` (FR), `microsoft/deberta-v3-base` (EN)
 - NER : `spaCy fr_core_news_lg` (règles + statistique), `bert-base-multilingual-cased` fine-tuné
-- Sentiment : `nlptown/bert-base-multilingual-uncased-sentiment`, ou zero-shot `facebook/bart-large-mnli`
-- Summarization : `facebook/bart-large-cnn`, `moussaKam/barthez-orangesum-abstract` (FR)
-- QA extractif : `deepset/camembert-base-squad2` (FR)
+- Sentiment : `nlptown/bert-base-multilingual-uncased-sentiment` (avis produits, 1 à 5 étoiles), ou zero-shot `cmarkea/distilcamembert-base-nli` (FR) — `facebook/bart-large-mnli` est anglais seulement
+- Summarization : `facebook/bart-large-cnn` (EN), `moussaKam/barthez-orangesum-abstract` (FR), ou un LLM
+- QA extractif : `AgentPublic/camembert-base-squadFR-fquad-piaf` (FR)
+
+Transformers 5 a retiré les pipelines `summarization`, `translation`, `question-answering` et `text2text-generation` : charger le modèle avec sa classe (`AutoModelForSeq2SeqLM`, `AutoModelForQuestionAnswering`) ou passer par un LLM.
 
 ---
 
@@ -43,12 +45,17 @@ def clean_text(text: str) -> str:
     text = re.sub(r"\s+", " ", text).strip()
     return text
 
-# Chunking pour textes longs (sliding window)
-def chunk_text(text: str, max_tokens: int = 400, overlap: int = 50) -> list[str]:
-    words = text.split()
+# Chunking pour textes longs (sliding window), compté en vrais tokens :
+# 400 mots français font souvent plus de 512 tokens, et le surplus serait coupé en silence
+def chunk_text(text: str, tokenizer, max_tokens: int = 400, overlap: int = 50) -> list[str]:
+    enc = tokenizer(text, add_special_tokens=False, return_offsets_mapping=True, truncation=False)
+    spans = enc["offset_mapping"]
     chunks = []
-    for i in range(0, len(words), max_tokens - overlap):
-        chunks.append(" ".join(words[i : i + max_tokens]))
+    for i in range(0, len(spans), max_tokens - overlap):
+        window = spans[i : i + max_tokens]
+        chunks.append(text[window[0][0] : window[-1][1]])
+        if i + max_tokens >= len(spans):
+            break
     return chunks
 ```
 
@@ -108,9 +115,9 @@ args = TrainingArguments(
     per_device_eval_batch_size=32,
     learning_rate=2e-5,          # 2e-5 à 5e-5 pour BERT-like
     weight_decay=0.01,
-    warmup_ratio=0.1,
-    evaluation_strategy="epoch",
-    save_strategy="best",
+    warmup_steps=0.1,            # < 1 : fraction des pas (warmup_ratio retiré dans Transformers 5)
+    eval_strategy="epoch",       # ex-evaluation_strategy
+    save_strategy="epoch",
     load_best_model_at_end=True,
     metric_for_best_model="f1",
     fp16=True,                   # activer si GPU CUDA disponible
@@ -124,14 +131,16 @@ def compute_metrics(eval_pred):
 
 trainer = Trainer(model=model, args=args,
                   train_dataset=train_ds, eval_dataset=val_ds,
+                  processing_class=tokenizer,      # enregistré avec le modèle
                   compute_metrics=compute_metrics)
 trainer.train()
+trainer.save_model("./best-model")                 # le meilleur modèle, chemin utilisé à l'étape 7
 ```
 
 **Hyperparamètres clés :**
 - `learning_rate` : 2e-5 (sûr), 5e-5 si dataset > 10k, 1e-5 si on gèle les couches basses.
-- `warmup_ratio` : 0.06–0.1 pour éviter les instabilités en début d'entraînement.
-- Geler les 6 premières couches si < 1000 exemples : `for p in model.bert.encoder.layer[:6].parameters(): p.requires_grad = False`
+- `warmup_steps` : 0.06–0.1 (fraction des pas) pour éviter les instabilités en début d'entraînement.
+- Geler les 6 premières couches si < 1000 exemples : `for p in model.base_model.encoder.layer[:6].parameters(): p.requires_grad = False` (`model.bert` n'existe pas sur CamemBERT, dont le corps s'appelle `roberta`)
 
 ---
 
@@ -196,10 +205,12 @@ Counter((t, p) for _, t, p in errors).most_common(10)
 ## Étape 7 — Mise en production
 
 ```python
-# Sérialisation optimisée
+# Sérialisation optimisée : pip install "optimum-onnx[onnxruntime]"
+# Dans un environnement à part : optimum-onnx 0.1.0 (au 01/01/2027) exige transformers < 4.58,
+# incompatible avec l'environnement d'entraînement en Transformers 5
 from optimum.onnxruntime import ORTModelForSequenceClassification
 
-model_ort = ORTModelForSequenceClassification.from_pretrained("./checkpoints", export=True)
+model_ort = ORTModelForSequenceClassification.from_pretrained("./best-model", export=True)
 model_ort.save_pretrained("./model_onnx")
 # Latence divisée par 2–4 vs PyTorch CPU
 
@@ -214,7 +225,7 @@ results = classifier(texts, batch_size=32, truncation=True)
 - [ ] Versionner ensemble : `tokenizer/` + `model/` + `config.json` + code de prétraitement.
 - [ ] Tester le pipeline sur des textes vides, très longs, avec caractères spéciaux.
 - [ ] Ajouter un timeout et un fallback (réponse par défaut) si latence dépassée.
-- [ ] Logger les entrées et prédictions (échantillon 1%) pour détecter le drift.
+- [ ] Logger les entrées et prédictions (échantillon 1%) pour détecter le drift, données personnelles masquées.
 - [ ] Définir un seuil de confiance minimum — rejeter les prédictions < seuil.
 
 ---
@@ -228,9 +239,9 @@ results = classifier(texts, batch_size=32, truncation=True)
 | Textes > 512 tokens tronqués silencieusement | Perte d'information en fin de doc | Sliding window ou chunking explicite |
 | Stopwords supprimés avant Transformer | Dégradation des performances | Ne supprimer les stopwords que pour TF-IDF/classiques |
 | Modèle anglais sur corpus français | F1 -15 à -30 points vs CamemBERT | Toujours aligner langue modèle / langue corpus |
-| Fine-tuning sans warmup | Loss diverge en début d'entraînement | `warmup_ratio=0.1` minimum |
-| Batch trop petit (1-2) avec BN | Gradients instables | batch_size >= 8, gradient_accumulation si mémoire limitée |
-| Label imbalance ignoré | Modèle prédit toujours la classe majoritaire | `class_weight="balanced"` ou oversampling (imbalanced-learn) |
+| Fine-tuning sans warmup | Loss diverge en début d'entraînement | `warmup_steps=0.1` |
+| Batch trop petit (1-2) | Gradients bruités | batch effectif >= 8, `gradient_accumulation_steps` si mémoire limitée |
+| Label imbalance ignoré | Modèle prédit toujours la classe majoritaire | sklearn : `class_weight="balanced"` ; Trainer : `CrossEntropyLoss(weight=...)` dans `compute_loss`, ou oversampling |
 
 ---
 

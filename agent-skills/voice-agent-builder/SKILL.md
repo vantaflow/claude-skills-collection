@@ -29,11 +29,13 @@ Micro → VAD → STT (stream) → LLM (stream) → TTS (stream) → Haut-parleu
                 ↑ barge-in détecté → interrompre TTS
 ```
 
-**Stack recommandée 2026 pour démarrer vite :**
+**Stack recommandée (au 01/01/2027) pour démarrer vite :**
 - Plateforme voix : **Vapi** (gère WebRTC/PSTN, VAD, barge-in, SIP nativement)
-- STT : **Deepgram Nova-3** (streaming, < 300 ms first byte, FR/EN)
-- LLM : **GPT-4o / Claude Haiku 5.5** (streaming obligatoire)
-- TTS : **ElevenLabs Turbo v2.5** ou **OpenAI TTS-1**
+- STT : **Deepgram Flux** (`flux-general-multi`, conçu pour les agents vocaux, détecte la fin de tour, FR inclus) ou **Nova-3** (plus de langues)
+- LLM : **Claude Haiku 5.5 / GPT-6 Luna** (streaming obligatoire)
+- TTS : **ElevenLabs Flash v2.5** ou **v4 Turbo**
+
+Ne pas partir sur `eleven_turbo_v2_5` (déprécié, équivalent à Flash v2.5), ni sur `tts-1`, `tts-1-hd` ou `gpt-4o-mini-tts` : OpenAI les arrête le 6 janvier 2027.
 
 ---
 
@@ -41,10 +43,12 @@ Micro → VAD → STT (stream) → LLM (stream) → TTS (stream) → Haut-parleu
 
 **Critères de sélection :**
 
+Prix catalogue du **streaming**, au 01/01/2027 — à revérifier sur le site de chaque fournisseur ([Deepgram](https://deepgram.com/pricing)).
+
 | Moteur | Latence stream | Langues | Coût/min | Cas d'usage |
 |---|---|---|---|---|
-| Deepgram Nova-3 | ~200 ms | 36 langues | $0.0043 | Production générale |
-| Whisper large-v3 | ~500 ms (local) | 99 langues | Gratuit (GPU) | Multi-langue, RGPD strict |
+| Deepgram Nova-3 | ~200 ms | 50+ langues | $0.0077 (monolingue), $0.0092 (multilingue) | Production générale |
+| Whisper large-v3 | Pas de streaming natif (découpage par blocs) | 99 langues | Gratuit (GPU) | Multi-langue, RGPD strict |
 | Azure Speech | ~250 ms | 100+ | $0.016 | Intégration Microsoft |
 | Google STT v2 | ~300 ms | 125 | $0.016 | Écosystème GCP |
 
@@ -110,8 +114,8 @@ MAX_REPROMPTS = 2  # au-delà → transfert humain ou fin d'appel
 
 | Moteur | Latence TTFB | Qualité | Streaming | Clonage vocal |
 |---|---|---|---|---|
-| ElevenLabs Turbo v2.5 | ~200 ms | Excellent | ✅ | ✅ |
-| OpenAI TTS-1 | ~300 ms | Bon | ✅ | ❌ |
+| ElevenLabs Flash v2.5 / v4 Turbo | ~100 ms (hors réseau) | Excellent | ✅ | ✅ |
+| OpenAI `gpt-realtime-2.1-mini` | À mesurer | Bon | ✅ (API Realtime, WebSocket) | Voix personnalisée sur accord du locuteur |
 | Azure Neural TTS | ~200 ms | Très bon | ✅ | Limité |
 | Cartesia Sonic | ~90 ms | Bon | ✅ | ✅ |
 
@@ -132,13 +136,15 @@ FILLERS = {
     "thinking": ["Bien sûr...", "Laissez-moi vérifier...", "Un instant..."],
     "searching": ["Je consulte votre dossier...", "Je recherche..."],
 }
-# Jouer le filler dès la réception du 1er token LLM si délai > 600 ms
+# Jouer un filler si le 1er token LLM met plus de 600 ms à arriver
 async def stream_with_filler(llm_stream):
-    first_chunk = await asyncio.wait_for(llm_stream.__anext__(), timeout=0.6)
-    yield first_chunk
+    first = asyncio.ensure_future(anext(llm_stream))
+    done, _ = await asyncio.wait({first}, timeout=0.6)   # wait_for annulerait le flux au timeout
+    if not done:
+        yield random.choice(FILLERS["thinking"])
+    yield await first
     async for chunk in llm_stream:
         yield chunk
-# Si timeout → jouer filler, puis continuer stream
 ```
 
 ---
@@ -156,20 +162,25 @@ async def stream_with_filler(llm_stream):
 
 **Exemple Vapi — démarrer un appel sortant :**
 ```bash
-curl -X POST https://api.vapi.ai/call/phone \
+curl -X POST https://api.vapi.ai/call \
   -H "Authorization: Bearer $VAPI_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "phoneNumberId": "xxx",
-    "customer": {"number": "+33600000000"},
+    "customer": {"number": "<votre-numero-de-test-E164>"},
     "assistant": {
       "model": {"provider": "anthropic", "model": "claude-haiku-5-5"},
-      "voice": {"provider": "elevenlabs", "voiceId": "yyy"},
-      "firstMessage": "Bonjour, je suis votre assistant vocal.",
-      "silenceTimeoutSeconds": 5
+      "voice": {"provider": "11labs", "voiceId": "yyy", "model": "eleven_flash_v2_5"},
+      "firstMessage": "Bonjour, je suis un assistant vocal automatique, une intelligence artificielle, de la société X."
     }
   }'
 ```
+
+**Cadre légal des appels, à régler avant le premier appel réel :**
+- **Dire que c'est une IA** dès le début de l'appel : obligatoire dans l'Union européenne depuis le 2 août 2026 (règlement européen sur l'IA, article 50).
+- **Consentement avant d'appeler un particulier** : en France, le démarchage téléphonique sans accord préalable est interdit depuis le 11 août 2026, et les appels autorisés sont limités à certains jours et heures ([Service Public](https://entreprendre.service-public.gouv.fr/actualites/A19003)). La CNIL exige aussi un consentement pour la prospection par automate d'appel.
+- **États-Unis** : la FCC assimile une voix générée par IA à une voix artificielle au sens du TCPA ; il faut le consentement préalable de la personne appelée.
+- **Clonage vocal** : accord écrit de la personne dont la voix est reproduite.
 
 **Transfert vers humain (escalade) — toujours prévoir :**
 ```python
@@ -201,7 +212,7 @@ Optimisations prioritaires :
 1. **Streaming à tous les niveaux** — ne jamais attendre la fin d'une étape pour commencer la suivante.
 2. **Truncation des réponses longues** — couper après 60 mots si l'utilisateur peut interrompre.
 3. **Cache TTS** — pré-générer les phrases fixes (accueil, erreurs courantes) et les servir depuis le CDN.
-4. **Modèle LLM léger** — pour les tours simples (confirmation oui/non), utiliser un modèle rapide (GPT-4o-mini) plutôt que le modèle complet.
+4. **Modèle LLM léger** — pour les tours simples (confirmation oui/non), utiliser un modèle rapide (Claude Haiku 5.5, GPT-6 Luna) avec un effort de raisonnement bas.
 5. **Déploiement régional** — héberger STT/LLM/TTS dans la même région cloud pour minimiser les RTT inter-services.
 
 ---
@@ -242,7 +253,7 @@ assert statistics.quantiles(latencies, n=20)[18] < 1.5  # P95 < 1.5 s
 
 | Anti-pattern | Conséquence | Correction |
 |---|---|---|
-| Attendre la fin de transcription pour appeler le LLM | Latence +800 ms | Streaming STT → LLM dès interim results stables |
+| Attendre un long silence fixe pour appeler le LLM | Latence +800 ms | Détection de fin de tour (Flux, ou endpointing ~300 ms) |
 | Réponses TTS > 3 phrases | Interruption, frustration | Limiter à 1–2 phrases par tour |
 | Pas de VAD côté client | Faux déclenchements, écho | Intégrer VAD (WebRTC VAD, Silero VAD) |
 | Appeler le LLM à chaque mot interimaire | Surcoût ×10, incohérence | Attendre endpointing (silence > 300 ms) |
@@ -255,8 +266,8 @@ assert statistics.quantiles(latencies, n=20)[18] < 1.5  # P95 < 1.5 s
 
 ## Bonnes pratiques 2026
 
-- **Modèles audio natifs** : GPT-4o Audio et Gemini 2.0 Flash Live permettent de court-circuiter le pipeline STT→LLM→TTS en un seul appel. Évaluer pour les cas où la latence est critique et le contrôle fin sur la voix moins important.
-- **Détection d'émotion** : intégrer un classificateur léger (Hume AI, ou modèle local) sur l'audio pour adapter le ton de l'agent en temps réel.
+- **Modèles audio natifs** : GPT-Realtime-2.1 (OpenAI) et `gemini-live-1` (Google) permettent de court-circuiter le pipeline STT→LLM→TTS en un seul appel. Les modèles `gpt-4o-realtime` / `gpt-4o-audio` s'arrêtent le 20 janvier 2027 et Gemini 2.0 Flash Live est déjà fermé. Évaluer pour les cas où la latence est critique et le contrôle fin sur la voix moins important.
+- **Détection d'émotion** : un classificateur léger (Hume AI, ou modèle local) sur l'audio permet d'adapter le ton de l'agent. Dans l'Union européenne, il faut en informer la personne, et c'est **interdit au travail et dans l'enseignement** (règlement sur l'IA, articles 5 et 50).
 - **Voice Activity Detection locale** : toujours faire le VAD côté client (Silero VAD WebAssembly) avant d'envoyer au STT cloud pour réduire les coûts et la latence.
 - **Test de régression audio** : maintenir un corpus d'enregistrements annotés et rejouer après chaque changement de modèle STT/LLM/TTS.
 - **Observabilité** : tracer chaque tour de conversation avec `trace_id` commun STT/LLM/TTS pour le debugging de latence. Alerter sur P95 > 2 s et taux d'escalade > 15 %.

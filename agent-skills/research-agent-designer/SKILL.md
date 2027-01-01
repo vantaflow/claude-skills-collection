@@ -46,7 +46,7 @@ RESEARCH_CONFIG = {
 
 **(a) Recherche** — search tools (Tavily, Serper, SerpAPI)
 **(b) Extraction** — HTML cleaner (trafilatura), PDF (pdfplumber), JS (Playwright)
-**(c) Analyse / synthèse** — LLM fort (Claude Opus / GPT-4o)
+**(c) Analyse / synthèse** — LLM fort (Claude Opus 5.6 / GPT-6.2 Sol)
 **(d) Output** — rapport structuré avec scores de confiance et citations
 
 Choisis dès le départ LangGraph ou un simple loop Python ; LangGraph est préférable dès que le flow est conditionnel ou multi-agents.
@@ -59,9 +59,9 @@ from tavily import TavilyClient
 client = TavilyClient(api_key=os.environ["TAVILY_API_KEY"])
 results = client.search(
     query=query,
-    search_depth="advanced",   # "basic" pour économiser des tokens
+    search_depth="advanced",   # 2 crédits par appel ; "basic" : 1 crédit
     max_results=10,
-    include_raw_content=False, # True si tu veux le HTML brut
+    include_raw_content=False, # True ou "markdown" : contenu nettoyé complet ; "text" : texte brut
 )
 
 # Serper (alternative, moindre coût)
@@ -78,17 +78,21 @@ Wrappe **toujours** chaque appel outil dans un bloc try/except avec retry expone
 ### 4. Extraction de contenu propre
 
 ```python
+from copy import deepcopy
 import trafilatura
+from trafilatura.settings import DEFAULT_CONFIG
+
+config = deepcopy(DEFAULT_CONFIG)
+config["DEFAULT"]["DOWNLOAD_TIMEOUT"] = "15"   # fetch_url n'a pas de paramètre timeout
 
 def fetch_and_clean(url: str, max_tokens: int = 8000) -> str | None:
-    downloaded = trafilatura.fetch_url(url, timeout=15)
+    downloaded = trafilatura.fetch_url(url, config=config)
     if not downloaded:
         return None
     text = trafilatura.extract(
         downloaded,
         include_tables=True,
         include_links=False,
-        no_fallback=False,
     )
     # Tronquer pour respecter le budget tokens (approx 4 chars/token)
     return text[: max_tokens * 4] if text else None
@@ -103,7 +107,9 @@ async def fetch_js_page(url: str) -> str:
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
         page = await browser.new_page()
-        await page.goto(url, wait_until="networkidle", timeout=20000)
+        # "networkidle" est déconseillé par Playwright : attendre le contenu utile
+        await page.goto(url, wait_until="domcontentloaded", timeout=20000)
+        await page.wait_for_selector("main, article", timeout=10000)   # sélecteur à adapter au site
         content = await page.content()
         await browser.close()
     return content
@@ -138,14 +144,18 @@ Applique **triangulation multi-sources** : minimum 3 sources indépendantes pour
 Attribue un score 0-1 à chaque source selon quatre critères :
 
 ```python
+from urllib.parse import urlparse
+
 def score_source(url: str, date: str | None, content: str) -> float:
     score = 0.5  # base
 
-    # Crédibilité domaine
+    # Crédibilité domaine — sur l'hôte, pas sur l'URL entière (sinon evil.com/?q=bbc.com passe)
+    host = urlparse(url).hostname or ""
+    def is_from(domains): return any(host == d or host.endswith("." + d) for d in domains)
     trusted_domains = ["reuters.com", "bbc.com", "nature.com", "arxiv.org"]
     low_quality = ["blogspot.com", "wordpress.com"]
-    if any(d in url for d in trusted_domains): score += 0.2
-    if any(d in url for d in low_quality): score -= 0.2
+    if is_from(trusted_domains): score += 0.2
+    if is_from(low_quality): score -= 0.2
 
     # Fraîcheur (bonus si < 12 mois)
     if date and is_recent(date, months=12): score += 0.15
@@ -250,7 +260,8 @@ Sinon → finaliser et remettre le rapport.
 
 - **Contenu paywallé** : Tavily et Serper retournent souvent des snippets plutôt que le contenu complet — vérifie que le contenu est suffisant avant de scorer la source.
 - **Pages JS-only** : `trafilatura` retourne `None` sur les SPA. Détecter et basculer sur Playwright.
-- **Dates manquantes** : beaucoup de pages n'exposent pas de date. Ne pas pénaliser excessivement ; utiliser la date de fetch comme fallback.
+- **Dates manquantes** : beaucoup de pages n'exposent pas de date. Ne pas pénaliser excessivement, mais noter « date inconnue » : la date de fetch n'est pas une date de publication et ferait passer une vieille page pour récente.
+- **Injection de prompt indirecte** : une page peut contenir des instructions adressées à l'agent. Isoler le contenu récupéré dans des balises, le traiter comme une donnée, et ne donner à l'agent lecteur aucun outil d'écriture ou d'envoi.
 - **Résultats redondants** : plusieurs URLs peuvent pointer vers le même contenu (syndication). Déduplique par hash du contenu extrait.
 
 ---
@@ -264,5 +275,5 @@ Sinon → finaliser et remettre le rapport.
 | Pages JS | Playwright | Puppeteer (Node) |
 | PDF | pdfplumber | pypdf, LlamaParse |
 | Orchestration | LangGraph | CrewAI, plain Python |
-| Synthèse LLM | Claude Opus 5.6 / GPT-4o | Gemini 1.5 Pro |
+| Synthèse LLM (au 01/01/2027) | Claude Opus 5.6 / GPT-6.2 Sol | Gemini 4 Carbon |
 | Cache résultats | Redis + TTL 24h | SQLite local |
