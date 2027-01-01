@@ -19,7 +19,9 @@ Exemple de normalisation rapide (Python) :
 ```python
 import pandas as pd
 
-df = pd.read_csv("releve.csv", sep=";", parse_dates=["Date"])
+# format français : virgule décimale, espace des milliers, jour en premier
+df = pd.read_csv("releve.csv", sep=";", decimal=",", thousands=" ",
+                 parse_dates=["Date"], dayfirst=True)
 df.columns = ["date", "libelle", "debit", "credit"]
 df["montant"] = df["debit"].fillna(0) - df["credit"].fillna(0)
 df = df[df["montant"] > 0]  # garder uniquement les dépenses
@@ -116,7 +118,7 @@ Formule 3 à 6 recommandations **chiffrées et actionnables**, classées par pot
 
 Exemples :
 - "Cumul abonnements streaming : 35 €/mois. Conserver 1 seul → économie 25 €/mois = **300 €/an**."
-- "Frais bancaires : 7 €/mois. Compte en ligne (Boursorama, Fortuneo) : 0 €. → **84 €/an**."
+- "Frais bancaires : 7 €/mois. Compte en ligne (BoursoBank, Fortuneo) : 0 €. → **84 €/an**."
 - "Restaurants midi : 18 repas × 14 € = 252 €/mois. Panier repas 3j/sem → **-90 €/mois**."
 
 Ne propose pas d'optimisation sur les postes déjà raisonnables (logement dans la moyenne régionale, mutuelle obligatoire, etc.).

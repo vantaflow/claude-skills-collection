@@ -11,26 +11,27 @@ Le régime détermine les mentions obligatoires et la TVA applicable.
 
 | Statut | TVA | Mention spécifique |
 |---|---|---|
-| Micro-entrepreneur (France) | Non collectée si CA < seuils | "TVA non applicable, art. 293 B du CGI" |
+| Micro-entrepreneur (France) | Non collectée si CA < seuils | "TVA non applicable, art. L. 233-3 du CIBS" (depuis le 01/01/2027 ; "art. 293 B du CGI" reste admis jusqu'au 30/06/2028) |
 | EURL / SASU soumise à IS | Oui (20 % standard) | Numéro de TVA intracommunautaire obligatoire |
-| Auto-entrepreneur Maroc | Non (exonéré 36 mois) | RC + ICE + Patente + IF |
-| Freelance UE → client UE | Autoliquidation | "Autoliquidation — art. 283-2 du CGI" |
+| Auto-entrepreneur Maroc | Non (hors champ de la TVA) | ICE + IF + taxe professionnelle + n° au registre national de l'auto-entrepreneur (pas de RC) |
+| Freelance UE → client UE | Autoliquidation | "Autoliquidation — art. 283-2 du CGI" (référence CGI admise jusqu'au 30/06/2028, puis article du CIBS) |
 
 ## Étape 2 — Mentions légales obligatoires
 
 **Bloc prestataire**
-- Nom / raison sociale, adresse complète
-- SIRET (France) ou RC + ICE (Maroc)
-- Code APE/NAF (France)
+- Nom / raison sociale (avec "EI" pour un entrepreneur individuel), adresse complète
+- SIRET (France) ou RC + ICE (Maroc, sans RC pour un auto-entrepreneur)
+- Code APE/NAF (France, facultatif)
 - Numéro de TVA intracommunautaire si assujetti
 
 **Bloc client**
 - Raison sociale et adresse de facturation
 - Numéro de TVA intracommunautaire si applicable (B2B UE)
+- Mentions ajoutées par la réforme de la facturation électronique : SIREN du client, adresse de livraison si différente, nature de l'opération (biens, services ou les deux), option pour la TVA sur les débits
 
 **Bloc facturation**
 - Numéro de facture : format chronologique sans rupture (`2026-001`, `2026-002`, ...)
-- Date d'émission
+- Date d'émission et date de la prestation
 - Date d'échéance (ex : "30 jours nets" → date explicite)
 - Désignation précise de chaque prestation
 - Quantité + prix unitaire HT + taux TVA + montant TVA + total TTC
@@ -46,6 +47,7 @@ Escompte pour paiement anticipé : aucun.
 
 ```markdown
 # FACTURE N° 2026-042
+Date d'émission : 2026-06-24
 
 **Émetteur**               **Client**
 vantaflow           ACME SAS
@@ -64,6 +66,7 @@ TVA : FR 00 123456789
 **Total TTC** : 8 760,00 €
 
 Date d'échéance : 2026-07-24 (30 jours nets)
+[Mentions légales de pied de facture — étape 2]
 
 IBAN : FR76 1234 5678 9012 3456 7890 123  |  BIC : BNPAFRPP
 ```
@@ -73,8 +76,8 @@ Convertir en PDF avec un outil CLI :
 # Option 1 — pandoc + LaTeX
 pandoc facture-2026-042.md -o facture-2026-042.pdf --pdf-engine=xelatex
 
-# Option 2 — wkhtmltopdf (HTML → PDF)
-wkhtmltopdf --page-size A4 facture-2026-042.html facture-2026-042.pdf
+# Option 2 — WeasyPrint (HTML → PDF ; wkhtmltopdf n'est plus maintenu)
+weasyprint facture-2026-042.html facture-2026-042.pdf
 ```
 
 ## Étape 4 — Numérotation et séquence
@@ -141,15 +144,15 @@ for r in en_retard:
 |---|---|---|
 | Modifier une facture émise | Fraude fiscale | Avoir + nouvelle facture |
 | Numérotation avec saut ou doublon | Rejet comptable, redressement | Audit du registre avant émission |
-| Oublier la mention d'exonération TVA | Facture non conforme | Ajouter "TVA non applicable, art. 293 B CGI" |
+| Oublier la mention d'exonération TVA | Facture non conforme | Ajouter "TVA non applicable, art. L. 233-3 du CIBS" (ex-art. 293 B du CGI) |
 | Date d'échéance absente | Délai légal 30 j s'applique par défaut | Toujours dater l'échéance explicitement |
 | Envoi sans accusé de réception | Preuve difficile en cas de litige | Email avec tracking ou LRAR pour gros montants |
-| TVA intracommunautaire client absent | Autoliquidation refusée | Vérifier le numéro sur vies.europa.eu |
+| TVA intracommunautaire client absent | Autoliquidation refusée | Vérifier le numéro sur ec.europa.eu/taxation_customs/vies |
 
 ## Bonnes pratiques 2026
 
-- **Facturation électronique (France)** : Depuis 2026, les grandes entreprises sont obligées de recevoir des factures au format Factur-X (PDF/A-3 + XML embarqué). Les PME/TPE doivent s'y conformer progressivement — privilégier Factur-X dès maintenant.
+- **Facturation électronique (France)** : Depuis le 1er septembre 2026, toutes les entreprises assujetties à la TVA, micro-entreprises comprises, doivent pouvoir **recevoir** des factures électroniques par une plateforme agréée. L'**émission** est obligatoire depuis cette date pour les grandes entreprises et les ETI, et le sera au 1er septembre 2027 pour les PME, TPE et micro-entreprises (calendrier au 01/01/2027 — à revérifier sur economie.gouv.fr). Un simple PDF par email ne suffira alors plus entre entreprises françaises : choisir sa plateforme agréée dès maintenant.
 - **Archivage numérique probant** : Utiliser un coffre-fort numérique certifié (NF Z42-020) ou signature électronique qualifiée eIDAS pour valeur légale sans impression.
 - **Clause de réserve de propriété** : Pour les livraisons de livrables (code, maquettes), stipuler que la propriété est transférée à réception du paiement intégral.
 - **Acompte** : Facturer 30–50 % à la commande pour les missions > 3 000 € ; émettre une facture d'acompte distincte.
-- **Harmonisation des conditions de paiement** : Standardiser à 30 jours nets fin de mois ou 45 jours date de facture (plafond légal France B2B).
+- **Harmonisation des conditions de paiement** : Standardiser à 30 jours nets ; plafond légal France B2B : 60 jours date de facture, ou 45 jours fin de mois si le contrat le prévoit (art. L441-10 C. Com.).

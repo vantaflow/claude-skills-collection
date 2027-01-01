@@ -16,7 +16,8 @@ Demande toutes les sources **nettes d'impôts** :
 - Revenus irréguliers : moyenne sur 3 mois si variable
 
 > Si l'utilisateur ignore son net exact, propose d'estimer à partir du brut :
-> **Net ≈ Brut × 0,78** (France) | **Net ≈ Brut × 0,85** (Maroc, charges sociales ~15 %)
+> **Net avant impôt ≈ Brut × 0,78** (France) | **Net avant impôt ≈ Brut × 0,93** (Maroc, cotisations salariales 6,74 %, dont 4,48 % plafonnées à 6 000 MAD de salaire)
+> Retirer ensuite l'impôt (prélèvement à la source en France, IR au Maroc).
 
 ---
 

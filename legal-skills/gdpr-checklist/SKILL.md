@@ -19,7 +19,7 @@ Avant de cocher quoi que ce soit, répondez à ces questions :
 4. **Qui traite** ? (vous seul, sous-traitants : Stripe, Mailchimp, Datadog, Sentry…)
 5. **Volume** : moins de 250 salariés ? Traitement à grande échelle ? Données sensibles (art. 9) ?
 
-> Si données de santé, biométriques, origine raciale, opinions politiques/syndicales, orientation sexuelle → règles renforcées, DPIA obligatoire.
+> Si données de santé, biométriques, origine raciale, opinions politiques/syndicales, orientation sexuelle → règles renforcées (art. 9), DPIA à prévoir dès qu'un second critère de l'étape 8 s'ajoute (grande échelle, personnes vulnérables…).
 
 ---
 
@@ -32,7 +32,7 @@ Obligation dès que vous traitez des données pour compte propre ou en tant que 
 | Analytics | Mesure d'audience | Intérêt légitime / Consentement | IP anonymisée, pages vues | 13 mois | Plausible / Matomo | Non |
 | Newsletter | Marketing | Consentement | Email, prénom | Jusqu'au désabonnement | Mailchimp (USA) | Oui — SCCs |
 
-**Conseil pratique :** utilisez un tableur ou un outil DPO (Axeptio, Didomi, Witik) pour maintenir ce registre vivant.
+**Conseil pratique :** utilisez le [modèle de registre de la CNIL](https://www.cnil.fr/fr/RGPD-le-registre-des-activites-de-traitement), un tableur ou un outil DPO (ex. Witik) pour maintenir ce registre vivant. Axeptio et Didomi gèrent le consentement, pas le registre.
 
 ---
 
@@ -45,7 +45,7 @@ Chaque traitement doit reposer sur **une seule** base légale clairement documen
 - **Obligation légale** : factures, déclarations fiscales.
 - **Intérêts vitaux** : cas d'urgence médicale uniquement.
 - **Mission d'intérêt public** : réservé aux organismes publics.
-- **Intérêt légitime** : possible si l'intérêt ne prévaut pas sur les droits de la personne (test LIA requis). **Non applicable** au marketing direct vers des particuliers sans consentement.
+- **Intérêt légitime** : possible si l'intérêt ne prévaut pas sur les droits de la personne (test LIA requis). **Insuffisant** pour la prospection par email ou SMS vers des particuliers : consentement préalable requis (art. L34-5 CPCE), sauf clients existants pour des produits ou services similaires, avec opposition possible à chaque envoi. Le démarchage téléphonique des particuliers exige aussi un consentement préalable depuis le 11/08/2026.
 
 ---
 
@@ -58,7 +58,7 @@ Chaque traitement doit reposer sur **une seule** base légale clairement documen
 ✅ Bouton "Refuser tout" aussi visible (même niveau, même couleur)
 ✅ Lien "Personnaliser" fonctionnel
 ✅ Cookies analytics/pub bloqués AVANT clic
-✅ Choix mémorisé 6 mois max (CNIL) puis redemande
+✅ Choix (accord ou refus) mémorisé 6 mois (bonne pratique CNIL) puis redemande
 ✅ Retrait du consentement aussi simple que le don
 ```
 
@@ -144,7 +144,7 @@ app.get('/api/me/export', requireAuth, async (req, res) => {
 
 ## Étape 8 — DPIA (art. 35) — Quand est-elle obligatoire ?
 
-Obligatoire si au moins deux critères parmi :
+Obligatoire si le traitement figure sur la liste de la CNIL (voir Ressources) ; présumée requise si au moins deux critères parmi :
 - Profilage ou décision automatisée
 - Données sensibles (santé, biométrie, etc.)
 - Surveillance systématique à grande échelle
@@ -179,7 +179,7 @@ Obligatoire si au moins deux critères parmi :
 
 ## Ressources de référence
 
-- CNIL — guides sectoriels : [cnil.fr/fr/les-guides-de-la-cnil](https://www.cnil.fr/fr/les-guides-de-la-cnil)
-- Liste des traitements nécessitant une DPIA : [cnil.fr/fr/DPIA](https://www.cnil.fr/fr/les-traitements-qui-requirent-une-aipd)
+- CNIL — outils et guides de conformité : [cnil.fr — les outils de la conformité](https://www.cnil.fr/fr/ma-conformite-au-rgpd/les-outils-de-la-conformite)
+- Liste des traitements nécessitant une DPIA : [cnil.fr — liste AIPD requise](https://www.cnil.fr/fr/liste-traitements-aipd-requise)
 - Data Privacy Framework (transferts US) : [dataprivacyframework.gov](https://www.dataprivacyframework.gov)
 - Texte consolidé RGPD : [eur-lex.europa.eu — Règlement 2016/679](https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX%3A32016R0679)

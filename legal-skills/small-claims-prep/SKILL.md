@@ -5,7 +5,7 @@ description: Aide à préparer un petit litige (consommation, voisinage, facture
 
 # Small Claims Prep
 
-> Ce guide est un outil de préparation. Pour tout litige, consultez un avocat, une association de consommateurs (UFC-Que Choisir, CLCV) ou un point d'accès au droit. Ce contenu n'est pas un conseil juridique.
+> Ce guide est un outil de préparation. Pour tout litige, consultez un avocat, une association de consommateurs (Que Choisir Ensemble, ex-UFC-Que Choisir, ou CLCV) ou un point d'accès au droit. Ce contenu n'est pas un conseil juridique.
 
 ---
 
@@ -18,12 +18,12 @@ Posez-vous ces quatre questions avant toute démarche :
 3. **Depuis quand** le différend existe-t-il ? (date du fait générateur)
 4. **Avez-vous déjà tenté** une démarche amiable ? (courrier, appel, signalement)
 
-**Seuils 2024–2026 (France) :**
+**Seuils (France, au 01/01/2027 — à revérifier sur service-public.gouv.fr) :**
 | Voie | Plafond indicatif | Délai moyen |
 |------|-------------------|-------------|
-| Médiation consommation (obligatoire avant recours) | Aucun | 3 mois |
-| Tribunal de proximité | ≤ 5 000 € | 6–12 mois |
-| Tribunal judiciaire (TJ) — petites créances | 5 001 – 10 000 € | 12–18 mois |
+| Médiation consommation (après réclamation au professionnel) | Aucun | 3 mois |
+| Tribunal de proximité ou judiciaire — par requête | ≤ 5 000 €, tentative amiable obligatoire avant | 6–12 mois |
+| Tribunal de proximité ou judiciaire — par assignation | 5 001 – 10 000 € | 12–18 mois |
 | Injonction de payer | Créance certaine, liquide, exigible | 2–4 mois |
 
 > Pour un litige transfrontalier UE, consultez le portail **e-Justice** et la procédure européenne des petites créances (≤ 5 000 €).
@@ -65,7 +65,7 @@ Complétez ce tableau ; il servira de base à votre argumentaire :
 ### 4a. Résolution amiable (toujours en premier)
 Envoyez une **mise en demeure par LRAR** avec :
 - Rappel des faits (3–5 lignes)
-- Fondement légal (ex. : art. L. 217-4 Code de la consommation pour défaut de conformité)
+- Fondement légal (ex. : art. L. 217-3 et suivants du Code de la consommation pour défaut de conformité)
 - Demande précise (remboursement, réparation, indemnité)
 - Délai de réponse (15 jours usuels)
 - Mention de la voie de recours en cas de refus
@@ -85,18 +85,18 @@ Ci-joint : [liste des pièces P1, P2…]
 ```
 
 ### 4b. Médiation de la consommation
-Obligatoire avant tout recours judiciaire contre un professionnel (directive 2013/11/UE). Trouvez le médiateur compétent sur **mediation.bercynumerique.gouv.fr** ou dans les CGV du professionnel.
+Gratuite pour le consommateur ; le professionnel doit proposer un médiateur. Avant de saisir le tribunal pour 5 000 € ou moins, une tentative de conciliation, de médiation ou de procédure participative est obligatoire, sinon la demande est irrecevable. Le conciliateur de justice est gratuit lui aussi. Trouvez le médiateur compétent sur **economie.gouv.fr/mediation-conso** ou dans les CGV du professionnel.
 
 ### 4c. Tribunal de proximité / Tribunal judiciaire
-- Saisine : formulaire **Cerfa 11764** (demande simplifiée en justice) ou requête libre pour les TJ
+- Saisine jusqu'à 5 000 € : requête, sur formulaire **Cerfa 16042** ou papier libre ; au-delà : assignation délivrée par un commissaire de justice
 - Dépôt au greffe du tribunal du lieu de résidence du défendeur (ou du lieu d'exécution du contrat)
-- Frais de justice : gratuit si < 4 000 €, timbre fiscal 35 € au-delà (montants susceptibles d'évoluer)
+- Frais de justice : timbre fiscal de **50 €** depuis le 01/03/2026, acheté en ligne (non dû avec l'aide juridictionnelle ; à revérifier sur service-public.gouv.fr)
 
 ### 4d. Injonction de payer
 Adaptée aux créances **certaines et incontestées** (facture non payée, loyer impayé) :
-- Formulaire **Cerfa 12947** déposé au greffe
+- Formulaire **Cerfa 12948** (tribunal judiciaire) ou **12946** (tribunal de commerce) déposé au greffe ; pas de timbre de 50 €
 - Pas de convocation de l'adversaire en première étape
-- Le juge rend une ordonnance ; si elle n'est pas contestée dans les 30 jours, elle devient un titre exécutoire
+- Le juge rend une ordonnance, à faire signifier par un commissaire de justice dans les **3 mois** (6 mois si elle date d'avant le 01/09/2026), sinon elle est caduque ; sans opposition dans le mois qui suit la signification, elle permet l'exécution forcée
 
 ---
 
@@ -142,7 +142,7 @@ assortie des intérêts légaux à compter du [date de mise en demeure].
 | Aller directement au tribunal sans tentative amiable | Irrecevabilité ou pénalité sur les frais | Médiation d'abord |
 | Demande floue ou montant non justifié | Refus partiel ou total | Chiffrez chaque poste de préjudice |
 | Preuves envoyées sans numérotation | Confusion dans les échanges | Numérotez P1, P2… dès le départ |
-| Délai de prescription dépassé | Forclusion | Vérifiez : 2 ans (conso), 5 ans (civil général) |
+| Délai de prescription dépassé | Forclusion | Vérifiez : 5 ans en général, y compris consommateur contre professionnel ; 2 ans pour la garantie légale de conformité et pour l'action d'un professionnel contre un consommateur |
 | Tribunal incompétent | Renvoi, délais supplémentaires | Vérifiez la compétence territoriale et d'attribution |
 | Ton agressif dans les courriers | Nuire à votre crédibilité | Ton factuel, jamais d'insultes |
 | Accepter un accord partiel sans réserves | Solde de tout compte implicite | Mentionnez "sous réserves de tous mes droits" |
@@ -151,9 +151,9 @@ assortie des intérêts légaux à compter du [date de mise en demeure].
 
 ## Ressources utiles (2026)
 
-- **service-public.fr** — fiches pratiques, formulaires Cerfa
-- **mediation.bercynumerique.gouv.fr** — annuaire des médiateurs agréés
+- **service-public.gouv.fr** — fiches pratiques, formulaires Cerfa
+- **economie.gouv.fr/mediation-conso** — liste des médiateurs référencés
 - **justice.fr** — saisine en ligne du tribunal
-- **UFC-Que Choisir / CLCV** — accompagnement gratuit consommateurs
-- **Aide juridictionnelle** — si revenus modestes (formulaire Cerfa 15626)
+- **Que Choisir Ensemble (ex-UFC-Que Choisir) / CLCV** — accompagnement gratuit consommateurs
+- **Aide juridictionnelle** — si revenus modestes (formulaire Cerfa 16146)
 - **Barreau local** — consultation gratuite lors des permanences juridiques

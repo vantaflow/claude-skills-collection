@@ -90,10 +90,10 @@ Runway = Épargne disponible / Dépenses mensuelles fixes
 ```
 
 **Sources de financement à explorer (France 2026) :**
-- CPF (Compte Personnel de Formation) — budget disponible sur moncompteformation.gouv.fr
-- Projet de Transition Professionnelle (PTP / ancien CIF) — maintien de salaire jusqu'à 2 ans
-- Aide à la reconversion Pôle Emploi / France Travail si démission légitime
-- OPCO de la branche actuelle pour formations en alternance
+- CPF (Compte Personnel de Formation) — budget disponible sur moncompteformation.gouv.fr ; reste à charge de 150 € depuis le 02/04/2026, sauf demandeurs d'emploi (à revérifier sur service-public.gouv.fr)
+- Projet de Transition Professionnelle (PTP / ancien CIF) — salaire maintenu à 90-100 % la première année, 60 % ensuite pour les salaires au-delà d'environ 3 800 €/mois (barème sur service-public.gouv.fr)
+- Démission-reconversion (allocation chômage France Travail) — CDI, 1 300 jours travaillés sur 60 mois ; conseil en évolution professionnelle et projet validé par Transitions Pro **avant** de démissionner, sinon pas d'allocation
+- Période de reconversion (remplace Pro-A et Transco depuis 2026) — financée par l'OPCO de la branche
 
 ---
 

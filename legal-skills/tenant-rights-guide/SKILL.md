@@ -36,23 +36,25 @@ Si l'utilisateur n'a pas donné ces éléments, pose les questions ciblées avan
 - Sanction retard : majoration de 10 % du loyer mensuel par mois de retard.
 
 **Augmentation de loyer**
-- En zone tendue : encadrement strict (IRL + plafond légal).
+- En zone tendue : encadrement strict (IRL + plafond légal) ; plafonnement des loyers dans les communes volontaires prolongé jusqu'au 24/11/2028.
 - Hors zone tendue : révision annuelle possible uniquement si clause dans le bail, indexée sur l'IRL (Indice de Référence des Loyers).
+- Logement classé F ou G au DPE : aucune hausse ni révision du loyer (gel depuis août 2022).
 - Augmentation abusive = refus motivé par écrit dans le mois suivant la notification.
 
 **État des lieux**
 - Obligatoire à l'entrée ET à la sortie, signé par les deux parties.
 - Désaccord à l'entrée : possible de compléter dans les 10 jours suivant remise des clés.
-- Absence d'état des lieux d'entrée : présomption de bon état en faveur du locataire.
+- Absence d'état des lieux d'entrée : le locataire est présumé avoir reçu le logement en **bon état** (à lui de prouver le contraire), sauf si le propriétaire a refusé de l'établir malgré une mise en demeure.
+- Absence d'état des lieux de sortie : le locataire est présumé avoir rendu le logement en bon état.
 
 **Travaux et décence**
-- Le logement doit respecter les critères de décence (surface minimale 9 m², chauffage, étanchéité…).
+- Le logement doit respecter les critères de décence (surface minimale 9 m², chauffage, étanchéité…). En métropole, un logement classé G au DPE n'est plus décent pour les baux signés, renouvelés ou reconduits depuis le 01/01/2025 (classe F en 2028 ; réforme en discussion au Parlement fin 2026 — à revérifier sur service-public.gouv.fr).
 - Travaux urgents (fuite, chauffage en hiver) : le propriétaire doit intervenir dans un délai raisonnable.
 - Refus ou inaction : mise en demeure, puis saisine de la CAF ou du tribunal judiciaire.
 
 **Expulsion**
 - Aucune expulsion sans décision judiciaire.
-- Trêve hivernale (France) : du 1er novembre au 31 mars — aucune expulsion possible.
+- Trêve hivernale (France) : du 1er novembre au 31 mars — pas d'expulsion, sauf exceptions (relogement adapté, squat, conjoint violent ou divorce sur décision du juge). La procédure peut quand même avancer pendant la trêve.
 - Coupure d'eau, de gaz ou d'électricité par le propriétaire = voie de fait, illégale.
 
 ---
@@ -81,8 +83,8 @@ Respecte cet ordre : chaque étape doit être tentée avant la suivante.
 - **Défenseur des droits** : discrimination dans l'accès au logement.
 
 ### 5. Recours judiciaire
-- **Tribunal judiciaire** (ex-TI) pour litiges locatifs.
-- En ligne via [justice.fr](https://www.justice.fr) pour saisine sans avocat jusqu'à 10 000 €.
+- **Juge des contentieux de la protection** (tribunal de proximité ou judiciaire du lieu du logement) pour les litiges locatifs, quel que soit le montant.
+- Jusqu'à 5 000 € : requête sans avocat (Cerfa 16041), après tentative de conciliation ou de médiation obligatoire ; au-delà : assignation. Timbre fiscal de 50 € (sauf aide juridictionnelle). Démarches sur [justice.fr](https://www.justice.fr).
 - Aide juridictionnelle possible sous conditions de ressources.
 
 ---
@@ -141,9 +143,9 @@ réclamerai une réduction de loyer proportionnelle à la période de trouble de
 
 | Organisme | Usage | Accès |
 |---|---|---|
-| ADIL (France) | Conseil juridique gratuit | adil.org |
-| CNL / CLCV | Associations de locataires | cnl.asso.fr |
-| Service-Public.fr | Fiches pratiques officielles | service-public.fr |
+| ADIL (France) | Conseil juridique gratuit | anil.org (annuaire des ADIL) |
+| CNL / CLCV | Associations de locataires | lacnl.com / clcv.org |
+| Service-Public.fr | Fiches pratiques officielles | service-public.gouv.fr |
 | justice.fr | Saisine en ligne tribunal | justice.fr |
 | CAF | Logement indécent, APL | caf.fr |
 | Maison de Justice | Aide gratuite de proximité | Via mairie |
@@ -153,7 +155,7 @@ réclamerai une réduction de loyer proportionnelle à la période de trouble de
 ## Garde-fous et pièges fréquents
 
 - **Ne pas envoyer de SMS comme seule preuve** : le propriétaire peut les nier. Toujours doubler d'un email ou d'un LRAR.
-- **Ne pas quitter le logement sans état des lieux de sortie** : sans lui, le propriétaire peut retenir toute la caution.
+- **Ne pas quitter le logement sans état des lieux de sortie** : sans lui, l'état du logement devient difficile à prouver ; le propriétaire doit de toute façon justifier chaque retenue (état des lieux, devis, factures).
 - **Ne pas accepter de paiement partiel sans réserves écrites** : cela peut valoir quittance.
 - **Ne pas confondre charges récupérables et charges non récupérables** : le décret du 26 août 1987 liste ce qui est imputable au locataire.
 - **Ne jamais cesser de payer le loyer sans décision judiciaire** : même en cas de litige, l'impayé crée un motif d'expulsion valable.

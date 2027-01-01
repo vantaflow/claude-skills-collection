@@ -78,7 +78,7 @@ Madame, Monsieur,
 [Contact du [date] par [moyen] — sans réponse / réponse insatisfaisante]
 
 **Fondement de ma demande**
-[Base légale : article L217-4 du Code de la consommation (garantie légale), article 1231-1 du Code civil (responsabilité contractuelle), clause X du contrat, etc.]
+[Base légale : article L217-3 du Code de la consommation (garantie légale de conformité), article 1231-1 du Code civil (responsabilité contractuelle), clause X du contrat, etc.]
 
 **Ma demande**
 Je vous demande, dans un délai de [X] jours à compter de la réception de ce courrier :
@@ -98,13 +98,13 @@ Veuillez agréer, Madame, Monsieur, l'expression de mes salutations distinguées
 
 | Situation | Texte applicable |
 |---|---|
-| Produit défectueux | Art. L217-4 à L217-14 Code conso — garantie légale 2 ans |
+| Produit défectueux | Art. L217-3 et suivants Code conso — garantie légale de conformité 2 ans (vendeur professionnel) |
 | Prestation non conforme | Art. 1217 et 1231-1 Code civil — inexécution contractuelle |
-| Remboursement refusé | Art. L224-25-22 Code conso (e-commerce), 14 jours légaux |
+| Remboursement refusé (achat à distance) | Art. L221-18 et L221-24 Code conso — rétractation 14 jours, remboursement sous 14 jours |
 | Litige bancaire | Art. L316-1 Code monétaire et financier — médiation obligatoire |
-| Employeur / travail | Art. L1237-19 Code du travail (rupture), lettres LRAR |
+| Employeur / travail | Art. L1471-1 Code du travail — 12 mois pour contester une rupture, 2 ans pour l'exécution du contrat ; lettres LRAR |
 | Copropriété | Art. 42 loi du 10 juillet 1965 |
-| Assurance | Art. L113-12 Code des assurances (résiliation), L133-2 |
+| Assurance | Art. L113-12 et L113-15-2 Code des assurances (résiliation), L114-1 (prescription 2 ans) |
 
 ---
 
@@ -116,7 +116,7 @@ Veuillez agréer, Madame, Monsieur, l'expression de mes salutations distinguées
 
 **Format numérique :**
 - Email avec demande d'accusé de lecture + confirmation de réception
-- Service type "AR24" ou "Maileva" pour recommandé électronique (valeur juridique équivalente depuis 2022)
+- Service type "AR24" ou "Maileva" pour recommandé électronique (équivalent au papier depuis le 01/01/2019, art. L100 CPCE ; un destinataire particulier doit avoir donné son accord)
 
 **Délais à surveiller :**
 - Noter la date de réception (AR) — le délai court à partir de ce jour
@@ -125,8 +125,8 @@ Veuillez agréer, Madame, Monsieur, l'expression de mes salutations distinguées
 **Recours si pas de réponse :**
 1. Médiateur sectoriel (médiation de la consommation obligatoire pour les pros)
 2. Signalement sur SignalConso (DGCCRF)
-3. Justice de proximité (< 5 000 €) ou tribunal judiciaire
-4. Associations : UFC-Que Choisir, 60 Millions de consommateurs
+3. Tribunal de proximité ou judiciaire : par requête jusqu'à 5 000 € (tentative de conciliation ou de médiation obligatoire avant), par assignation au-delà
+4. Associations : Que Choisir Ensemble (ex-UFC-Que Choisir), CLCV
 
 ---
 
