@@ -2,11 +2,14 @@
 /**
  * Génère `.claude-plugin/marketplace.json` à partir de la source.
  *
- * La marketplace publie N+1 plugins qui partagent le même dossier `skills/` :
+ * La marketplace publie N+2 plugins qui partagent le même dossier `skills/` :
  *
  *   - `claude-skills-collection` : la collection entière (rétrocompatible —
  *     c'est le nom historique, les installations existantes ne cassent pas).
  *     Aucun champ `skills` : le scan par défaut de `skills/` s'applique.
+ *
+ *   - `skills-library`    : un seul skill (`library/`) qui cherche dans les
+ *     autres et les lit à la demande, sans les charger dans le contexte.
  *
  *   - `claude-skills-<bundle>`   : un plugin par domaine, avec `source: "./"`
  *     et la liste explicite de ses dossiers. Documenté ainsi : « When several
@@ -52,6 +55,21 @@ function build() {
       keywords: ['skills', 'collection', 'all'],
       skills: ['./skills/'],
     },
+    {
+      name: 'skills-library',
+      displayName: 'Bibliothèque à la demande',
+      description: `One small skill that searches the ${total} skills of the collection and reads the right one on demand. Nothing else is loaded into the context.`,
+      version: VERSION,
+      author: AUTHOR,
+      source: './',
+      strict: false,
+      category: 'productivity',
+      homepage: REPO,
+      repository: REPO,
+      license: 'MIT',
+      keywords: ['skills', 'search', 'library', 'on-demand'],
+      skills: ['./library'],
+    },
     ...BUNDLES.map((b) => ({
       name: `claude-skills-${b.id}`,
       displayName: b.label,
@@ -72,7 +90,7 @@ function build() {
   const marketplace = {
     $schema: 'https://anthropic.com/claude-code/marketplace.schema.json',
     name: 'claude-skills-collection',
-    description: `${total} professional skills for Claude Code, published as ${BUNDLES.length} thematic bundles plus one all-in-one plugin.`,
+    description: `${total} professional skills for Claude Code, published as ${BUNDLES.length} thematic bundles, an on-demand library and one all-in-one plugin.`,
     owner: { name: AUTHOR.name, url: REPO },
     metadata: { version: VERSION },
     plugins: entries,
@@ -96,7 +114,7 @@ function build() {
   injectBundleCards(byBundle);
 
   console.log(
-    `✓ marketplace.json : 1 plugin complet (${total} skills) + ${BUNDLES.length} bundles ` +
+    `✓ marketplace.json : 1 plugin complet (${total} skills) + bibliothèque + ${BUNDLES.length} bundles ` +
       `[${BUNDLES.map((b) => `${b.id}:${byBundle[b.id].length}`).join(', ')}]`,
   );
 }

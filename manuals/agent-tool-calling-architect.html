@@ -215,7 +215,7 @@ tools = get_tools_for_task([&quot;read&quot;, &quot;web&quot;])</code></pre>
 </ul>
 <hr>
 <h3>5. Parallel tool calling</h3>
-<p>Les LLMs modernes (GPT-4o, Claude 3.5+, Gemini 1.5+) retournent plusieurs <code>tool_calls</code> en un seul tour. Exécute-les en parallèle :</p>
+<p>Les LLMs modernes (GPT-4o, Claude, Gemini 1.5+) retournent plusieurs <code>tool_calls</code> en un seul tour. Exécute-les en parallèle :</p>
 <pre><code class="lang-python">import asyncio
 
 async def dispatch_tool(tool_call) -&gt; dict:

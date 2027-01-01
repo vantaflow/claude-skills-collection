@@ -96,9 +96,9 @@ Définir la chaîne une seule fois dans la config :
 
 ```python
 MODEL_FALLBACK_CHAIN = [
-    "claude-opus-4-5",      # modèle principal
-    "claude-sonnet-4-5",    # fallback intermédiaire
-    "claude-haiku-3-5",     # fallback léger
+    "claude-opus-5-6",      # modèle principal
+    "claude-sonnet-5-6",    # fallback intermédiaire
+    "claude-haiku-5-5",     # fallback léger
 ]
 ```
 

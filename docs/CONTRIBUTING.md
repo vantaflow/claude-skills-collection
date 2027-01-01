@@ -13,7 +13,7 @@ Merci de vouloir contribuer ! Voici comment faire.
   | `skills/` | payload du plugin (nom **préfixé** par la catégorie : `dev-skills/docker-composer` → `dev-docker-composer`, pour éviter les collisions de slash-commands) | `build-skills.mjs` |
   | `manuals/` | site de documentation + `skills.index` consommé par les installeurs | `build-manuals.mjs` |
   | `docs/SKILL_CATALOG.md`, `skills.json`, bloc `CATEGORIES` du `README` | catalogues lisible et machine-lisible | `build-catalog.mjs` |
-  | `.claude-plugin/marketplace.json`, blocs `BUNDLES` du `README` et de `index.html` | les 7 bundles + le plugin complet | `build-marketplace.mjs` |
+  | `.claude-plugin/marketplace.json`, blocs `BUNDLES` du `README` et de `index.html` | la bibliothèque, les 7 bundles et le plugin complet | `build-marketplace.mjs` |
 
 > `.claude-plugin/plugin.json` **ne doit pas exister**. Les entrées de `marketplace.json` sont en `strict: false` : elles portent toutes les métadonnées. La simple présence d'un `plugin.json` à la racine fait échouer le chargement de **tous** les plugins avec « conflicting manifests » (le scan implicite de `skills/` compte comme composant déclaré). `build-marketplace.mjs` échoue si le fichier réapparaît.
 
@@ -41,6 +41,7 @@ La CI (`.github/workflows/validate.yml`) rejoue check + tests + build et **écho
 | Corps vide, ou trop long pour le budget de contexte | > 500 lignes |
 | Deux skills avec la **même** description, ou collision de nom public | erreur |
 | Ressource embarquée (`./references/…`, `./assets/…`) introuvable | erreur |
+| Guillemet non fermé dans la description (les déclencheurs suivants sont mal lus) | erreur |
 | Compteur de skills désynchronisé (`README`, `index.html`, `package.json`, manifestes du plugin) | erreur |
 
 Les avertissements (description peu descriptive, aucun déclencheur cité, corps très court, CRLF, espaces en fin de ligne) ne bloquent pas la CI mais doivent être traités. La collection est actuellement à **zéro avertissement** : gardons-la comme ça.

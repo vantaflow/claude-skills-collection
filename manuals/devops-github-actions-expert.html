@@ -179,7 +179,7 @@ cp -r claude-skills-collection/skills/devops-github-actions-expert ~/.claude/ski
 </ul>
 <p>   # Attester la provenance du build    permissions:      id-token: write      attestations: write    steps:</p>
 <ul>
-<li>uses: actions/attest-build-provenance@v2</li>
+<li>uses: actions/attest-build-provenance@v4</li>
 </ul>
 <p>       with:          subject-path: dist/app.tar.gz    ```</p>
 <ol>
@@ -199,11 +199,11 @@ cp -r claude-skills-collection/skills/devops-github-actions-expert ~/.claude/ski
 <p>     run: npm run test:backend</p>
 <p>   # Partager des artifacts entre jobs</p>
 <ul>
-<li>uses: actions/upload-artifact@v4</li>
+<li>uses: actions/upload-artifact@v7</li>
 </ul>
 <p>     with:        name: dist        path: dist/        retention-days: 1    ```</p>
 <h2>Anti-patterns et pièges</h2>
-<table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Correction</th></tr></thead><tbody><tr><td><code>uses: actions/checkout@v4</code> (tag mutable)</td><td>Supply chain attack</td><td>Épingler sur le SHA du commit</td></tr><tr><td><code>permissions: write-all</code> global</td><td>Élévation de privilèges</td><td>Déclarer seulement les permissions nécessaires par job</td></tr><tr><td>Secrets affichés dans les <code>run</code></td><td>Fuite dans les logs</td><td>Injecter via <code>env:</code> jamais via <code>${{ secrets.X }}</code> dans les commandes shell</td></tr><tr><td><code>continue-on-error: true</code> sans logging</td><td>Masquer des défaillances silencieuses</td><td>Utiliser avec un step de reporting explicite</td></tr><tr><td>Pas de <code>timeout-minutes</code></td><td>Job bloqué indéfiniment = facture</td><td>Toujours fixer un timeout (par défaut GitHub : 6h)</td></tr><tr><td>Stocker des credentials dans les variables (vars)</td><td>Exposition accidentelle</td><td>Vars = config publique, secrets = credentials</td></tr><tr><td>Concurrence non gérée sur déploiements</td><td>Double déploiement</td><td>Utiliser <code>concurrency</code> avec <code>cancel-in-progress: true</code></td></tr></tbody></table>
+<table><thead><tr><th>Anti-pattern</th><th>Risque</th><th>Correction</th></tr></thead><tbody><tr><td><code>uses: actions/checkout@v7</code> (tag mutable)</td><td>Supply chain attack</td><td>Épingler sur le SHA du commit</td></tr><tr><td><code>permissions: write-all</code> global</td><td>Élévation de privilèges</td><td>Déclarer seulement les permissions nécessaires par job</td></tr><tr><td>Secrets affichés dans les <code>run</code></td><td>Fuite dans les logs</td><td>Injecter via <code>env:</code> jamais via <code>${{ secrets.X }}</code> dans les commandes shell</td></tr><tr><td><code>continue-on-error: true</code> sans logging</td><td>Masquer des défaillances silencieuses</td><td>Utiliser avec un step de reporting explicite</td></tr><tr><td>Pas de <code>timeout-minutes</code></td><td>Job bloqué indéfiniment = facture</td><td>Toujours fixer un timeout (par défaut GitHub : 6h)</td></tr><tr><td>Stocker des credentials dans les variables (vars)</td><td>Exposition accidentelle</td><td>Vars = config publique, secrets = credentials</td></tr><tr><td>Concurrence non gérée sur déploiements</td><td>Double déploiement</td><td>Utiliser <code>concurrency</code> avec <code>cancel-in-progress: true</code></td></tr></tbody></table>
 <pre><code class="lang-yaml"># Gestion de la concurrence pour les déploiements
 concurrency:
   group: deploy-${{ github.ref }}

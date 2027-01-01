@@ -1,6 +1,6 @@
 ---
 name: browser-agent-builder
-description: Construction d'agents de navigation web autonomes incluant scraping intelligent, interaction DOM et gestion de sessions. Se déclenche avec "browser agent", "agent navigateur", "agent web autonome", "Puppeteer agent", "Playwright agent. Also triggers on "web browsing agent", "autonomous scraping agent".
+description: Construction d'agents de navigation web autonomes incluant scraping intelligent, interaction DOM et gestion de sessions. Se déclenche avec "browser agent", "agent navigateur", "agent web autonome", "Puppeteer agent", "Playwright agent". Also triggers on "web browsing agent", "autonomous scraping agent".
 ---
 
 # Browser Agent Builder
@@ -79,8 +79,8 @@ async function describePageAndAct(page: Page): Promise<string> {
   const b64 = screenshot.toString('base64')
 
   const response = await client.messages.create({
-    model: 'claude-sonnet-4-6',
-    max_tokens: 512,
+    model: 'claude-sonnet-5-6',
+    max_tokens: 4096,
     messages: [{
       role: 'user',
       content: [
@@ -89,7 +89,8 @@ async function describePageAndAct(page: Page): Promise<string> {
       ]
     }]
   })
-  return (response.content[0] as any).text
+  const text = response.content.find((b) => b.type === 'text')
+  return text?.type === 'text' ? text.text : ''
 }
 ```
 

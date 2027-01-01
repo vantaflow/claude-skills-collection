@@ -10,8 +10,8 @@ description: Adapte un prompt d'un modèle/plateforme à un autre en préservant
 ### Étape 1 — Collecte des infos
 
 Demander si absent :
-- **Modèle source** (ex. `gpt-4o`, `claude-3-5-sonnet`, `midjourney v6`, `gemini-1.5-pro`)
-- **Modèle cible** (ex. `claude-opus-4`, `dall-e-3`, `gpt-4.1`)
+- **Modèle source** (ex. `gpt-4o`, `claude-sonnet-5-6`, `midjourney v6`, `gemini-1.5-pro`)
+- **Modèle cible** (ex. `claude-opus-5-6`, `dall-e-3`, `gpt-4.1`)
 - **Prompt original complet** — system prompt + user message séparés si applicable
 - **Contexte d'usage** (API directe, playground, intégration applicative)
 
@@ -49,7 +49,7 @@ Vous êtes un assistant expert en synthèse.
 - Remplacer les instructions implicites par des contraintes XML explicites
 - Séparer `role`, `context`, `task`, `output_format` en balises distinctes
 - Supprimer les tournures "You must never…" → préférer "Faites X" (positif)
-- `temperature=0` GPT ≈ `temperature=0` Claude (échelles identiques 0–1)
+- `temperature` : à retirer, les modèles Claude actuels la refusent (erreur 400). Remplacer par une consigne de ton, ou une sortie structurée
 
 #### Claude → GPT
 ```
@@ -105,8 +105,8 @@ Exemple de bloc livrable :
 ```python
 # Claude API
 response = client.messages.create(
-    model="claude-opus-4-5",
-    max_tokens=1024,
+    model="claude-opus-5-6",
+    max_tokens=16000,
     system="<role>Expert en synthèse</role>",
     messages=[{"role": "user", "content": "<task>Résumez : {{text}}</task>"}]
 )
@@ -118,7 +118,7 @@ response = client.messages.create(
 
 Signaler systématiquement :
 - **Fonctionnalités perdues** (ex. vision GPT-4V → pas de vision en mode text-only Claude)
-- **Fonctionnalités gagnées** (ex. contexte 200k Claude vs 128k GPT)
+- **Fonctionnalités gagnées** (ex. contexte 1M Claude vs 128k GPT)
 - **Comportements différents** : ton par défaut, verbosité, format JSON natif
 - **Paramètres à ajuster** : `top_p`, `temperature`, seeds image
 - **Tests recommandés** : 3 à 5 inputs représentatifs avant de valider la migration
@@ -144,7 +144,7 @@ Signaler systématiquement :
 | Source | Cible | Effort | Notes |
 |---|---|---|---|
 | GPT-4o | Claude Opus/Sonnet | Faible | Structurer en XML, gain sur longs contextes |
-| Claude 3.x | GPT-4.1 | Faible | Aplatir XML → Markdown |
+| Claude 5.x | GPT-4.1 | Faible | Aplatir XML → Markdown |
 | Midjourney v6 | DALL-E 3 | Moyen | Perte des paramètres fins de style |
 | Midjourney v6 | Flux / SD 3.5 | Moyen | Nécessite prompt négatif |
 | GPT-4o | Gemini 1.5/2.0 | Faible | Adapter `system` → `system_instruction` |

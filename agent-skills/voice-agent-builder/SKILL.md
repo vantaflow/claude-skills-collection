@@ -32,7 +32,7 @@ Micro → VAD → STT (stream) → LLM (stream) → TTS (stream) → Haut-parleu
 **Stack recommandée 2026 pour démarrer vite :**
 - Plateforme voix : **Vapi** (gère WebRTC/PSTN, VAD, barge-in, SIP nativement)
 - STT : **Deepgram Nova-3** (streaming, < 300 ms first byte, FR/EN)
-- LLM : **GPT-4o / Claude 3.5 Sonnet** (streaming obligatoire)
+- LLM : **GPT-4o / Claude Haiku 5.5** (streaming obligatoire)
 - TTS : **ElevenLabs Turbo v2.5** ou **OpenAI TTS-1**
 
 ---
@@ -163,7 +163,7 @@ curl -X POST https://api.vapi.ai/call/phone \
     "phoneNumberId": "xxx",
     "customer": {"number": "+33600000000"},
     "assistant": {
-      "model": {"provider": "anthropic", "model": "claude-sonnet-4-5"},
+      "model": {"provider": "anthropic", "model": "claude-haiku-5-5"},
       "voice": {"provider": "elevenlabs", "voiceId": "yyy"},
       "firstMessage": "Bonjour, je suis votre assistant vocal.",
       "silenceTimeoutSeconds": 5

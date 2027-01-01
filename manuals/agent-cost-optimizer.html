@@ -122,30 +122,31 @@ def call_with_cost_log(messages, model, system=&quot;&quot;):
           f&quot;latency_ms={int((time.time()-t0)*1000)}&quot;)
     return resp</code></pre>
 <p>Tarifs 2026 indicatifs (vérifier <a href="https://anthropic.com/pricing" target="_blank" rel="noopener">anthropic.com/pricing</a>) :</p>
-<table><thead><tr><th>Modèle</th><th>Input / 1M tokens</th><th>Output / 1M tokens</th></tr></thead><tbody><tr><td>claude-haiku-3-5</td><td>$0.80</td><td>$4.00</td></tr><tr><td>claude-sonnet-4</td><td>$3.00</td><td>$15.00</td></tr><tr><td>claude-opus-4</td><td>$15.00</td><td>$75.00</td></tr><tr><td>gpt-4o-mini</td><td>$0.15</td><td>$0.60</td></tr><tr><td>gemini-2.0-flash</td><td>$0.10</td><td>$0.40</td></tr></tbody></table>
+<table><thead><tr><th>Modèle</th><th>Input / 1M tokens</th><th>Output / 1M tokens</th></tr></thead><tbody><tr><td>claude-haiku-5-5 (prompt ≤ 100 k tokens)</td><td>$0.10</td><td>$0.50</td></tr><tr><td>claude-sonnet-5-6</td><td>$2.00</td><td>$10.00</td></tr><tr><td>claude-opus-5-6</td><td>$4.00</td><td>$20.00</td></tr><tr><td>gpt-4o-mini</td><td>$0.15</td><td>$0.60</td></tr><tr><td>gemini-2.0-flash</td><td>$0.10</td><td>$0.40</td></tr></tbody></table>
 <p><strong>Critère de décision</strong> : si le coût médian par requête &gt; $0.02, optimiser en priorité. Si variance &gt; 10×, le routing est le levier le plus impactant.</p>
 <hr>
 <h3>Étape 2 — Model routing (levier le plus rapide)</h3>
 <p>Router chaque tâche vers le modèle le moins cher capable de la traiter.</p>
 <pre><code class="lang-python">ROUTING_RULES = {
-    &quot;simple&quot;:   &quot;claude-haiku-3-5&quot;,   # classification, extraction, reformulation
-    &quot;moderate&quot;: &quot;claude-sonnet-4&quot;,    # raisonnement, synthèse, code standard
-    &quot;complex&quot;:  &quot;claude-opus-4&quot;,      # architecture, décisions critiques, audit
+    &quot;simple&quot;:   &quot;claude-haiku-5-5&quot;,   # classification, extraction, reformulation
+    &quot;moderate&quot;: &quot;claude-sonnet-5-6&quot;,  # raisonnement, synthèse, code standard
+    &quot;complex&quot;:  &quot;claude-opus-5-6&quot;,    # architecture, décisions critiques, audit
 }
 
 def classify_task(prompt: str) -&gt; str:
     &quot;&quot;&quot;Classifier cheap (Haiku) pour décider du modèle à utiliser.&quot;&quot;&quot;
     resp = client.messages.create(
-        model=&quot;claude-haiku-3-5&quot;, max_tokens=10,
+        model=&quot;claude-haiku-5-5&quot;, max_tokens=10,
+        thinking={&quot;type&quot;: &quot;disabled&quot;},  # sinon la réflexion consomme les 10 tokens
         messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;:
             f&quot;Complexity of this task (simple/moderate/complex):\n{prompt[:300]}&quot;}]
     )
-    return resp.content[0].text.strip().lower()
+    return next(b.text for b in resp.content if b.type == &quot;text&quot;).strip().lower()
 
 def route(prompt: str):
     level = classify_task(prompt)
-    return ROUTING_RULES.get(level, &quot;claude-sonnet-4&quot;)</code></pre>
-<blockquote>Règle : le coût du classifier doit être &lt; 5 % du coût économisé. Haiku à $0.80/M tokens convient parfaitement.</blockquote>
+    return ROUTING_RULES.get(level, &quot;claude-sonnet-5-6&quot;)</code></pre>
+<blockquote>Règle : le coût du classifier doit être &lt; 5 % du coût économisé. Haiku à $0.10/M tokens convient parfaitement.</blockquote>
 <hr>
 <h3>Étape 3 — Prompt optimization</h3>
 <p>Compacter sans dégrader la qualité :</p>
@@ -168,7 +169,7 @@ Réponds UNIQUEMENT en JSON valide. Schéma: {&quot;answer&quot;: str, &quot;con
 <h3>Étape 4 — Prompt caching (Anthropic natif)</h3>
 <p>Économie immédiate sur les requêtes avec system prompt identique (jusqu'à <strong>90 % de réduction</strong> sur les tokens en cache).</p>
 <pre><code class="lang-python">response = client.messages.create(
-    model=&quot;claude-sonnet-4&quot;,
+    model=&quot;claude-sonnet-5-6&quot;,
     max_tokens=1024,
     system=[{
         &quot;type&quot;: &quot;text&quot;,
@@ -184,18 +185,18 @@ Réponds UNIQUEMENT en JSON valide. Schéma: {&quot;answer&quot;: str, &quot;con
 <p>Chaque token dans le contexte est facturé à chaque appel.</p>
 <pre><code class="lang-python">MAX_CONTEXT_TOKENS = 4000  # seuil avant résumé
 
-def maybe_summarize(messages: list, model=&quot;claude-haiku-3-5&quot;) -&gt; list:
+def maybe_summarize(messages: list, model=&quot;claude-haiku-5-5&quot;) -&gt; list:
     total = sum(len(m[&quot;content&quot;].split()) * 1.3 for m in messages)  # estimation rapide
     if total &lt; MAX_CONTEXT_TOKENS:
         return messages
     # Résumer les messages anciens (garder les 4 derniers intacts)
     to_summarize = messages[:-4]
     summary_resp = client.messages.create(
-        model=model, max_tokens=300,
+        model=model, max_tokens=300, thinking={&quot;type&quot;: &quot;disabled&quot;},
         messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;:
             &quot;Résume en 200 mots max:\n&quot; + &quot;\n&quot;.join(m[&quot;content&quot;] for m in to_summarize)}]
     )
-    return [{&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: &quot;[Résumé] &quot; + summary_resp.content[0].text}] + messages[-4:]</code></pre>
+    return [{&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: &quot;[Résumé] &quot; + next(b.text for b in summary_resp.content if b.type == &quot;text&quot;)}] + messages[-4:]</code></pre>
 <p>Stratégies complémentaires :</p>
 <ul>
 <li><strong>RAG</strong> : injecter uniquement les chunks pertinents (top-k = 3 à 5) plutôt que tout le document.</li>
@@ -213,9 +214,9 @@ def cached_llm_call(prompt: str, model: str) -&gt; str:
     key = hashlib.sha256(f&quot;{model}:{prompt}&quot;.encode()).hexdigest()
     if key in cache:
         return cache[key]
-    result = client.messages.create(model=model, max_tokens=512,
+    result = client.messages.create(model=model, max_tokens=4096,
         messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: prompt}])
-    text = result.content[0].text
+    text = next(b.text for b in result.content if b.type == &quot;text&quot;)
     cache[key] = text
     return text</code></pre>
 <ul>
@@ -231,9 +232,11 @@ curl https://api.anthropic.com/v1/messages/batches \
   -H &quot;anthropic-version: 2023-06-01&quot; \
   -d '{
     &quot;requests&quot;: [
-      {&quot;custom_id&quot;: &quot;task-1&quot;, &quot;params&quot;: {&quot;model&quot;: &quot;claude-haiku-3-5&quot;, &quot;max_tokens&quot;: 256,
+      {&quot;custom_id&quot;: &quot;task-1&quot;, &quot;params&quot;: {&quot;model&quot;: &quot;claude-haiku-5-5&quot;, &quot;max_tokens&quot;: 256,
+        &quot;thinking&quot;: {&quot;type&quot;: &quot;disabled&quot;},
         &quot;messages&quot;: [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;Classe ce texte: ...&quot;}]}},
-      {&quot;custom_id&quot;: &quot;task-2&quot;, &quot;params&quot;: {&quot;model&quot;: &quot;claude-haiku-3-5&quot;, &quot;max_tokens&quot;: 256,
+      {&quot;custom_id&quot;: &quot;task-2&quot;, &quot;params&quot;: {&quot;model&quot;: &quot;claude-haiku-5-5&quot;, &quot;max_tokens&quot;: 256,
+        &quot;thinking&quot;: {&quot;type&quot;: &quot;disabled&quot;},
         &quot;messages&quot;: [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;Résume: ...&quot;}]}}
     ]
   }'</code></pre>

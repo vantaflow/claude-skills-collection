@@ -53,12 +53,12 @@ my-agent/
 name: my-data-analyst
 version: 1.2.0
 description: Analyse des fichiers CSV et génère des rapports visuels.
-author: 76207730+vantaflow@users.noreply.github.com
+author: equipe-data
 license: MIT
 category: data
 tags: [csv, analysis, reporting]
 runtime:
-  model: claude-sonnet-4-6
+  model: claude-sonnet-5-6
   max_tokens: 4096
 permissions:
   network: false

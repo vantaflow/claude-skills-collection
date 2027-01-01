@@ -186,7 +186,7 @@ jobs:
   unit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: pip install -r requirements-test.txt
       - run: pytest tests/unit/ -x --tb=short          # bloquant, rapide
 

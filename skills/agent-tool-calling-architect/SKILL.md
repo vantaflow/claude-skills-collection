@@ -154,7 +154,7 @@ tools = get_tools_for_task(["read", "web"])
 
 ### 5. Parallel tool calling
 
-Les LLMs modernes (GPT-4o, Claude 3.5+, Gemini 1.5+) retournent plusieurs `tool_calls` en un seul tour. Exécute-les en parallèle :
+Les LLMs modernes (GPT-4o, Claude, Gemini 1.5+) retournent plusieurs `tool_calls` en un seul tour. Exécute-les en parallèle :
 
 ```python
 import asyncio

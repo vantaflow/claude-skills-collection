@@ -154,13 +154,13 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.9.0"
       - run: terraform init
       - run: terraform plan -out=tfplan
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tfplan
           path: tfplan
@@ -169,7 +169,7 @@ jobs:
     needs: plan
     environment: production   # gate d'approbation manuelle
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: tfplan }
       - run: terraform apply tfplan
 ```

@@ -16,8 +16,8 @@ Conçois un agent de support client autonome qui répond aux questions fréquent
 | Orchestration | LangGraph, Rasa Pro, CrewAI |
 | RAG | LlamaIndex + pgvector, Weaviate, Pinecone |
 | Embeddings | `text-embedding-3-small` (OpenAI), Cohere `embed-v4` |
-| LLM réponse rapide | Claude Haiku 3.5 |
-| LLM question complexe | Claude Sonnet 4 |
+| LLM réponse rapide | Claude Haiku 5.5 |
+| LLM question complexe | Claude Sonnet 5.6 |
 | CRM/Ticketing | Zendesk, Intercom, Freshdesk, HubSpot |
 | Canaux | Chat web, Email (Sendgrid), WhatsApp Business, Slack B2B |
 

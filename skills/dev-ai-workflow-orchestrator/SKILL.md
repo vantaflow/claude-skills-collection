@@ -195,11 +195,11 @@ from anthropic import Anthropic
 
 client = Anthropic()
 response = client.messages.create(
-    model="claude-opus-4-5",
+    model="claude-opus-5-6",
     system=[{"type": "text", "text": long_system_prompt,
              "cache_control": {"type": "ephemeral"}}],
     messages=[{"role": "user", "content": user_query}],
-    max_tokens=1024,
+    max_tokens=16000,
 )
 ```
 

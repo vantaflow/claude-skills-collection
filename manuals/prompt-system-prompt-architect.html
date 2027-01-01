@@ -98,7 +98,7 @@ cp -r claude-skills-collection/skills/prompt-system-prompt-architect ~/.claude/s
 <h1>System Prompt Architect</h1>
 <h2>Étape 1 — Recueil du contexte (obligatoire)</h2>
 <p>Avant toute rédaction, collecter :</p>
-<table><thead><tr><th>Question</th><th>Exemples de réponses</th></tr></thead><tbody><tr><td>Type d'app</td><td>chatbot support, agent de code, assistant RH, copilote IDE</td></tr><tr><td>Modèle cible</td><td>Claude 3.x, GPT-4o, Gemini 2.x, Mistral, local (llama3)</td></tr><tr><td>Utilisateurs</td><td>clients grand public, développeurs internes, agents automatisés</td></tr><tr><td>Ton souhaité</td><td>formel, technique, empathique, neutre</td></tr><tr><td>Outils disponibles</td><td>search, code_exec, RAG, DB, aucun</td></tr><tr><td>Données sensibles</td><td>PII, contrats, données médicales, code propriétaire</td></tr><tr><td>Contraintes légales</td><td>RGPD, HIPAA, PCI-DSS, disclaimers requis</td></tr></tbody></table>
+<table><thead><tr><th>Question</th><th>Exemples de réponses</th></tr></thead><tbody><tr><td>Type d'app</td><td>chatbot support, agent de code, assistant RH, copilote IDE</td></tr><tr><td>Modèle cible</td><td>Claude 5.x, GPT-4o, Gemini 2.x, Mistral, local (llama3)</td></tr><tr><td>Utilisateurs</td><td>clients grand public, développeurs internes, agents automatisés</td></tr><tr><td>Ton souhaité</td><td>formel, technique, empathique, neutre</td></tr><tr><td>Outils disponibles</td><td>search, code_exec, RAG, DB, aucun</td></tr><tr><td>Données sensibles</td><td>PII, contrats, données médicales, code propriétaire</td></tr><tr><td>Contraintes légales</td><td>RGPD, HIPAA, PCI-DSS, disclaimers requis</td></tr></tbody></table>
 <p>Si l'utilisateur n'a pas fourni ces éléments, poser les questions avant de rédiger.</p>
 <hr>
 <h2>Étape 2 — Structure du system prompt</h2>
@@ -230,12 +230,13 @@ test_cases = [
 
 for prompt in test_cases:
     resp = client.messages.create(
-        model=&quot;claude-opus-4-5&quot;,
-        max_tokens=512,
+        model=&quot;claude-opus-5-6&quot;,
+        max_tokens=4096,
         system=SYSTEM,
         messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: prompt}]
     )
-    print(f&quot;Q: {prompt}\nA: {resp.content[0].text}\n{'—'*40}&quot;)</code></pre>
+    answer = next(b.text for b in resp.content if b.type == &quot;text&quot;)
+    print(f&quot;Q: {prompt}\nA: {answer}\n{'—'*40}&quot;)</code></pre>
 <hr>
 <h2>Étape 6 — Anti-patterns et garde-fous</h2>
 <h3>Anti-patterns fréquents</h3>

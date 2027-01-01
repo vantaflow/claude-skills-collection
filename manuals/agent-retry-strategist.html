@@ -149,9 +149,9 @@ def classify_error(error: Exception) -&gt; str:
 <h3>Étape 5 — Model fallback chain</h3>
 <p>Définir la chaîne une seule fois dans la config :</p>
 <pre><code class="lang-python">MODEL_FALLBACK_CHAIN = [
-    &quot;claude-opus-4-5&quot;,      # modèle principal
-    &quot;claude-sonnet-4-5&quot;,    # fallback intermédiaire
-    &quot;claude-haiku-3-5&quot;,     # fallback léger
+    &quot;claude-opus-5-6&quot;,      # modèle principal
+    &quot;claude-sonnet-5-6&quot;,    # fallback intermédiaire
+    &quot;claude-haiku-5-5&quot;,     # fallback léger
 ]</code></pre>
 <p>Basculer vers le suivant à chaque échec consécutif. Journaliser le changement de modèle.</p>
 <h3>Étape 6 — Tool fallback</h3>

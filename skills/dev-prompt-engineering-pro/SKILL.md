@@ -112,34 +112,38 @@ import anthropic
 
 client = anthropic.Anthropic()
 
+def text_of(response) -> str:
+    """Texte de la réponse : un bloc de réflexion peut le précéder."""
+    return next(b.text for b in response.content if b.type == "text")
+
 def chain(topic: str) -> str:
     # Étape 1 : plan
-    outline = client.messages.create(
-        model="claude-sonnet-4-5",
-        max_tokens=512,
+    outline = text_of(client.messages.create(
+        model="claude-sonnet-5-6",
+        max_tokens=4096,
         messages=[{"role": "user", "content": f"Crée un plan en 5 parties pour : {topic}"}]
-    ).content[0].text
+    ))
 
     # Étape 2 : rédaction de chaque section
     sections = []
     for part in outline.split("\n"):
         if not part.strip():
             continue
-        section = client.messages.create(
-            model="claude-sonnet-4-5",
-            max_tokens=1024,
+        section = text_of(client.messages.create(
+            model="claude-sonnet-5-6",
+            max_tokens=4096,
             messages=[{"role": "user", "content":
                 f"Plan complet :\n{outline}\n\nRédige uniquement cette partie : {part}"}]
-        ).content[0].text
+        ))
         sections.append(section)
 
     # Étape 3 : assemblage
-    return client.messages.create(
-        model="claude-sonnet-4-5",
-        max_tokens=2048,
+    return text_of(client.messages.create(
+        model="claude-sonnet-5-6",
+        max_tokens=8192,
         messages=[{"role": "user", "content":
             f"Assemble et harmonise ces sections en supprimant les redondances :\n\n{'---'.join(sections)}"}]
-    ).content[0].text
+    ))
 ```
 
 ---
@@ -196,7 +200,7 @@ prompt = """Analyse ce code et retourne :
 Code : {code}"""
 
 response = client.messages.create(...)
-bugs = re.search(r"<bugs>(.*?)</bugs>", response.content[0].text, re.DOTALL).group(1)
+bugs = re.search(r"<bugs>(.*?)</bugs>", text_of(response), re.DOTALL).group(1)
 ```
 
 ---
@@ -238,8 +242,8 @@ prompts/
 
 | Modèle | Points forts | Contexte | Coût approx. |
 |---|---|---|---|
-| Claude Sonnet 4.5 | Code, raisonnement long, XML | 200K | $3/1M tokens input |
-| Claude Opus 4 | Tâches très complexes, agentic | 200K | $15/1M tokens input |
+| Claude Sonnet 5.6 | Code, raisonnement long, XML | 1M | $2/1M tokens input |
+| Claude Opus 5.6 | Tâches très complexes, agentic | 1M | $4/1M tokens input |
 | GPT-4o | JSON natif, multimodal, outil calling | 128K | $2.50/1M tokens input |
 | Gemini 2.0 Flash | Vitesse, contexte massif | 1M | $0.10/1M tokens input |
 | Llama 3.3 70B (local) | Gratuit, confidentiel, via Ollama | 128K | coût GPU |

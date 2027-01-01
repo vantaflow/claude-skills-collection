@@ -99,7 +99,7 @@ cp -r claude-skills-collection/skills/prompt-mega-prompt-builder ~/.claude/skill
 <h2>Workflow</h2>
 <h3>Étape 1 — Recueil des paramètres</h3>
 <p>Avant d'écrire quoi que ce soit, extraire :</p>
-<table><thead><tr><th>Paramètre</th><th>Question clé</th></tr></thead><tbody><tr><td><strong>LLM cible</strong></td><td>GPT-4o, Claude 3.x, Gemini, local ?</td></tr><tr><td><strong>Objectif principal</strong></td><td>Une seule phrase : &quot;Le LLM doit…&quot;</td></tr><tr><td><strong>Audience finale</strong></td><td>Qui lit la sortie (dev, client, outil automatisé) ?</td></tr><tr><td><strong>Format de sortie</strong></td><td>JSON, Markdown, texte libre, bullet list…</td></tr><tr><td><strong>Ton</strong></td><td>Expert, pédagogique, neutre, concis ?</td></tr><tr><td><strong>Contraintes dures</strong></td><td>Longueur max, langue, ce qui est interdit</td></tr><tr><td><strong>Réutilisabilité</strong></td><td>Prompt one-shot ou template avec variables ?</td></tr></tbody></table>
+<table><thead><tr><th>Paramètre</th><th>Question clé</th></tr></thead><tbody><tr><td><strong>LLM cible</strong></td><td>GPT-4o, Claude 5.x, Gemini, local ?</td></tr><tr><td><strong>Objectif principal</strong></td><td>Une seule phrase : &quot;Le LLM doit…&quot;</td></tr><tr><td><strong>Audience finale</strong></td><td>Qui lit la sortie (dev, client, outil automatisé) ?</td></tr><tr><td><strong>Format de sortie</strong></td><td>JSON, Markdown, texte libre, bullet list…</td></tr><tr><td><strong>Ton</strong></td><td>Expert, pédagogique, neutre, concis ?</td></tr><tr><td><strong>Contraintes dures</strong></td><td>Longueur max, langue, ce qui est interdit</td></tr><tr><td><strong>Réutilisabilité</strong></td><td>Prompt one-shot ou template avec variables ?</td></tr></tbody></table>
 <p>Si plusieurs paramètres sont ambigus, poser les questions groupées en une seule fois.</p>
 <hr>
 <h3>Étape 2 — Choix de l'architecture</h3>
@@ -168,7 +168,7 @@ CODE = {{code_python}}</code></pre>
 <pre><code class="lang-python"># Exemple d'usage programmatique (Python)
 template = open(&quot;prompt.md&quot;).read()
 prompt = template.replace(&quot;{{code_python}}&quot;, code_to_review)
-response = client.messages.create(model=&quot;claude-opus-4-5&quot;, messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: prompt}])</code></pre>
+response = client.messages.create(model=&quot;claude-opus-5-6&quot;, max_tokens=16000, messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: prompt}])</code></pre>
 <pre><code class="lang-bash"># Substitution simple en shell
 sed 's/{{code_python}}/'&quot;$(cat myfile.py)&quot;'/g' prompt.md | pbcopy</code></pre>
 <hr>
@@ -176,7 +176,7 @@ sed 's/{{code_python}}/'&quot;$(cat myfile.py)&quot;'/g' prompt.md | pbcopy</cod
 <p>Livrer systématiquement avec le prompt :</p>
 <ol>
 <li><strong>Variables à remplir</strong> : liste avec format attendu pour chaque <code>{{placeholder}}</code></li>
-<li><strong>Paramètres LLM recommandés</strong> : temperature (0.0–0.3 pour tâches factuelles, 0.7–1.0 pour créatif), max_tokens</li>
+<li><strong>Paramètres LLM recommandés</strong> : temperature (0.0–0.3 pour tâches factuelles, 0.7–1.0 pour créatif ; non accepté par les modèles Claude actuels), max_tokens</li>
 <li><strong>Test rapide</strong> : un exemple d'input minimal pour vérifier que le prompt fonctionne</li>
 <li><strong>Points d'adaptation</strong> : quelles sections modifier selon le contexte</li>
 </ol>
@@ -186,7 +186,7 @@ sed 's/{{code_python}}/'&quot;$(cat myfile.py)&quot;'/g' prompt.md | pbcopy</cod
 <table><thead><tr><th>Anti-pattern</th><th>Problème</th><th>Correction</th></tr></thead><tbody><tr><td>Instructions contradictoires</td><td>Le LLM choisit arbitrairement</td><td>Revoir la logique, une seule règle par cas</td></tr><tr><td>Surcontraindre sans exemples</td><td>Résultat trop rigide ou mauvais</td><td>Ajouter 1-2 few-shot examples</td></tr><tr><td>Prompt &gt; 4 000 tokens sans nécessité</td><td>Coût élevé, distraction du modèle</td><td>Découper en prompts chaînés</td></tr><tr><td><code>[RÔLE]</code> vague (&quot;Tu es un assistant utile&quot;)</td><td>Aucun guidage de comportement</td><td>Préciser domaine + niveau d'expertise</td></tr><tr><td>Instructions en langage naturel flou</td><td>Interprétations variables</td><td>Utiliser des listes numérotées + mots-clés</td></tr><tr><td>Mélanger langue FR/EN dans les instructions</td><td>Confusion du modèle</td><td>Choisir une langue, termes techniques EN OK</td></tr><tr><td>Pas de <code>[CONTRAINTES]</code></td><td>Dérives, hallucinations, verbosité</td><td>Toujours lister 3-5 interdits explicites</td></tr></tbody></table>
 <h3>Pièges spécifiques 2025-2026</h3>
 <ul>
-<li><strong>Context window</strong> : Claude 3.x / GPT-4o supportent 128k–200k tokens, mais la précision décline au-delà de 50k tokens d'input ; éviter de coller des fichiers entiers si non nécessaire.</li>
+<li><strong>Context window</strong> : GPT-4o supporte 128k tokens, Claude 5.x jusqu'à 1M, mais la précision décline au-delà de 50k tokens d'input ; éviter de coller des fichiers entiers si non nécessaire.</li>
 <li><strong>System vs User prompt</strong> : les instructions de comportement stables vont dans le <code>system prompt</code>, le contenu variable dans le <code>user prompt</code>.</li>
 <li><strong>Few-shot ordering</strong> : placer les exemples les plus représentatifs en dernier (effet de récence).</li>
 <li><strong>JSON mode</strong> : si la sortie doit être du JSON strict, activer le mode <code>response_format: {type: &quot;json_object&quot;}</code> côté API plutôt que de l'imposer via le prompt seul.</li>

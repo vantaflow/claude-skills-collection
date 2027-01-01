@@ -84,7 +84,7 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center;color:v
 <p style="margin-top:.8rem;color:var(--text-muted);font-size:.9rem">Ou tapez <code style="font-family:'JetBrains Mono',monospace;font-size:.82em">/testing-selenium-guide</code> dans une session Claude Code, ou décrivez simplement votre besoin — le skill se déclenche automatiquement via le <a href="https://github.com/vantaflow/claude-skills-collection/tree/main/agent-skills/skill-router">skill-router</a>.</p>
 </div>
 
-<div class="panel"><h2>🔑 Déclencheurs automatiques</h2><p style="color:var(--text-muted);font-size:.9rem;margin-bottom:.8rem">Le skill s'active automatiquement quand votre demande contient :</p><div class="triggers"><span class="trigger">Selenium</span><span class="trigger">WebDriver</span><span class="trigger">test automatisé</span><span class="trigger">Page Object Model</span><span class="trigger">Selenium Grid. Also triggers on</span></div></div>
+<div class="panel"><h2>🔑 Déclencheurs automatiques</h2><p style="color:var(--text-muted);font-size:.9rem;margin-bottom:.8rem">Le skill s'active automatiquement quand votre demande contient :</p><div class="triggers"><span class="trigger">Selenium</span><span class="trigger">WebDriver</span><span class="trigger">test automatisé</span><span class="trigger">Page Object Model</span><span class="trigger">Selenium Grid</span><span class="trigger">flaky UI tests</span></div></div>
 
 <div class="panel">
 <h2>📦 Installation manuelle</h2>
@@ -310,14 +310,14 @@ jobs:
   selenium:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: &quot;3.12&quot; }
       - run: pip install -r requirements.txt
       - run: pytest tests/ --html=report.html --self-contained-html -v
         env:
           HEADLESS: &quot;true&quot;
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: selenium-report

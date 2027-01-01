@@ -191,7 +191,7 @@ fun gitVersionName(): String = "git describe --tags --always".execute().trim()
   run: ./gradlew :app:lintProdRelease
 ```
 
-Utiliser `gradle/actions/setup-gradle@v4` pour activer automatiquement le Build Cache sur CI.
+Utiliser `gradle/actions/setup-gradle@v6` pour activer automatiquement le Build Cache sur CI.
 
 ---
 

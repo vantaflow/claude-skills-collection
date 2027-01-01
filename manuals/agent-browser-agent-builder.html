@@ -84,7 +84,7 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center;color:v
 <p style="margin-top:.8rem;color:var(--text-muted);font-size:.9rem">Ou tapez <code style="font-family:'JetBrains Mono',monospace;font-size:.82em">/agent-browser-agent-builder</code> dans une session Claude Code, ou décrivez simplement votre besoin — le skill se déclenche automatiquement via le <a href="https://github.com/vantaflow/claude-skills-collection/tree/main/agent-skills/skill-router">skill-router</a>.</p>
 </div>
 
-<div class="panel"><h2>🔑 Déclencheurs automatiques</h2><p style="color:var(--text-muted);font-size:.9rem;margin-bottom:.8rem">Le skill s'active automatiquement quand votre demande contient :</p><div class="triggers"><span class="trigger">browser agent</span><span class="trigger">agent navigateur</span><span class="trigger">agent web autonome</span><span class="trigger">Puppeteer agent</span><span class="trigger">Playwright agent. Also triggers on</span></div></div>
+<div class="panel"><h2>🔑 Déclencheurs automatiques</h2><p style="color:var(--text-muted);font-size:.9rem;margin-bottom:.8rem">Le skill s'active automatiquement quand votre demande contient :</p><div class="triggers"><span class="trigger">browser agent</span><span class="trigger">agent navigateur</span><span class="trigger">agent web autonome</span><span class="trigger">Puppeteer agent</span><span class="trigger">Playwright agent</span><span class="trigger">web browsing agent</span><span class="trigger">autonomous scraping agent</span></div></div>
 
 <div class="panel">
 <h2>📦 Installation manuelle</h2>
@@ -148,8 +148,8 @@ async function describePageAndAct(page: Page): Promise&lt;string&gt; {
   const b64 = screenshot.toString('base64')
 
   const response = await client.messages.create({
-    model: 'claude-sonnet-4-6',
-    max_tokens: 512,
+    model: 'claude-sonnet-5-6',
+    max_tokens: 4096,
     messages: [{
       role: 'user',
       content: [
@@ -158,7 +158,8 @@ async function describePageAndAct(page: Page): Promise&lt;string&gt; {
       ]
     }]
   })
-  return (response.content[0] as any).text
+  const text = response.content.find((b) =&gt; b.type === 'text')
+  return text?.type === 'text' ? text.text : ''
 }</code></pre>
 <p><strong>Règle</strong> : vision = fallback coûteux — toujours tenter le sélecteur DOM d'abord.</p>
 <h2>5. Gestion de session et authentification</h2>

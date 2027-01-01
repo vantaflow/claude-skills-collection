@@ -34,8 +34,8 @@ import statistics
 class AgentProfile:
     id: str
     capabilities: list[str]        # ex: ["code", "research", "summarize"]
-    model: str                      # ex: "claude-3-5-sonnet"
-    cost_per_1k_tokens: float       # ex: 0.003
+    model: str                      # ex: "claude-sonnet-5-6"
+    cost_per_1k_tokens: float       # ex: 0.002
     weight: float = 1.0
     active_tasks: int = 0
     total_tasks: int = 0
@@ -228,15 +228,15 @@ lb = AgentLoadBalancer(strategy=RoutingStrategy.COST_BASED)
 lb.register(AgentProfile(
     id="agent-haiku-1",
     capabilities=["summarize", "classify", "research"],
-    model="claude-3-haiku",
-    cost_per_1k_tokens=0.00025,
+    model="claude-haiku-5-5",
+    cost_per_1k_tokens=0.0001,
     weight=2.0,
 ))
 lb.register(AgentProfile(
     id="agent-sonnet-1",
     capabilities=["code", "research", "analysis", "summarize"],
-    model="claude-3-5-sonnet",
-    cost_per_1k_tokens=0.003,
+    model="claude-sonnet-5-6",
+    cost_per_1k_tokens=0.002,
     weight=1.0,
 ))
 

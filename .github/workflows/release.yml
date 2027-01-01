@@ -16,14 +16,14 @@ jobs:
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: Vérifier que le tag correspond à package.json
         run: |
@@ -59,7 +59,7 @@ jobs:
         id: stats
         run: |
           echo "total=$(node -p "require('./skills.json').skills.length")" >> "$GITHUB_OUTPUT"
-          echo "bundles=$(node -p "require('./.claude-plugin/marketplace.json').plugins.length - 1")" >> "$GITHUB_OUTPUT"
+          echo "bundles=$(node -p "require('./.claude-plugin/marketplace.json').plugins.length - 2")" >> "$GITHUB_OUTPUT"
 
       - name: Publier la release
         uses: softprops/action-gh-release@v2
@@ -71,6 +71,7 @@ jobs:
 
             ```
             /plugin marketplace add https://github.com/vantaflow/claude-skills-collection
+            /plugin install skills-library    # tous les skills, lus à la demande
             /plugin install claude-skills-dev        # ou -agents, -cloud-ops, -data, -security, -business, -life
             /plugin install claude-skills-collection # tout, ~56 000 tokens de contexte permanent
             ```

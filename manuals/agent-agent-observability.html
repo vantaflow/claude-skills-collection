@@ -120,19 +120,19 @@ provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=&quot;h
 trace.set_tracer_provider(provider)
 tracer = trace.get_tracer(__name__)</code></pre>
 <p>Wrapper minimal autour des appels LLM :</p>
-<pre><code class="lang-python">def call_llm(prompt: str, model: str = &quot;claude-sonnet-4-6&quot;) -&gt; str:
+<pre><code class="lang-python">def call_llm(prompt: str, model: str = &quot;claude-sonnet-5-6&quot;) -&gt; str:
     with tracer.start_as_current_span(&quot;llm.call&quot;) as span:
         span.set_attributes({
             &quot;llm.model&quot;: model,
             &quot;llm.prompt_tokens&quot;: count_tokens(prompt),
             &quot;llm.prompt_hash&quot;: sha256(prompt)[:8],  # pas le texte en clair
         })
-        response = client.messages.create(model=model, messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: prompt}])
+        response = client.messages.create(model=model, max_tokens=4096, messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: prompt}])
         span.set_attributes({
             &quot;llm.completion_tokens&quot;: response.usage.output_tokens,
             &quot;llm.cost_usd&quot;: estimate_cost(response.usage),
         })
-        return response.content[0].text</code></pre>
+        return next(b.text for b in response.content if b.type == &quot;text&quot;)</code></pre>
 <p>Propager le context entre agents (HTTP) :</p>
 <pre><code class="lang-python">from opentelemetry.propagate import inject, extract
 

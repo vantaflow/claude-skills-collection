@@ -110,8 +110,8 @@ import statistics
 class AgentProfile:
     id: str
     capabilities: list[str]        # ex: [&quot;code&quot;, &quot;research&quot;, &quot;summarize&quot;]
-    model: str                      # ex: &quot;claude-3-5-sonnet&quot;
-    cost_per_1k_tokens: float       # ex: 0.003
+    model: str                      # ex: &quot;claude-sonnet-5-6&quot;
+    cost_per_1k_tokens: float       # ex: 0.002
     weight: float = 1.0
     active_tasks: int = 0
     total_tasks: int = 0
@@ -282,15 +282,15 @@ reintroduce(id, target_pct=100)       # trafic complet</code></pre>
 lb.register(AgentProfile(
     id=&quot;agent-haiku-1&quot;,
     capabilities=[&quot;summarize&quot;, &quot;classify&quot;, &quot;research&quot;],
-    model=&quot;claude-3-haiku&quot;,
-    cost_per_1k_tokens=0.00025,
+    model=&quot;claude-haiku-5-5&quot;,
+    cost_per_1k_tokens=0.0001,
     weight=2.0,
 ))
 lb.register(AgentProfile(
     id=&quot;agent-sonnet-1&quot;,
     capabilities=[&quot;code&quot;, &quot;research&quot;, &quot;analysis&quot;, &quot;summarize&quot;],
-    model=&quot;claude-3-5-sonnet&quot;,
-    cost_per_1k_tokens=0.003,
+    model=&quot;claude-sonnet-5-6&quot;,
+    cost_per_1k_tokens=0.002,
     weight=1.0,
 ))
 

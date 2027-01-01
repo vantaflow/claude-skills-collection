@@ -43,9 +43,9 @@ Tarifs 2026 indicatifs (vérifier [anthropic.com/pricing](https://anthropic.com/
 
 | Modèle | Input / 1M tokens | Output / 1M tokens |
 |---|---|---|
-| claude-haiku-3-5 | $0.80 | $4.00 |
-| claude-sonnet-4 | $3.00 | $15.00 |
-| claude-opus-4 | $15.00 | $75.00 |
+| claude-haiku-5-5 (prompt ≤ 100 k tokens) | $0.10 | $0.50 |
+| claude-sonnet-5-6 | $2.00 | $10.00 |
+| claude-opus-5-6 | $4.00 | $20.00 |
 | gpt-4o-mini | $0.15 | $0.60 |
 | gemini-2.0-flash | $0.10 | $0.40 |
 
@@ -59,26 +59,27 @@ Router chaque tâche vers le modèle le moins cher capable de la traiter.
 
 ```python
 ROUTING_RULES = {
-    "simple":   "claude-haiku-3-5",   # classification, extraction, reformulation
-    "moderate": "claude-sonnet-4",    # raisonnement, synthèse, code standard
-    "complex":  "claude-opus-4",      # architecture, décisions critiques, audit
+    "simple":   "claude-haiku-5-5",   # classification, extraction, reformulation
+    "moderate": "claude-sonnet-5-6",  # raisonnement, synthèse, code standard
+    "complex":  "claude-opus-5-6",    # architecture, décisions critiques, audit
 }
 
 def classify_task(prompt: str) -> str:
     """Classifier cheap (Haiku) pour décider du modèle à utiliser."""
     resp = client.messages.create(
-        model="claude-haiku-3-5", max_tokens=10,
+        model="claude-haiku-5-5", max_tokens=10,
+        thinking={"type": "disabled"},  # sinon la réflexion consomme les 10 tokens
         messages=[{"role": "user", "content":
             f"Complexity of this task (simple/moderate/complex):\n{prompt[:300]}"}]
     )
-    return resp.content[0].text.strip().lower()
+    return next(b.text for b in resp.content if b.type == "text").strip().lower()
 
 def route(prompt: str):
     level = classify_task(prompt)
-    return ROUTING_RULES.get(level, "claude-sonnet-4")
+    return ROUTING_RULES.get(level, "claude-sonnet-5-6")
 ```
 
-> Règle : le coût du classifier doit être < 5 % du coût économisé. Haiku à $0.80/M tokens convient parfaitement.
+> Règle : le coût du classifier doit être < 5 % du coût économisé. Haiku à $0.10/M tokens convient parfaitement.
 
 ---
 
@@ -110,7 +111,7 @@ Réponds UNIQUEMENT en JSON valide. Schéma: {"answer": str, "confidence": float
 
 ```python
 response = client.messages.create(
-    model="claude-sonnet-4",
+    model="claude-sonnet-5-6",
     max_tokens=1024,
     system=[{
         "type": "text",
@@ -133,18 +134,18 @@ Chaque token dans le contexte est facturé à chaque appel.
 ```python
 MAX_CONTEXT_TOKENS = 4000  # seuil avant résumé
 
-def maybe_summarize(messages: list, model="claude-haiku-3-5") -> list:
+def maybe_summarize(messages: list, model="claude-haiku-5-5") -> list:
     total = sum(len(m["content"].split()) * 1.3 for m in messages)  # estimation rapide
     if total < MAX_CONTEXT_TOKENS:
         return messages
     # Résumer les messages anciens (garder les 4 derniers intacts)
     to_summarize = messages[:-4]
     summary_resp = client.messages.create(
-        model=model, max_tokens=300,
+        model=model, max_tokens=300, thinking={"type": "disabled"},
         messages=[{"role": "user", "content":
             "Résume en 200 mots max:\n" + "\n".join(m["content"] for m in to_summarize)}]
     )
-    return [{"role": "assistant", "content": "[Résumé] " + summary_resp.content[0].text}] + messages[-4:]
+    return [{"role": "assistant", "content": "[Résumé] " + next(b.text for b in summary_resp.content if b.type == "text")}] + messages[-4:]
 ```
 
 Stratégies complémentaires :
@@ -166,9 +167,9 @@ def cached_llm_call(prompt: str, model: str) -> str:
     key = hashlib.sha256(f"{model}:{prompt}".encode()).hexdigest()
     if key in cache:
         return cache[key]
-    result = client.messages.create(model=model, max_tokens=512,
+    result = client.messages.create(model=model, max_tokens=4096,
         messages=[{"role": "user", "content": prompt}])
-    text = result.content[0].text
+    text = next(b.text for b in result.content if b.type == "text")
     cache[key] = text
     return text
 ```
@@ -188,9 +189,11 @@ curl https://api.anthropic.com/v1/messages/batches \
   -H "anthropic-version: 2023-06-01" \
   -d '{
     "requests": [
-      {"custom_id": "task-1", "params": {"model": "claude-haiku-3-5", "max_tokens": 256,
+      {"custom_id": "task-1", "params": {"model": "claude-haiku-5-5", "max_tokens": 256,
+        "thinking": {"type": "disabled"},
         "messages": [{"role": "user", "content": "Classe ce texte: ..."}]}},
-      {"custom_id": "task-2", "params": {"model": "claude-haiku-3-5", "max_tokens": 256,
+      {"custom_id": "task-2", "params": {"model": "claude-haiku-5-5", "max_tokens": 256,
+        "thinking": {"type": "disabled"},
         "messages": [{"role": "user", "content": "Résume: ..."}]}}
     ]
   }'

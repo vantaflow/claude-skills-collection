@@ -8,6 +8,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ROOT, loadSkills, parseSkillFile, extractTriggers, summaryOf, prefixOf, countsByCategory, categoryMeta, categoryDirs,
+  routerRefs, staleModels,
 } from './lib/skills.mjs';
 
 let passed = 0;
@@ -38,6 +39,11 @@ t('parseSkillFile : description multi-lignes replliée', () => {
 t('parseSkillFile : guillemets retirés', () => {
   const r = parseSkillFile('---\nname: foo\ndescription: "avec guillemets"\n---\ncorps\n');
   eq(r.meta.description, 'avec guillemets');
+});
+
+t('parseSkillFile : guillemet final gardé quand il ferme un déclencheur', () => {
+  const r = parseSkillFile('---\nname: foo\ndescription: X. Avec "a b", "c d"\n---\ncorps\n');
+  eq(r.meta.description, 'X. Avec "a b", "c d"');
 });
 
 t('parseSkillFile : frontmatter absent → null', () => {
@@ -125,6 +131,55 @@ t('docs/SKILL_CATALOG.md : annonce le bon total', () => {
   const m = md.match(/\*\*(\d+) skills\*\*/);
   ok(m, 'total introuvable dans le catalogue');
   eq(Number(m[1]), skills.length, 'total du catalogue :');
+});
+
+// ---------- bibliothèque à la demande ----------
+const { search } = await import('../library/find.mjs').catch(() => ({}));
+const INDEX = JSON.parse(readFileSync(join(ROOT, 'skills.json'), 'utf8')).skills;
+
+t('library : le bon skill est dans les 3 premiers, en français comme en anglais', () => {
+  const cases = [
+    ['optimiser une requête lente SQL Server', 'database-sql-server-tuner'],
+    ['conçois un workflow n8n', 'automation-n8n-workflow-designer'],
+    ['helm chart for my app', 'devops-helm-chart-builder'],
+    ['traduire en darija', 'arabic-darija-translator'],
+    ['threat model of our API (STRIDE)', 'security-threat-modeling'],
+    ['passerelle YARP', 'api-gateway-yarp-gateway-designer'],
+    ['préparer un entretien d’embauche', 'career-interview-prep'],
+    ['write a regex', 'dev-regex-builder'],
+  ];
+  for (const [q, want] of cases) {
+    const top = search(INDEX, q).slice(0, 3).map((s) => s.name);
+    ok(top.includes(want), `« ${q} » : ${want} absent de ${top.join(', ')}`);
+  }
+});
+
+t('library : sans correspondance, aucun résultat (pas de skill au hasard)', () => {
+  eq(search(INDEX, 'zzqx blorp'), []);
+  eq(search(INDEX, 'le de la pour'), []);
+});
+
+t('library : hors des 348 skills comptés, publiée par la marketplace', () => {
+  ok(!skills.some((s) => s.relPath.startsWith('library')), 'library ne doit pas compter comme un skill');
+  const mk = JSON.parse(readFileSync(join(ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'));
+  eq(mk.plugins.find((p) => p.name === 'skills-library')?.skills, ['./library']);
+});
+
+// ---------- références et modèles ----------
+t('skill-router : chaque skill cité existe sous son nom public', () => {
+  const names = new Set(skills.map((s) => s.name));
+  const router = skills.find((s) => s.name === 'agent-skill-router');
+  eq(routerRefs(router.body).filter((r) => !names.has(r)), [], 'noms inconnus :');
+});
+
+t('staleModels : repère les modèles Claude dépassés, pas les actuels', () => {
+  eq(staleModels('model="claude-sonnet-4-5" puis claude-3-5-sonnet'), ['claude-sonnet-4-5', 'claude-3-5-sonnet']);
+  eq(staleModels('claude-haiku-3-5, Claude 3.7 Sonnet, Claude Opus 4'), ['claude-haiku-3-5', 'Claude 3.7', 'Claude Opus 4']);
+  eq(staleModels('claude-opus-5-6 claude-sonnet-5-6 claude-haiku-5-5 Claude Opus 5.6'), []);
+});
+
+t('source : aucun modèle Claude dépassé', () => {
+  eq(skills.flatMap((s) => staleModels(s.body).map((m) => `${s.relPath} ${m}`)), []);
 });
 
 // ---------- rapport ----------

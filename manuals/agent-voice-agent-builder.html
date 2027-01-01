@@ -110,7 +110,7 @@ cp -r claude-skills-collection/skills/agent-voice-agent-builder ~/.claude/skills
 <ul>
 <li>Plateforme voix : <strong>Vapi</strong> (gère WebRTC/PSTN, VAD, barge-in, SIP nativement)</li>
 <li>STT : <strong>Deepgram Nova-3</strong> (streaming, &lt; 300 ms first byte, FR/EN)</li>
-<li>LLM : <strong>GPT-4o / Claude 3.5 Sonnet</strong> (streaming obligatoire)</li>
+<li>LLM : <strong>GPT-4o / Claude Haiku 5.5</strong> (streaming obligatoire)</li>
 <li>TTS : <strong>ElevenLabs Turbo v2.5</strong> ou <strong>OpenAI TTS-1</strong></li>
 </ul>
 <hr>
@@ -193,7 +193,7 @@ async def stream_with_filler(llm_stream):
     &quot;phoneNumberId&quot;: &quot;xxx&quot;,
     &quot;customer&quot;: {&quot;number&quot;: &quot;+33600000000&quot;},
     &quot;assistant&quot;: {
-      &quot;model&quot;: {&quot;provider&quot;: &quot;anthropic&quot;, &quot;model&quot;: &quot;claude-sonnet-4-5&quot;},
+      &quot;model&quot;: {&quot;provider&quot;: &quot;anthropic&quot;, &quot;model&quot;: &quot;claude-haiku-5-5&quot;},
       &quot;voice&quot;: {&quot;provider&quot;: &quot;elevenlabs&quot;, &quot;voiceId&quot;: &quot;yyy&quot;},
       &quot;firstMessage&quot;: &quot;Bonjour, je suis votre assistant vocal.&quot;,
       &quot;silenceTimeoutSeconds&quot;: 5
