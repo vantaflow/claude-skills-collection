@@ -59,14 +59,14 @@ Outil de référence pour l'analyse lock-in : [CNCF Cloud Native Landscape](http
 
 **Patterns courants :**
 
-- **Workload affinity** — chaque cloud héberge ce qu'il fait le mieux (ex : ML sur GCP Vertex AI, SAP sur Azure, analytics sur AWS Redshift)
+- **Workload affinity** — chaque cloud héberge ce qu'il fait le mieux (ex : ML sur GCP avec Gemini Enterprise Agent Platform, ex-Vertex AI, SAP sur Azure, analytics sur AWS Redshift)
 - **Segmentation réglementaire** — données sensibles sur cloud souverain (OVHcloud HDS, S3NS…), reste sur hyperscaler
 - **Burst to cloud** — on-prem principal + cloud pour les pics de charge
 
 **Critères de choix par workload :**
 
 ```
-Si workload ML lourd        → GCP (TPU, Vertex AI)
+Si workload ML lourd        → GCP (TPU, Agent Platform ex-Vertex AI)
 Si workload Windows/Active Directory → Azure (AD natif)
 Si workload serverless/event-driven  → AWS Lambda + EventBridge
 Si contrainte souveraineté FR/EU     → OVHcloud / Outscale / S3NS
@@ -79,14 +79,17 @@ Si contrainte souveraineté FR/EU     → OVHcloud / Outscale / S3NS
 **Infrastructure as Code — Terraform (recommandé)**
 
 ```hcl
-# modules/compute/main.tf — module portable
-variable "provider" {}  # "aws" | "gcp" | "azure"
+# modules/compute/main.tf — une implémentation par cloud, une seule activée
+# (une variable dans `source` exige Terraform 1.15+ et `const = true`)
+variable "cloud" { type = string } # "aws" | "gcp" | "azure"
 
-module "vm" {
-  source = "./providers/${var.provider}"
+module "vm_aws" {
+  source = "./providers/aws"
+  count  = var.cloud == "aws" ? 1 : 0
   name   = var.name
   size   = var.size
 }
+# ... idem pour vm_gcp et vm_azure
 ```
 
 **Kubernetes comme couche d'abstraction compute :**
@@ -95,7 +98,8 @@ module "vm" {
 # Federation de clusters multi-cloud avec Argo CD
 kubectl config use-context aws-prod
 argocd cluster add gcp-prod --name gcp-prod
-argocd app create myapp --dest-server https://gcp-cluster --repo https://git.example.com/myapp
+argocd app create myapp --repo https://git.example.com/myapp --path overlays/prod \
+  --dest-server https://gcp-cluster --dest-namespace myapp
 ```
 
 **Éviter les abstractions maison** — préférer des outils éprouvés :
@@ -120,19 +124,21 @@ argocd app create myapp --dest-server https://gcp-cluster --repo https://git.exa
 4. **SD-WAN overlay** (ex : Aviatrix, Alkira) — abstraction totale, visibilité centralisée
 
 ```bash
-# Exemple : VPN inter-cloud AWS ↔ GCP avec Strongswan
+# Exemple : VPN inter-cloud AWS ↔ GCP entre passerelles managées
 # Sur AWS : créer Customer Gateway avec l'IP publique GCP VPN
 aws ec2 create-customer-gateway \
   --type ipsec.1 \
-  --public-ip <GCP_VPN_IP> \
+  --ip-address <GCP_VPN_IP> \
   --bgp-asn 65000
 
-# Sur GCP : Cloud VPN avec BGP dynamique
+# Sur GCP : HA VPN avec BGP dynamique (Cloud Router et passerelle externe aws-gw déjà créés)
 gcloud compute vpn-tunnels create tunnel-to-aws \
   --region europe-west1 \
-  --peer-address <AWS_VPN_IP> \
+  --vpn-gateway ha-vpn-prod --interface 0 \
+  --peer-external-gateway aws-gw --peer-external-gateway-interface 0 \
+  --router router-prod \
   --ike-version 2 \
-  --shared-secret <SECRET>
+  --shared-secret "$VPN_SHARED_KEY"
 ```
 
 **DNS inter-cloud :** utiliser un resolver centralisé (Route53 + Private Zones GCP/Azure peered) ou adopter un mesh DNS comme CoreDNS fédéré.

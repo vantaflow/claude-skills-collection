@@ -55,7 +55,7 @@ CREATE TABLE customers (
 ```
 
 **Materialized Views — attention :**
-- Utiles pour les requêtes secondaires, mais coût d'écriture doublé.
+- Expérimentales et désactivées par défaut (`materialized_views_enabled: false`) ; coût d'écriture doublé.
 - En production haute charge, préférer des tables de lookup manuelles + batch logged.
 
 ## 3. Configurer la réplication
@@ -63,7 +63,7 @@ CREATE TABLE customers (
 | Contexte | Stratégie | Config |
 |---|---|---|
 | Dev / single DC | `SimpleStrategy` | `replication_factor: 1` |
-| Prod single DC | `SimpleStrategy` | `replication_factor: 3` |
+| Prod single DC | `NetworkTopologyStrategy` | `dc1: 3` (`SimpleStrategy` : tests seulement) |
 | Prod multi-DC | `NetworkTopologyStrategy` | RF par DC (`dc1: 3, dc2: 3`) |
 
 ```cql
@@ -88,6 +88,7 @@ WITH replication = {
 | Écritures massives, lectures rares | `STCS` (SizeTiered) | Défaut, peu de IOPS, favorise l'ingestion |
 | Lectures fréquentes, updates | `LCS` (Leveled) | Moins de SSTables à lire, CPU + IOPS plus élevé |
 | Time-series, TTL uniforme | `TWCS` (TimeWindow) | Expire des fenêtres entières, zéro amplification |
+| Cluster 5.0+, tout type de charge | `UCS` (Unified) | Recommandée par Apache pour la plupart des charges, réglable sans changer de stratégie |
 
 ```cql
 ALTER TABLE events_by_user
@@ -106,28 +107,29 @@ WITH compaction = {
 # État du cluster
 nodetool status
 
-# Réparation d'un nœud (priorité : anti-entropy)
-nodetool repair -pr keyspace_name
+# Réparation (anti-entropy) — à lancer sur CHAQUE nœud, l'un après l'autre : -pr ne traite que ses plages primaires
+nodetool repair --full -pr keyspace_name
 
 # Nettoyage après ajout d'un nœud (supprime les données dont le nœud n'est plus responsable)
 nodetool cleanup keyspace_name
 
-# Décommissionner proprement un nœud
+# Retirer du cluster le nœud sur lequel la commande est lancée (ses données repartent vers les autres)
 nodetool decommission
 
-# Compaction forcée d'une table
+# Compaction forcée d'une table (déconseillée en STCS : produit une SSTable géante)
 nodetool compact keyspace_name table_name
 
-# Vider les tombstones (flush mémoire → SSTables)
+# Écrire les memtables sur disque (ne supprime pas les tombstones : c'est la compaction, après gc_grace_seconds)
 nodetool flush keyspace_name
 ```
 
-**Réparations :** utiliser [cassandra-reaper](http://cassandra-reaper.io/) pour orchestrer les repairs en production — ne jamais lancer `nodetool repair` sur tous les nœuds simultanément.
+**Réparations :** utiliser [cassandra-reaper](https://github.com/thelastpickle/cassandra-reaper) pour orchestrer les repairs en production — ne jamais lancer `nodetool repair` sur tous les nœuds simultanément.
 
 ## 6. Implémenter les requêtes (bonnes pratiques client)
 
 ```python
 # Driver Python — prepared statement + paging
+from cassandra import ConsistencyLevel
 from cassandra.cluster import Cluster
 from cassandra.policies import DCAwareRoundRobinPolicy
 
@@ -187,16 +189,16 @@ for row in rows:
 | `SELECT *` sans `LIMIT` | Full-partition scan | Toujours paginer ou limiter |
 | Secondary index sur colonne haute cardinalité | Scatter-gather sur tout le cluster | Table de lookup dédiée |
 | RF=1 en prod | Perte de données à la moindre panne | RF ≥ 3 obligatoire |
-| Repair jamais exécuté | Données "zombies" (résurrection après `gc_grace_seconds`) | Repair automatisé toutes les 72 h max |
+| Repair jamais exécuté | Données "zombies" (résurrection après `gc_grace_seconds`) | Repair automatisé de chaque nœud au moins tous les 7 jours (`gc_grace_seconds` = 10 jours par défaut) |
 | Batch non-logged inter-partitions | Performance dégradée, coordination overhead | Batch uniquement intra-partition ou via driver async |
 | Schéma créé avant de connaître les requêtes | Refonte coûteuse | Query-driven modeling dès le départ |
 
 ## 9. Planification de capacité
 
-- **Taille d'une partition :** `nb_rows × avg_row_size × RF`. Cible < 50 MB, hard limit 100 MB.
+- **Taille d'une partition :** `nb_rows × avg_row_size` (le RF multiplie le stockage du cluster, pas la partition). Cible < 50 MB, hard limit 100 MB.
 - **Nombre de nœuds :** `(throughput_cible × RF) / throughput_par_nœud`. Nœud standard = 10-30k writes/s.
 - **Stockage par nœud :** 1-4 TB SSD NVMe recommandé. Éviter HDD pour LCS.
-- **Heap JVM :** 8 GB max (G1GC). Au-delà → GC pressure. Laisser le reste à l'OS pour le page cache.
+- **Heap JVM :** en 5.0 avec G1GC, moitié de la RAM, 31 GB au plus (calcul par défaut de `cassandra-env.sh`) ; en 4.x, le calcul par défaut plafonne à 8 GB. Laisser le reste à l'OS pour le page cache.
 
 ```bash
 # Estimer la taille réelle des partitions

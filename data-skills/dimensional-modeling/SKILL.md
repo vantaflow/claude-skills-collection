@@ -42,7 +42,7 @@ Classer chaque mesure : additive / semi-additive / non-additive.
 ## Schéma en étoile — Structure SQL
 
 ```sql
--- Table de faits
+-- Table de faits (à créer après les dimensions, à cause des clés étrangères)
 CREATE TABLE fact_sales (
     sale_key        BIGINT IDENTITY PRIMARY KEY,
     date_key        INT NOT NULL REFERENCES dim_date(date_key),
@@ -50,7 +50,7 @@ CREATE TABLE fact_sales (
     customer_key    INT NOT NULL REFERENCES dim_customer(customer_key),
     store_key       INT NOT NULL REFERENCES dim_store(store_key),
 
-    -- Mesures additives
+    -- Mesures (toutes additives, sauf unit_price)
     quantity        INT            NOT NULL,
     unit_price      DECIMAL(10,2)  NOT NULL,
     discount_amount DECIMAL(10,2)  NOT NULL DEFAULT 0,
@@ -86,6 +86,7 @@ CREATE TABLE dim_date (
 
 ```sql
 -- Génère toutes les dates entre deux bornes
+SET DATEFIRST 1;   -- 1 = lundi ; sans cette ligne, DATEPART(WEEKDAY) dépend de la langue de la session
 WITH dates AS (
     SELECT CAST('2010-01-01' AS DATE) AS d
     UNION ALL
@@ -93,19 +94,20 @@ WITH dates AS (
 )
 INSERT INTO dim_date (date_key, full_date, day_of_week, day_name,
                       day_of_month, week_of_year, month_number, month_name,
-                      quarter, year, is_weekend)
+                      quarter, year, is_weekend, is_holiday)
 SELECT
     CONVERT(INT, FORMAT(d, 'yyyyMMdd')),
     d,
     DATEPART(WEEKDAY, d),
     DATENAME(WEEKDAY, d),
     DAY(d),
-    DATEPART(WEEK, d),
+    DATEPART(ISO_WEEK, d),
     MONTH(d),
     DATENAME(MONTH, d),
     DATEPART(QUARTER, d),
     YEAR(d),
-    CASE WHEN DATEPART(WEEKDAY, d) IN (1,7) THEN 1 ELSE 0 END
+    CASE WHEN DATEPART(WEEKDAY, d) IN (6,7) THEN 1 ELSE 0 END,
+    0                     -- jours fériés : à mettre à jour ensuite selon le pays
 FROM dates
 OPTION (MAXRECURSION 10000);
 ```
@@ -156,12 +158,18 @@ VALUES ('CUST-123', 'Jean Dupont', 'jean@new.com', 'Lyon', 'Premium', CAST(GETDA
 
 COMMIT;
 
--- Requête sur une période historique
-SELECT f.total_amount, c.segment
+-- Chargement des faits : rattacher chaque vente à la version valable à sa date
+SELECT s.total_amount, c.customer_key
+FROM   staging_sales s
+JOIN   dim_customer c ON c.customer_id = s.customer_id
+                      AND c.effective_date <= s.sale_date
+                      AND s.sale_date < c.expiration_date;
+
+-- Analyse historique : la clé de substitution suffit, elle pointe déjà la bonne version
+SELECT c.segment, SUM(f.total_amount) AS ca
 FROM   fact_sales f
 JOIN   dim_customer c ON c.customer_key = f.customer_key
-                      AND c.effective_date <= f.sale_date
-                      AND f.sale_date < c.expiration_date;
+GROUP BY c.segment;
 ```
 
 ---
@@ -225,8 +233,8 @@ Normaliser une dimension (ex: `dim_product → dim_category → dim_department`)
 - **Nommage** : préfixe `fact_` / `dim_` / `bridge_` ; clés avec suffixe `_key` ; business keys avec `_id` ou `_bk`.
 - **Surrogate keys** : `INT IDENTITY` (OLTP < 2 milliards) ou `BIGINT` sinon. Ne jamais exposer la surrogate key aux utilisateurs BI.
 - **Ligne "inconnu"** : insérer `customer_key = -1, customer_id = 'UNKNOWN'` dans chaque dimension pour absorber les NULLs ETL.
-- **Date clé** : format `YYYYMMDD` comme `INT` — plus rapide pour les range scans que `DATE`.
-- **Indexes** : clustered sur la PK de la fact ; columnstore non-clustered pour les agrégations analytiques (SQL Server / Synapse).
+- **Date clé** : format `YYYYMMDD` comme `INT` — lisible, triable et pratique pour partitionner (un type `DATE` convient aussi, et prend 3 octets au lieu de 4).
+- **Indexes** (SQL Server) : clustered columnstore sur les grandes facts, PK et FK en index B-tree non-clustered ; columnstore non-clustered plutôt sur une base transactionnelle interrogée en analytique.
 - **Partitionnement** : partitionner les grandes facts par `date_key` (partition par année ou trimestre).
 - **Modèle bus** : définir une matrice bus (processus × dimension) avant de coder pour identifier les dimensions conformées réutilisables.
 - **Tests de cohérence** : vérifier `COUNT(DISTINCT surrogate_key) = COUNT(*)` sur les dimensions et l'absence de NULLs sur les FKs de la fact après chaque chargement ETL.

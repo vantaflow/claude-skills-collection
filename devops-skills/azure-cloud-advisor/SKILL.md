@@ -19,9 +19,9 @@ description: Conseils pour l'architecture et le déploiement sur Azure — App S
 
 | Service | Usage idéal | Scale | Coût typique |
 |---|---|---|---|
-| **App Service** | API/app web .NET, Node, Python | Auto-scale par plan | ~40 €/mois (B2) |
+| **App Service** | API/app web .NET, Node, Python | Auto-scale par plan | B2 : ~24 €/mois sous Linux, ~100 € sous Windows (prix catalogue West Europe au 01/01/2027 — à revérifier sur azure.microsoft.com/pricing) |
 | **Container Apps** | Microservices conteneurisés, Dapr | KEDA, scale-to-zero | ~0–80 €/mois |
-| **Azure Functions** | Événementiel, triggers (HTTP, Queue, Timer) | Consumption auto | ~0 (< 1 M req/mois gratis) |
+| **Azure Functions** | Événementiel, triggers (HTTP, Queue, Timer) | Flex Consumption auto | ~0 à faible trafic (quota gratuit mensuel) |
 | **AKS** | Orchestration K8s complexe, multi-tenant | Node autoscaler + KEDA | > 100 €/mois |
 | **VM / VMSS** | Legacy, contrôle réseau total | Manual ou VMSS | Variable |
 
@@ -29,7 +29,7 @@ description: Conseils pour l'architecture et le déploiement sur Azure — App S
 
 ```
 Nouveau projet ?
-├── Traitements événementiels courts (< 10 min) → Azure Functions (Consumption)
+├── Traitements événementiels courts → Azure Functions (Flex Consumption)
 ├── Microservices conteneurisés, trafic variable → Container Apps
 ├── App web / API REST, équipe sans ops K8s    → App Service
 ├── Besoin Kubernetes avancé (CRD, helm, réseau custom) → AKS
@@ -67,18 +67,20 @@ az containerapp create \
   --min-replicas 0 --max-replicas 10 \
   --cpu 0.5 --memory 1Gi \
   --registry-server myregistry.azurecr.io \
-  --system-assigned                         # Managed Identity
+  --registry-identity system \
+  --system-assigned                         # Managed Identity, aussi utilisée pour tirer l'image (AcrPull)
 ```
 
-### Créer une Azure Function (Consumption)
+### Créer une Azure Function (Flex Consumption)
 
 ```bash
+# Régions disponibles : az functionapp list-flexconsumption-locations -o table
 az storage account create -n stfnmyapp -g $RG -l $LOCATION --sku Standard_LRS
 az functionapp create \
   --name fn-myapp-prod --resource-group $RG \
   --storage-account stfnmyapp \
-  --consumption-plan-location $LOCATION \
-  --runtime dotnet-isolated --runtime-version 8 \
+  --flexconsumption-location $LOCATION \
+  --runtime dotnet-isolated --runtime-version 10.0 \
   --functions-version 4 \
   --assign-identity '[system]'
 ```
@@ -87,7 +89,7 @@ az functionapp create \
 
 ```bash
 az appservice plan create -n plan-myapp -g $RG --sku P2V3 --is-linux
-az webapp create -n web-myapp -g $RG --plan plan-myapp --runtime "DOTNETCORE:8.0"
+az webapp create -n web-myapp -g $RG --plan plan-myapp --runtime "DOTNETCORE:10.0"
 az webapp deployment slot create --name web-myapp -g $RG --slot staging
 # Swap zero-downtime :
 az webapp deployment slot swap --name web-myapp -g $RG --slot staging
@@ -106,7 +108,7 @@ Internet
             ├── Service B  (min 1 replica)
             └── Worker     (trigger Azure Service Bus)
       → Azure SQL (Private Endpoint)
-      → Azure Cache for Redis (Premium, clustering)
+      → Azure Managed Redis (Azure Cache for Redis s'arrête le 30/09/2028)
       → Azure Service Bus (Topics + DLQ)
       → Azure Key Vault   (Managed Identity, no secrets in env vars)
       → Application Insights + Log Analytics Workspace
@@ -122,9 +124,11 @@ Internet
 - Alertes sur `DTU percentage > 80 %` ou `CPU percent > 85 %`.
 - Toujours se connecter via Managed Identity (pas de mot de passe SQL en config) :
   ```csharp
-  // EF Core + Azure Identity
-  services.AddDbContext<AppDbContext>(o =>
-      o.UseSqlServer(conn, sql => sql.UseAzureIdentityAuthentication()));
+  // EF Core + identité managée : l'authentification se règle dans la chaîne de connexion
+  // (Microsoft.Data.SqlClient 7+ : ajouter le paquet Microsoft.Data.SqlClient.Extensions.Azure)
+  var conn = "Server=tcp:<serveur>.database.windows.net;Database=<base>;"
+           + "Authentication=Active Directory Default;Encrypt=True";
+  services.AddDbContext<AppDbContext>(o => o.UseSqlServer(conn));
   ```
 
 ### Azure Key Vault
@@ -132,7 +136,7 @@ Internet
   ```
   @Microsoft.KeyVault(SecretUri=https://kv-myapp.vault.azure.net/secrets/DbPassword/)
   ```
-- Politique d'accès : RBAC (`Key Vault Secrets User`) plutôt qu'Access Policies (déprécié).
+- Politique d'accès : RBAC (`Key Vault Secrets User`) plutôt qu'Access Policies (ancien modèle ; RBAC est le défaut des nouveaux coffres depuis l'API 2026-02-01).
 - Activer **Soft-Delete** (90 jours) et **Purge Protection** sur les KV de prod.
 
 ### Managed Identities
@@ -174,11 +178,11 @@ az advisor recommendation list --category Cost -o table
 ## Garde-fous / Anti-patterns / Pièges
 
 - **Ne jamais stocker des secrets dans les variables d'environnement** d'App Service ou Container Apps : utiliser Key Vault Reference.
-- **Ne pas utiliser le tier Consumption pour des Functions à latence < 200 ms** : cold start 1–3 s sur Consumption ; préférer Premium ou Flex Consumption (2024+).
+- **Ne pas utiliser le tier Consumption pour des Functions à latence < 200 ms** : cold start 1–3 s sur Consumption ; préférer Flex Consumption avec instances *always ready*, ou Premium.
 - **Éviter les connexions SQL avec SQL auth** en production : rotation de mots de passe coûteuse, Managed Identity est gratuit et plus sûr.
 - **Ne pas ouvrir les Container Apps sur `--ingress external` si l'API est interne** : utiliser `internal` + communication VNet.
 - **Pas de plan Shared/Free en prod** : absence de SLA, throttling CPU agressif.
-- **Ne pas négliger les Private Endpoints** : sans eux, le trafic Azure SQL/Storage transite sur l'internet public même dans un VNet.
+- **Ne pas négliger les Private Endpoints** : sans eux, Azure SQL/Storage restent joignables par leur adresse publique, protégés par leur seul pare-feu (le trafic interne à Azure reste sur le réseau Microsoft).
 - **Log Analytics Workspace séparé par environnement** (pas prod + dev dans le même) : isolation des données et contrôle des coûts ingestion.
 - **AKS sans Cluster Autoscaler = surprovisionnement systématique** : toujours activer `--enable-cluster-autoscaler`.
 
@@ -194,4 +198,4 @@ az advisor recommendation list --category Cost -o table
 - [ ] Auto-scaling (min/max replicas ou App Service scale rules)
 - [ ] Slot de staging pour déploiement zero-downtime (App Service)
 - [ ] Azure Defender / Defender for Cloud activé sur les ressources critiques
-- [ ] Geo-Replication ou Failover Group sur Azure SQL si SLA > 99,9 %
+- [ ] Geo-Replication ou Failover Group sur Azure SQL si l'application doit survivre à la perte d'une région

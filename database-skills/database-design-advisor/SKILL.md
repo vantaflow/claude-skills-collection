@@ -99,6 +99,8 @@ tenant_id BIGINT NOT NULL REFERENCES tenant(id)
 CREATE INDEX idx_commande_tenant ON commande(tenant_id, id);
 -- RLS PostgreSQL
 ALTER TABLE commande ENABLE ROW LEVEL SECURITY;
+-- Sans FORCE, le propriétaire de la table contourne la politique (superutilisateur et BYPASSRLS : toujours)
+ALTER TABLE commande FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON commande
     USING (tenant_id = current_setting('app.tenant_id')::BIGINT);
 ```
@@ -162,8 +164,8 @@ ALTER TABLE client ADD COLUMN total_commandes_ytd NUMERIC(16,4) NOT NULL DEFAULT
 
 ## Bonnes pratiques 2026
 
-- **UUID v7 / ULID** : préférer aux UUID v4 pour les PKs distribuées — ordonnés dans le temps, compatibles B-tree.
+- **UUID v7 / ULID** : préférer aux UUID v4 pour les PKs distribuées — ordonnés dans le temps, compatibles B-tree (`uuidv7()` natif depuis PostgreSQL 18).
 - **JSONB avec schéma partiel** : stocker les attributs variables en JSONB + index GIN, mais extraire en colonne les champs interrogés fréquemment.
 - **Generated columns** : calculer des colonnes dérivées côté SGBD plutôt qu'en applicatif.
-- **Temporal tables** (SQL:2011, supporté PostgreSQL 16+, SQL Server 2016+) : privilégier aux patterns SCD 2 manuels pour l'historisation native.
+- **Temporal tables** versionnées par le système (SQL:2011, SQL Server 2016+) : privilégier aux patterns SCD 2 manuels. PostgreSQL n'en a pas : ses contraintes temporelles (`WITHOUT OVERLAPS`, v18+) portent sur des périodes métier, l'historique reste à écrire (trigger ou SCD 2).
 - **Schema versioning** : versionner les migrations avec Flyway ou Liquibase dès le premier jour — jamais de DDL appliqué manuellement en prod.

@@ -9,18 +9,18 @@ description: Développement Azure Functions incluant triggers, bindings, Durable
 
 | Plan | Cold start | Timeout max | VNET | Quand l'utiliser |
 |---|---|---|---|---|
-| Consumption | Oui (~2-5 s .NET) | 10 min | Non (outbound via NAT GW) | Workloads sporadiques, faible coût |
-| Flex Consumption (2025) | Partiel | 60 min | Oui | Remplacement progressif du Premium |
+| Flex Consumption (Linux) | Réduit (instances *always ready*) | Illimité (30 min par défaut) | Oui | Choix par défaut pour toute nouvelle app serverless |
+| Consumption (ancien plan) | Oui (~2-5 s .NET) | 10 min (5 par défaut) | Non | Apps existantes ; sous Linux : pas de .NET 10+, arrêt le 30/09/2028 |
 | Premium (EP1-EP3) | Non (pre-warm) | Illimité | Oui (inbound + outbound) | Accès ressources privées, latence critique |
 | Dedicated (App Service) | Non | Illimité | Oui | Coexistence avec une App Service existante |
 
-**Décision rapide :** accès à un VNet privé → Flex Consumption ou Premium. Latence < 200 ms en P99 → Premium EP2+. Budget strict, trafic < 1 M invocations/mois → Consumption.
+**Décision rapide :** accès à un VNet privé → Flex Consumption ou Premium. Latence < 200 ms en P99 → Premium EP2+. Budget strict, trafic faible → Flex Consumption. Sur tous les plans, une fonction HTTP doit répondre en moins de 230 s : au-delà, Durable Functions.
 
 ## 2. Créer et structurer un projet
 
 ```bash
-# .NET 8 isolated worker (modèle recommandé 2026)
-func init MyFunctionApp --worker-runtime dotnet-isolated --target-framework net8.0
+# .NET 10 (LTS) isolated worker
+func init MyFunctionApp --worker-runtime dotnet-isolated --target-framework net10.0
 cd MyFunctionApp
 func new --name HttpTriggerExample --template "HTTP trigger" --authlevel anonymous
 
@@ -48,11 +48,11 @@ MyFunctionApp/
 Règle : déclarer les bindings en attributs, pas de SDK explicite dans la fonction.
 
 ```csharp
-// HTTP → Blob output binding (isolated .NET 8)
+// HTTP → Blob output binding (isolated) ; {name} vient de la route
 [Function("ProcessUpload")]
 [BlobOutput("output-container/{name}.json", Connection = "AzureWebJobsStorage")]
 public string Run(
-    [HttpTrigger(AuthorizationLevel.Function, "post")] HttpRequestData req,
+    [HttpTrigger(AuthorizationLevel.Function, "post", Route = "uploads/{name}")] HttpRequestData req,
     string name,
     FunctionContext context)
 {
@@ -75,7 +75,7 @@ Triggers courants et leurs pièges :
 ## 4. Implémenter avec injection de dépendances
 
 ```csharp
-// Program.cs — .NET 8 isolated
+// Program.cs — isolated worker
 var host = new HostBuilder()
     .ConfigureFunctionsWorkerDefaults(worker =>
     {
@@ -84,8 +84,12 @@ var host = new HostBuilder()
     .ConfigureServices((ctx, services) =>
     {
         services.AddSingleton<IMyService, MyService>();
-        services.AddSecretClient(new Uri(ctx.Configuration["KeyVaultUri"]!));
-        services.AddApplicationInsightsTelemetryWorkerService();
+        // paquet Microsoft.Extensions.Azure
+        services.AddAzureClients(clients =>
+            clients.AddSecretClient(new Uri(ctx.Configuration["KeyVaultUri"]!)));
+        // Application Insights via OpenTelemetry (Microsoft.Azure.Functions.Worker.OpenTelemetry
+        // + Azure.Monitor.OpenTelemetry.Exporter)
+        services.AddOpenTelemetry().UseFunctionsWorkerDefaults().UseAzureMonitorExporter();
     })
     .Build();
 
@@ -113,6 +117,7 @@ public async Task<List<string>> Run(
 }
 
 // Attente événement externe (human-in-the-loop)
+// Délai dépassé → TaskCanceledException, à intercepter pour traiter l'absence de réponse
 var approved = await ctx.WaitForExternalEvent<bool>("ApprovalEvent",
     timeout: TimeSpan.FromDays(3));
 if (!approved) ctx.SetCustomStatus("Rejected");
@@ -131,10 +136,10 @@ Choisir le bon pattern :
 ## 6. Sécuriser
 
 ```bash
-# Activer la managed identity et donner accès au Key Vault
+# Activer la managed identity et lui donner accès au Key Vault (RBAC, défaut des nouveaux coffres)
 az functionapp identity assign --name MyFunc --resource-group MyRG
-az keyvault set-policy --name MyKV \
-  --object-id <principalId> --secret-permissions get list
+az role assignment create --assignee <principalId> --role "Key Vault Secrets User" \
+  --scope "$(az keyvault show --name MyKV --query id --output tsv)"
 
 # Référencer un secret dans App Settings (pas de code pour lire le KV)
 az functionapp config appsettings set --name MyFunc --resource-group MyRG \
@@ -150,7 +155,7 @@ az functionapp config appsettings set --name MyFunc --resource-group MyRG \
 ```yaml
 # GitHub Actions — déploiement zero-downtime avec slots
 - name: Deploy to staging slot
-  uses: Azure/functions-action@v1
+  uses: Azure/functions-action@c5060b3b8bb1ebbcb531abd00c822ecbaa8ea656  # v1.5.7
   with:
     app-name: MyFunctionApp
     slot-name: staging
@@ -163,7 +168,7 @@ az functionapp config appsettings set --name MyFunc --resource-group MyRG \
       --slot staging --target-slot production
 ```
 
-Flex Consumption : pas de slots en GA (juin 2026) — utiliser des resource groups séparés staging/prod.
+Flex Consumption : pas de deployment slots (au 01/01/2027) — utiliser la stratégie *rolling updates* (en préversion) et une application séparée pour le staging.
 
 ```bash
 # Déploiement Bicep (IaC recommandé)
@@ -179,8 +184,10 @@ az deployment group create \
 # Activer Application Insights
 az functionapp config appsettings set --name MyFunc --resource-group MyRG \
   --settings APPLICATIONINSIGHTS_CONNECTION_STRING="<connexion_string>"
+```
 
-# KQL — top 5 fonctions les plus lentes (30 dernières minutes)
+```kusto
+// Top 5 fonctions les plus lentes (30 dernières minutes)
 requests
 | where timestamp > ago(30m)
 | summarize avg(duration), p99=percentile(duration, 99), count() by name
@@ -191,26 +198,26 @@ Métriques à alerter :
 
 | Métrique | Seuil indicatif |
 |---|---|
-| `FunctionExecutionCount` failures | > 1 % → alerte critique |
+| Taux d'échec (`requests` avec `success == false`) | > 1 % → alerte critique |
 | `InstanceCount` (Premium) | Proche du max configuré → scale-out |
 | Cold start duration | > 3 s en moyenne → passer Premium |
-| `WorkflowActionsCompleted` (Durable) | Stagnation → vérifier les leases |
+| Instances Durable anciennes en `Running` / `Pending` | Stagnation → vérifier les leases |
 
 ## Garde-fous et anti-patterns
 
 - **Ne jamais stocker d'état dans des champs statiques** — les instances sont recyclées; utiliser Durable Entities, Redis ou Cosmos DB.
-- **Ne pas dépasser 10 min sur Consumption** (5 min avant la v4) — découper avec Durable Functions.
+- **Ne pas dépasser 10 min sur Consumption** (5 min par défaut, à relever dans `host.json`) — découper avec Durable Functions.
 - **Éviter le polling Blob trigger sur Consumption** pour des événements temps réel — latence jusqu'à 10 min; préférer Event Grid.
 - **Ne pas hard-coder les connection strings** — toujours passer par Application Settings + Key Vault reference.
-- **Ne pas utiliser le in-process model .NET** pour de nouveaux projets — déprécié, fin de support novembre 2026.
+- **Ne pas utiliser le in-process model .NET** — support terminé le 10 novembre 2026 ; migrer les apps restantes vers l'isolated worker.
 - **Attention aux cold starts Cosmos DB change feed** — le conteneur `leases` doit exister avant le premier démarrage, sinon l'exception est silencieuse.
-- **Ne pas ignorer `maxDequeueCount`** sur les triggers Queue/Service Bus — sans DLQ configurée, les messages empoisonnés bloquent la file.
+- **Surveiller les messages empoisonnés** — après 5 essais (`maxDequeueCount`), un message Queue Storage part dans `<file>-poison` ; sur Service Bus, `MaxDeliveryCount` (10 par défaut) l'envoie en dead-letter queue. Sans alerte sur ces files, la perte passe inaperçue.
 - **Éviter les `Task.Delay` dans les orchestrators Durable** — utiliser `ctx.CreateTimer` pour garantir la rejouabilité.
 
 ## Bonnes pratiques 2026
 
 - Migrer vers **Flex Consumption** dès que le support VNET est requis — meilleure densité et scaling que Premium à coût équivalent.
-- Adopter le **modèle isolated worker** partout en .NET 8/9 — middleware, DI propre, tests unitaires sans dépendance au SDK host.
+- Adopter le **modèle isolated worker** partout, en .NET 10 (LTS ; .NET 8 et 9 ne sont plus supportés depuis le 10/11/2026) — middleware, DI propre, tests unitaires sans dépendance au SDK host.
 - Utiliser **Deployment Stacks** (Bicep) pour gérer les ressources Functions + Storage + APIM comme une unité atomique.
 - Activer **Managed Identity** systématiquement — supprimer toutes les connection strings avec clé d'accès au profit du rôle RBAC (ex : `Storage Blob Data Contributor`).
 - Configurer **Health Check endpoint** sur le Premium Plan pour le swap automatique des slots avec validation.

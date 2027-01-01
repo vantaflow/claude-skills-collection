@@ -25,19 +25,19 @@ Avant toute estimation, recueillir :
 ### Étape 2 — Calculer la capacité réelle
 
 ```
-Capacité (points) = vélocité_moyenne_3_derniers_sprints × (jours_disponibles / jours_sprint_complet)
+Capacité (points) = vélocité_moyenne_3_derniers_sprints × (jours-personnes_disponibles / jours-personnes_théoriques)
 
-Exemple :
+Exemple (équipe de 6, sprint de 10 jours ouvrés) :
 - Vélocité moyenne : 40 pts
-- Jours disponibles : 10j - 3j absences = 7j
-- Jours sprint complet : 10j
-- Capacité ajustée : 40 × (7/10) = 28 pts
+- Jours-personnes théoriques : 6 × 10 = 60
+- Jours-personnes disponibles : 60 - 3 d'absence = 57
+- Capacité ajustée : 40 × (57/60) = 38 pts
 ```
 
 Buffer obligatoire : soustraire 10–15 % pour support, incidents, revues de PR.
 
 ```
-Capacité nette = 28 × 0.85 = ~24 pts
+Capacité nette = 38 × 0.85 = ~32 pts
 ```
 
 ---
@@ -87,12 +87,12 @@ Critères de décision rapide :
 4. Si une story dépasse seule la capacité restante → la découper ou la reporter.
 
 ```
-Exemple : capacité nette = 24 pts
+Exemple : capacité nette = 32 pts
 Story #101 : 8 pts  → total = 8  ✓
-Story #102 : 5 pts  → total = 13 ✓
-Story #103 : 8 pts  → total = 21 ✓
-Story #104 : 5 pts  → total = 26 ✗ → reporter
-Story #105 : 3 pts  → total = 24 ✓ (si #104 reportée)
+Story #102 : 13 pts → total = 21 ✓
+Story #103 : 8 pts  → total = 29 ✓
+Story #104 : 5 pts  → total = 34 ✗ → reporter
+Story #105 : 3 pts  → total = 32 ✓ (si #104 reportée)
 ```
 
 ---
