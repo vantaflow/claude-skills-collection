@@ -9,7 +9,7 @@ description: Guide de création de pixel art pour jeux et interfaces rétro. Se 
 
 | Contexte cible | Canvas sprite | Palette max | Outil recommandé |
 |---|---|---|---|
-| NES / 8-bit strict | 8×8 à 16×16 | 4 couleurs/sprite | Aseprite, LibreSprite |
+| NES / 8-bit strict | 8×8 à 16×16 | 3 couleurs + transparence par sprite | Aseprite, LibreSprite |
 | Game Boy (mono) | 8×8 à 16×16 | 4 niveaux de gris | Aseprite |
 | SNES / 16-bit | 16×16 à 32×32 | 16–32 couleurs | Aseprite, Pyxel Edit |
 | Moderne pixel art | 32×32 à 64×64 | Illimité (palette cohérente) | Aseprite |
@@ -89,14 +89,14 @@ Timeline > Frame duration : 60–80 ms (12–16 fps) pour effets rapides
 Structure bitmask 4-bit (16 tiles, transitions simples) :
 
 ```
-Tile ID  Voisins (N S E O)   Usage
+Tile ID  Voisins (N E S O)   Usage
   0       0000               Isolé
   15      1111               Plein entouré
   5       0101               Corridor horizontal
   10      1010               Corridor vertical
 ```
 
-- Pour autotile 47 tuiles (RPG Maker / Godot `TileMap` autotile) : regrouper les tiles dans l'ordre bitmask attendu par le moteur.
+- Pour 47 tuiles (RPG Maker ; Godot 4 : terrains d'un `TileSet` posé sur un `TileMapLayer`, qui remplace `TileMap`) : regrouper les tiles dans l'ordre bitmask attendu par le moteur.
 - **Seamless** : les 4 bords d'une tile doivent être identiques à leurs voisins → vérifier avec `View > Tiled Mode` dans Aseprite.
 
 ### 6. Export et intégration moteur
@@ -123,11 +123,14 @@ Max Size          : 2048  (power-of-two)
 
 **Godot 4 — import settings** :
 ```
-[importer = "texture"]
-params/filter = false          # Point filtering
-params/compress/mode = 0       # Lossless
-params/mipmaps/generate = false
+Project Settings > Rendering > Textures > Canvas Textures
+  Default Texture Filter : Nearest      ← CRITIQUE (ou texture_filter du nœud)
+Onglet Import de l'image
+  Compress > Mode        : Lossless
+  Mipmaps > Generate     : Off
 ```
+
+Depuis Godot 4, le filtrage ne se règle plus dans l'import mais dans le projet ou sur le nœud.
 
 **GameMaker** : `Sprite Editor > Import Strip` → définir `Frame Width`, `Frame Height`, `Number of Frames`.
 
@@ -141,7 +144,7 @@ params/mipmaps/generate = false
 | Outline noir uniforme | Personnages collés au fond | Passer en outline coloré ou supprimer l'outline sur les décors |
 | Filter Mode Bilinear | Sprites flous en jeu | Forcer `Point (no filter)` dans l'import moteur |
 | Canvas non power-of-two | Artefacts GPU, atlas fragmenté | Toujours exporter en 256×256, 512×512, 1024×512, etc. |
-| Lone pixels | Bruit, manque de lisibilité | Regel : chaque pixel doit avoir ≥ 1 voisin de même famille |
+| Lone pixels | Bruit, manque de lisibilité | Règle : chaque pixel doit avoir ≥ 1 voisin de même famille |
 | Animation trop fluide | Perd le charme rétro | Réduire à 6–8 fps et ajouter un hold explicite sur les frames clés |
 | Ignorer la silhouette | Design illisible à petite taille | Toujours valider en noir et blanc à 100 % avant de coloriser |
 

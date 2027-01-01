@@ -55,14 +55,15 @@ const Button = ({
 | Composant avec sous-parties couplées | Compound components (`<Select><Option>`) |
 | Logique réutilisable cross-composants | Custom hook |
 | Inversion de contrôle sur le rendu | Render props / slot |
-| Composant wrapper transparent | `forwardRef` + `useImperativeHandle` |
+| Composant wrapper transparent | prop `ref` (React 19 ; `forwardRef` avant) + `useImperativeHandle` |
 
 ```tsx
 // Compound components — exemple Select
 const Select = ({ children, onChange }: SelectProps) => {
   const [value, setValue] = useState('');
+  const select = (next: string) => { setValue(next); onChange?.(next); };
   return (
-    <SelectContext.Provider value={{ value, onChange: setValue }}>
+    <SelectContext.Provider value={{ value, onChange: select }}>
       <div role="listbox">{children}</div>
     </SelectContext.Provider>
   );
@@ -142,7 +143,8 @@ const Dialog = ({ title, onClose, children }: DialogProps) => {
 
 ```tsx
 // Tester le comportement, pas l'implémentation
-import { render, screen, userEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 test('appelle onClick avec le bon argument', async () => {
   const handleClick = vi.fn();
@@ -165,7 +167,7 @@ Sélecteurs par priorité (RTL) : `getByRole` > `getByLabelText` > `getByText` >
 
 ```tsx
 // Button.stories.tsx
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite'; // paquet du framework : react-vite, nextjs-vite…
 import { Button } from './Button';
 
 const meta: Meta<typeof Button> = {
@@ -188,7 +190,7 @@ export const Disabled: StoryObj<typeof Button> = { args: { disabled: true } };
 - **Composant > 300 lignes** → signe de violation du SRP, extraire en sous-composants ou hooks.
 - **Typage `any` ou `object`** → typer précisément ; utiliser `unknown` + assertion si nécessaire.
 - **Logique métier dans le composant** → extraire dans un custom hook ou un service pur.
-- **forwardRef oublié** → tout composant wrappé par une librairie UI doit exposer `forwardRef`.
+- **ref non transmise** → tout composant wrappé par une librairie UI doit transmettre `ref` : simple prop depuis React 19, `forwardRef` avant.
 
 ## Bonnes pratiques 2026
 

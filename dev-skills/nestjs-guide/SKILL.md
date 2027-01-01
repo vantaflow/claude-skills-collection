@@ -8,6 +8,7 @@ description: Développement backend NestJS avec modules, controllers, providers,
 ## 1. Bootstrap du projet
 
 ```bash
+# CLI NestJS 12 : Node 22.22.3+, 24.15+ ou 26+ (prendre la LTS active)
 npm i -g @nestjs/cli
 nest new my-api --strict          # TypeScript strict activé d'emblée
 cd my-api
@@ -149,6 +150,9 @@ export class RolesGuard implements CanActivate {
   }
 }
 
+// roles.decorator.ts — même clé 'roles' que dans le guard
+export const Roles = (...roles: string[]) => SetMetadata('roles', roles);
+
 // usage
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('admin')
@@ -163,7 +167,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(cfg: ConfigService) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
-      secretOrKey: cfg.get('JWT_SECRET'),
+      secretOrKey: cfg.getOrThrow<string>('JWT_SECRET'),
     });
   }
   validate(payload: JwtPayload) { return payload; }
@@ -215,6 +219,8 @@ app.useGlobalInterceptors(new TransformInterceptor());
 
 ## 7. Configuration et variables d'environnement
 
+Avec `@nestjs/config` 12, `validationSchema` accepte tout schéma « Standard Schema » (Zod, Valibot…) ; un schéma Joi exige Joi 18+.
+
 ```typescript
 // app.module.ts
 ConfigModule.forRoot({
@@ -229,8 +235,10 @@ ConfigModule.forRoot({
 
 ## 8. Tests
 
+NestJS 12 : un projet ESM est généré avec Vitest, un projet CommonJS avec Jest. Jest ne charge les paquets v12 qu'à partir de Node 24.9.
+
 ```typescript
-// users.service.spec.ts
+// users.service.spec.ts — createMock vient de @golevelup/ts-jest (ou @golevelup/ts-vitest)
 describe('UsersService', () => {
   let service: UsersService;
   let repo: jest.Mocked<Repository<User>>;
@@ -268,6 +276,7 @@ npm run test:e2e   # utilise supertest + app.init()
 | Pas de `whitelist: true` | Propriétés injectées silencieuses | Toujours activer |
 | `new Service()` manuel | Échappe au DI, non testable | Injecter via constructeur |
 | Secrets hardcodés | Fuite de sécurité | `ConfigService` + `.env` validé par Joi |
+| Renvoyer l'entité telle quelle | Hash du mot de passe dans la réponse | DTO de sortie, ou `@Exclude()` + `ClassSerializerInterceptor` |
 | N+1 queries | Perf dégradée | `relations` dans `findOne` ou QueryBuilder |
 | Pas de graceful shutdown | Requêtes coupées | `app.enableShutdownHooks()` |
 
@@ -278,5 +287,5 @@ npm run test:e2e   # utilise supertest + app.init()
 - **Swagger automatique** : `@nestjs/swagger` + `PluginOptions` dans `nest-cli.json` pour inférer les types sans décorateurs redondants.
 - **Health checks** : `@nestjs/terminus` — exposer `/health` avec checks DB, Redis, mémoire.
 - **Logging structuré** : remplacer le logger par défaut par `pino` via `nestjs-pino` (JSON en prod, pretty en dev).
-- **Sécurité** : `helmet()`, CORS strict, `express-rate-limit`, et jamais `app.enableCors()` sans `origin` explicite.
-- **Docker** : image multi-stage, `node:20-alpine`, copier uniquement `dist/` + `node_modules` pruned.
+- **Sécurité** : `helmet()`, CORS strict, et jamais `app.enableCors()` sans `origin` explicite.
+- **Docker** : image multi-stage, `node:24-alpine` (LTS jusqu'au 30/04/2028 ; Node 20 n'est plus maintenu depuis le 30/04/2026), copier uniquement `dist/` + `node_modules` pruned.

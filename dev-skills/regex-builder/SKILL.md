@@ -25,10 +25,10 @@ Si le besoin n'est pas précis, poser exactement ces questions — pas plus.
 
 | Langage | Moteur | Particularités |
 |---------|--------|----------------|
-| Python `re` | PCRE-like | `(?P<name>…)` pour groupes nommés ; pas de lookbehind variable |
-| Python `regex` (tiers) | PCRE2 | Lookbehind variable, Unicode complet |
-| JavaScript | RE2-like | Pas de lookbehind avant ES2018 ; flag `v` (ES2024) pour sets |
-| PHP `preg_*` | PCRE | `\K` reset match, lookbehind variable |
+| Python `re` | PCRE-like | `(?P<name>…)` pour groupes nommés ; pas de lookbehind variable ; possessifs et groupes atomiques depuis 3.11 |
+| Python `regex` (tiers) | Moteur propre | Lookbehind variable, Unicode complet |
+| JavaScript | ECMAScript (backtracking) | Pas de lookbehind avant ES2018 ; flag `v` (ES2024) pour sets ; ni possessifs ni groupes atomiques, donc exposé au ReDoS |
+| PHP `preg_*` | PCRE2 | `\K` reset match, lookbehind variable depuis PHP 8.4 |
 | Java | `java.util.regex` | `\p{L}` pour lettres Unicode, possessifs `++` |
 | Go | RE2 | **Pas** de lookahead/lookbehind, pas de backreferences |
 | .NET | .NET Regex | Groupes balancés `(?<n-m>)`, LINQ `Regex.Matches` |
@@ -62,7 +62,7 @@ $           fin de chaîne
 +           1+       (greedy)
 {n,m}       entre n et m
 ?? *? +?    lazy (prend le moins possible)
-?+ *+ ++    possessif (jamais backtrack) — PCRE uniquement
+?+ *+ ++    possessif (jamais backtrack) — PCRE, Java, Python 3.11+
 
 # Groupes
 (abc)       groupe capturant
@@ -78,10 +78,11 @@ $           fin de chaîne
 
 **Email simple (validation formulaire)**
 ```regex
-^[\w.+-]+@[\w-]+\.[a-zA-Z]{2,}$
+^[\w.+-]+@(?:[\w-]+\.)+[a-zA-Z]{2,}$
 ```
-- `[\w.+-]+` : partie locale (pas de vrai RFC 5321, suffisant pour 99 % des cas)
-- Ne valide pas les TLD exotiques `.museum` → utiliser `{2,10}` si besoin
+- `[\w.+-]+` : partie locale (pas de vrai RFC 5321 ; refuse par exemple `o'brien@`)
+- `(?:[\w-]+\.)+` : accepte les sous-domaines et `.co.uk`
+- Seule preuve qu'une adresse existe : un email de confirmation
 
 **Numéro de téléphone tunisien**
 ```regex
@@ -97,8 +98,10 @@ $           fin de chaîne
 
 **Extraction d'un montant (ex. `12 345,67 TND`)**
 ```regex
-(\d{1,3}(?:[  ]\d{3})*(?:[,.]\d{2})?)(?:\s*(?:TND|EUR|USD))?
+((?:\d{1,3}(?:[ \u00A0\u202F]\d{3})+|\d+)(?:[,.]\d{1,3})?)(?:\s*(TND|EUR|USD))?
 ```
+- Espace normale, insécable ou fine insécable entre les milliers ; accepte aussi `12345,67`
+- Jusqu'à 3 décimales : le dinar tunisien se divise en 1 000 millimes
 
 **Remplacement de variables `${VAR}` dans un template**
 ```python
@@ -143,10 +146,14 @@ Proposer systématiquement :
 3. **Alternative non-regex** : si la logique peut être plus claire avec du code
 
 ```python
-# Préférer ça plutôt qu'une regex monstrueuse :
-def is_valid_iban(s):
+# Préférer ça plutôt qu'une regex monstrueuse : la forme par regex, la clé (modulo 97) par calcul
+import re
+
+def is_valid_iban(s: str) -> bool:
     s = s.replace(' ', '').upper()
-    return len(s) >= 15 and s[:2].isalpha() and s[2:4].isdigit()
+    if not re.fullmatch(r'[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}', s):
+        return False
+    return int(''.join(str(int(c, 36)) for c in s[4:] + s[:4])) % 97 == 1
 ```
 
 ---
@@ -161,9 +168,9 @@ def is_valid_iban(s):
 | Oublier d'échapper `.` | `.` matche n'importe quel caractère | `\.` pour un point littéral |
 | Backtracking catastrophique | Timeout / freeze sur longues chaînes | Éviter `(a+)+`, utiliser possessif ou atomic group |
 | Négliger les flags | Case-sensitive par défaut | Ajouter `re.IGNORECASE` / `/i` explicitement |
-| Backreference dans RE2/Go | Erreur runtime | Réécrire sans backreference |
+| Backreference dans RE2/Go | Erreur à la compilation du motif | Réécrire sans backreference |
 | Valider un email avec RFC complète | Regex de 6 Ko, maintenable zéro | Valider format basique + vérifier MX côté serveur |
-| `^` et `$` en multiline | Comportement différent avec flag `m` | Utiliser `\A` / `\Z` (Python) pour vrai début/fin de chaîne |
+| `^` et `$` en multiline | Comportement différent avec flag `m` | Utiliser `re.fullmatch` ou `\A` / `\Z` (Python) ; même sans `m`, `$` accepte un `\n` final en Python et PCRE |
 
 ### Backtracking catastrophique — détection
 
@@ -172,8 +179,8 @@ def is_valid_iban(s):
 (a|aa)+$
 (\w+\s?)+$
 
-# SÛRS — préférer
-\w+(\s\w+)*$
+# SÛRS — préférer (ancre ^ comprise)
+^\w+(\s\w+)*$
 ```
 
 ### Quand ne PAS utiliser une regex
@@ -200,7 +207,7 @@ pattern = re.compile(r"""
 """, re.VERBOSE)
 ```
 
-- **Compiler** les regex réutilisées (`re.compile(...)`) — gain x5 sur boucles
+- **Compiler** les regex réutilisées (`re.compile(...)`) — surtout pour la lisibilité : Python garde déjà les motifs récents en cache
 - **Tester avec un outil visuel** : regex101.com (PCRE/JS/Python), regexr.com
 - **Versionner** les regex critiques avec leurs cas de test dans le repo
 - **Limiter la longueur d'entrée** avant d'appliquer la regex en prod (protection ReDoS)

@@ -10,8 +10,8 @@ description: Automatisation avec Zapier — Zaps multi-étapes, filtres, paths, 
 ### 1. Cadrer le besoin avant d'ouvrir Zapier
 
 - Lister : **trigger app + événement**, **action app(s) + opération**, champs à mapper.
-- Vérifier le plan Zapier : Paths et multi-step nécessitent au minimum le plan **Starter** ; Looping et Code by Zapier nécessitent **Professional**.
-- Estimer la consommation mensuelle de tâches (= nombre d'exécutions × nombre d'actions par exécution) pour choisir le bon plan.
+- Vérifier le plan Zapier : le plan **Free** (100 tâches/mois) se limite à des Zaps de 2 étapes, sans Paths ni Webhooks ; multi-step, Paths, Filter, Formatter et Webhooks demandent au minimum **Professional** (au 01/01/2027 — à revérifier sur [zapier.com/pricing](https://zapier.com/pricing)).
+- Estimer la consommation mensuelle de tâches (= nombre d'exécutions × nombre d'actions d'apps par exécution) pour choisir le bon plan. Le trigger, Filter, Formatter et Paths ne comptent pas.
 
 **Critère de décision : Zap ou autre outil ?**
 
@@ -49,7 +49,7 @@ https://hooks.zapier.com/hooks/catch/123456/abcxyz/
 ```
 Champ : "Statut"   Condition : "exactly matches"   Valeur : "Payé"
 ```
-Placer les filtres **le plus tôt possible** dans le Zap pour éviter de consommer des tâches.
+Placer les filtres **le plus tôt possible** dans le Zap : les actions placées avant un filtre consomment des tâches pour rien.
 
 **Delay by Zapier** :
 - `Delay For` : attendre N minutes/heures.
@@ -79,8 +79,9 @@ Trigger : Nouveau formulaire soumis
 ```
 
 - Chaque Path a sa propre condition et ses propres actions.
-- Les Paths s'exécutent en **parallèle** — un seul Path peut aussi être vide (no-op intentionnel).
-- Maximum **5 Paths** par Zap sur plan Professional.
+- Les branches s'exécutent **l'une après l'autre, de gauche à droite**, et toutes celles dont la condition est vraie s'exécutent : pour des cas exclusifs, écrire des conditions qui s'excluent. Un Delay dans une branche retarde les suivantes.
+- Une branche **Fallback** par groupe, exécutée si aucune autre ne correspond.
+- Maximum **10 branches** par groupe et 3 niveaux d'imbrication.
 
 ---
 
@@ -88,8 +89,8 @@ Trigger : Nouveau formulaire soumis
 
 **Envoyer une requête HTTP POST** :
 
-```json
-// Action : Webhooks by Zapier → POST
+```text
+Action : Webhooks by Zapier → POST
 URL    : https://api.monservice.com/v1/contacts
 Method : POST
 Headers:
@@ -103,7 +104,9 @@ Data (JSON):
 }
 ```
 
-**Parser la réponse** : Zapier expose automatiquement les champs JSON de la réponse dans les étapes suivantes sous `webhooks_by_zapier__catch_hook`.
+Une clé écrite ici se lit dans le Zap et dans son historique : préférer l'intégration officielle de l'app (connexion OAuth) quand elle existe, et sinon une clé à droits minimaux.
+
+**Parser la réponse** : Zapier expose automatiquement les champs JSON de la réponse, à choisir dans les étapes suivantes comme ceux de n'importe quelle étape.
 
 Pour les API paginées ou les réponses complexes : utiliser **Code by Zapier (Python/JavaScript)**.
 
@@ -129,8 +132,10 @@ import requests
 resp = requests.get(
     'https://api.exemple.com/orders',
     headers={'X-Api-Key': input_data['api_key']},
-    params={'status': 'pending'}
+    params={'status': 'pending'},
+    timeout=10,
 )
+resp.raise_for_status()  # sinon une erreur 401 ou 500 passe pour une réponse valide
 orders = resp.json()
 output = [{'order_count': len(orders['data'])}]
 ```
@@ -142,14 +147,14 @@ output = [{'order_count': len(orders['data'])}]
 1. Tester chaque étape individuellement avec les données récupérées au step 2.
 2. Lancer un **test complet** (bouton "Test Zap") — vérifier l'enregistrement créé dans l'app cible.
 3. Tester les cas limites : champ vide, valeur nulle, format de date inattendu.
-4. Activer le Zap → surveiller le **Task History** pendant les 24 premières heures.
+4. Activer le Zap → surveiller le **Zap history** pendant les 24 premières heures.
 
 ---
 
 ## Surveillance et maintenance
 
 - **Alertes d'erreur** : Zapier > Settings > Notifications → activer les emails sur erreur d'étape.
-- **Task History** : inspecter les exécutions en erreur — Zapier affiche l'étape exacte et le message d'erreur.
+- **Zap history** : inspecter les exécutions en erreur — Zapier affiche l'étape exacte et le message d'erreur.
 - **Naming convention** : `[APP_SOURCE] → [APP_CIBLE] — [Description courte]`
   - Exemple : `HubSpot → Slack — Nouveau deal > 10k€`
 - **Versioning** : Zapier garde un historique des versions du Zap — possible de revenir à la version précédente.
@@ -160,7 +165,7 @@ output = [{'order_count': len(orders['data'])}]
 
 | Anti-pattern | Problème | Remède |
 |---|---|---|
-| Pas de filtre en début de Zap | Consomme des tâches inutilement | Ajouter un Filter juste après le trigger |
+| Pas de filtre en début de Zap | Les actions consomment des tâches inutilement | Ajouter un Filter juste après le trigger |
 | Zaps en doublon pour chaque condition | Maintenance éclatée | Centraliser avec Paths |
 | Mapper un champ texte libre comme ID | Données corrompues si l'utilisateur change le texte | Toujours mapper l'ID unique (uuid, record_id) |
 | Aucune gestion des champs vides | Erreurs silencieuses dans l'app cible | Utiliser Formatter → "Default Value" ou un filtre préventif |
@@ -173,7 +178,7 @@ output = [{'order_count': len(orders['data'])}]
 ## Bonnes pratiques 2026
 
 - **Utilisez Zapier Tables** pour stocker un état entre exécutions (ex. dédoublonnage, compteurs) sans passer par un outil externe.
-- **Interfaces by Zapier** : créer des formulaires internes déclenchant directement un Zap, sans app tierce.
-- **Zapier AI Actions** : exposer des Zaps comme outils appelables par un LLM (GPT, Claude) via l'intégration OpenAI/Zapier — utile pour les agents IA.
-- Préférer les **webhooks instantanés** aux triggers par polling quand l'app source le supporte — latence < 1 s vs jusqu'à 15 min sur les plans bas.
-- Audit trimestriel : désactiver les Zaps sans exécution depuis 30 jours — libère du quota et réduit la surface d'erreur.
+- **Zapier Forms (ex-Interfaces) s'arrête le 15/03/2027**, et ses données sont supprimées le 15/04/2027 : ne rien construire dessus, [exporter les projets existants](https://help.zapier.com/hc/en-us/articles/50639824478733) et passer à Typeform, Jotform ou Google Forms.
+- **Zapier MCP** ([mcp.zapier.com](https://mcp.zapier.com)) : exposer des actions comme outils appelables par un LLM (Claude, ChatGPT). Il remplace Zapier AI Actions, arrêté. N'autoriser que les actions utiles : le LLM agit avec vos comptes connectés.
+- Préférer les **webhooks instantanés** aux triggers par polling quand l'app source le supporte — quasi immédiat, contre un polling toutes les 15 min (Free), 2 min (Professional) ou 1 min (Team).
+- Audit trimestriel : désactiver les Zaps sans exécution depuis 30 jours — réduit la surface d'erreur et les accès inutiles.

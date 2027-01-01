@@ -100,13 +100,16 @@ Template Markdown pour la matrice :
 
 **Configurer Istanbul/NYC (JS/TS) :**
 
+Dans `package.json` (Jest embarque Istanbul) :
+
 ```json
-// package.json
-"jest": {
-  "coverageThreshold": {
-    "global": { "lines": 80, "branches": 70, "functions": 80 }
-  },
-  "coveragePathIgnorePatterns": ["generated/", "migrations/"]
+{
+  "jest": {
+    "coverageThreshold": {
+      "global": { "lines": 80, "branches": 70, "functions": 80 }
+    },
+    "coveragePathIgnorePatterns": ["generated/", "migrations/"]
+  }
 }
 ```
 
@@ -118,13 +121,15 @@ jacocoTestCoverageVerification {
     rule { limit { minimum = 0.80 } }
   }
 }
+check.dependsOn jacocoTestCoverageVerification  // sinon `gradle check` ne contrôle rien
 ```
 
 **Coverlet (.NET) :**
 
 ```bash
-dotnet test --collect:"XPlat Code Coverage" \
-  /p:Threshold=80 /p:ThresholdType=line
+# Paquet coverlet.msbuild dans le projet de test. Le collecteur --collect:"XPlat Code Coverage"
+# ne sait pas appliquer de seuil : il ignore /p:Threshold sans rien dire
+dotnet test /p:CollectCoverage=true /p:Threshold=80 /p:ThresholdType=line
 ```
 
 Bloquer le pipeline CI si les seuils ne sont pas atteints.
@@ -203,7 +208,7 @@ stages:
 ## Bonnes pratiques 2026
 
 - **Shift-left** : intégrer les tests dès la phase de design (Test-Driven Development, BDD avec Gherkin).
-- **AI-assisted testing** : utiliser les outils de génération de tests (Diffblue, CodiumAI, GitHub Copilot) pour accélérer la couverture des cas limites — toujours relire et valider les tests générés.
+- **AI-assisted testing** : utiliser les outils de génération de tests (Diffblue, Qodo — ex-CodiumAI —, GitHub Copilot) pour accélérer la couverture des cas limites — toujours relire et valider les tests générés.
 - **Observabilité comme filet de sécurité** : traces distribuées (OpenTelemetry) + alertes en production complètent la stratégie de test.
 - **Chaos engineering léger** : dès la staging, injecter des pannes simulées (Toxiproxy pour les dépendances réseau) pour valider la résilience.
-- **Test contracts first** : pour les APIs exposées à des partenaires, définir le contrat OpenAPI avant l'implémentation et le valider en CI (Schemathesis, Dredd).
+- **Test contracts first** : pour les APIs exposées à des partenaires, définir le contrat OpenAPI avant l'implémentation et le valider en CI (Schemathesis ; Dredd est archivé depuis novembre 2024).

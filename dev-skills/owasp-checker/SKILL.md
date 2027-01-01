@@ -1,9 +1,11 @@
 ---
 name: owasp-checker
-description: Vérifie un projet contre le OWASP Top 10 (2021) et propose des remédiations concrètes avec exemples de code. À utiliser pour vérifier la conformité OWASP. Se déclenche avec "OWASP", "top 10", "failles web", "sécurité web", "A01 broken access", "injection", "vérifier OWASP". Also triggers on "OWASP Top 10 check", "web vulnerabilities", "is my app vulnerable".
+description: Vérifie un projet contre le OWASP Top 10 (2025) et propose des remédiations concrètes avec exemples de code. À utiliser pour vérifier la conformité OWASP. Se déclenche avec "OWASP", "top 10", "failles web", "sécurité web", "A01 broken access", "injection", "vérifier OWASP". Also triggers on "OWASP Top 10 check", "web vulnerabilities", "is my app vulnerable".
 ---
 
 # OWASP Checker
+
+> Édition visée : **OWASP Top 10:2025** ([liste officielle](https://owasp.org/Top10/2025/)). Par rapport à 2021 : SSRF rejoint A01, Security Misconfiguration passe A02, « Vulnerable Components » devient A03 Software Supply Chain Failures, et A10 est nouvelle (Mishandling of Exceptional Conditions). Si un rapport ou un client cite un numéro, préciser l'édition : A03 désigne l'injection en 2021, la chaîne d'approvisionnement en 2025.
 
 ## Workflow
 
@@ -25,6 +27,7 @@ Adapte les catégories à auditer : une API sans UI n'a pas de XSS stocké, un m
 - Pas d'IDOR : les IDs en URL/paramètres sont vérifiés contre l'utilisateur courant
 - Pas de force browsing : les routes protégées retournent 401/403, pas 200
 - Séparation des rôles testée (admin, user, guest)
+- SSRF (rattachée à A01 en 2025) : toute URL fournie par l'utilisateur passe par une liste d'hôtes autorisés, et les adresses internes et de métadonnées cloud sont bloquées après résolution DNS
 
 **Exemple de faille IDOR — Node.js Express :**
 ```js
@@ -49,7 +52,7 @@ curl -H "Authorization: Bearer <token_user_A>" https://api.example.com/orders/42
 
 ---
 
-### Étape 3 — A02 Cryptographic Failures *(criticité : critique)*
+### Étape 3 — A04 Cryptographic Failures *(criticité : critique)*
 
 **Checklist :**
 - [ ] TLS 1.2+ obligatoire, TLS 1.0/1.1 désactivés (`testssl.sh` ou SSLLabs)
@@ -59,21 +62,21 @@ curl -H "Authorization: Bearer <token_user_A>" https://api.example.com/orders/42
 
 **Scan de secrets dans git :**
 ```bash
-# Installer gitleaks et scanner le repo complet
-docker run -v $(pwd):/path zricethezav/gitleaks:latest detect --source /path --verbose
+# Scanner tout l'historique du repo (`detect` est remplacé par `git` depuis gitleaks 8.19)
+docker run --rm -v "$(pwd)":/path ghcr.io/gitleaks/gitleaks:v8.30.1 git -v /path
 ```
 
 **Hashing correct en Node.js :**
 ```js
 import bcrypt from 'bcrypt';
-// ✅ cost factor 12, résistant aux GPU
+// ✅ cost factor 12 ; bcrypt ignore tout ce qui dépasse 72 octets, Argon2id non
 const hash = await bcrypt.hash(password, 12);
 const ok   = await bcrypt.compare(input, hash);
 ```
 
 ---
 
-### Étape 4 — A03 Injection *(criticité : critique)*
+### Étape 4 — A05 Injection *(criticité : critique)*
 
 **Vecteurs à couvrir :**
 - SQL (raw queries, ORM mal utilisés, stored procedures)
@@ -102,7 +105,7 @@ curl -X POST https://api.example.com/login \
 
 ---
 
-### Étape 5 — A04 Insecure Design *(criticité : haute)*
+### Étape 5 — A06 Insecure Design *(criticité : haute)*
 
 **Points de contrôle :**
 - Threat modeling réalisé sur les flux critiques (paiement, reset password, upload)
@@ -115,23 +118,23 @@ curl -X POST https://api.example.com/login \
 import rateLimit from 'express-rate-limit';
 app.use('/auth/login', rateLimit({
   windowMs: 15 * 60 * 1000, // 15 min
-  max: 10,
+  limit: 10,
   message: { error: 'Trop de tentatives, réessayez plus tard.' }
 }));
 ```
 
 ---
 
-### Étape 6 — A05 à A10 (synthèse actionnable)
+### Étape 6 — A02, A03, A07 à A10 (synthèse actionnable)
 
 | ID | Nom | Vérifications prioritaires | Outil/commande rapide |
 |----|-----|---------------------------|-----------------------|
-| A05 | Security Misconfiguration | Headers de sécurité, comptes par défaut, stack trace exposée, permissions fichiers | `curl -I https://site.com` ; `securityheaders.com` |
-| A06 | Vulnerable Components | Dépendances avec CVE connues, packages abandonnés | `npm audit --audit-level=high` / `pip-audit` / `trivy fs .` |
-| A07 | Auth Failures | Brute force, credential stuffing, tokens prévisibles, session fixation, MFA absent | Vérifier logs de tentatives échouées ; tester reset password flow |
-| A08 | Data Integrity Failures | Désérialisation non sécurisée, vérification de signature des updates, CI/CD pipeline poisoning | Éviter `pickle.loads(user_data)` ; vérifier checksums des assets |
-| A09 | Logging Failures | Logs insuffisants sur auth/accès, absence d'alertes sur anomalies, PII dans les logs | Vérifier que login fail / 403 / 500 sont logués avec contexte |
-| A10 | SSRF | Validation stricte des URLs distantes, metadata cloud accessible, rebind DNS | Tester `http://169.254.169.254/latest/meta-data/` depuis un champ URL |
+| A02 | Security Misconfiguration | Headers de sécurité, comptes par défaut, stack trace exposée, permissions fichiers | `curl -I https://site.com` ; `securityheaders.com` |
+| A03 | Software Supply Chain Failures | Dépendances avec CVE connues, packages abandonnés, actions CI et images non figées, absence de SBOM, secrets de CI exposés | `npm audit --audit-level=high` / `pip-audit` / `trivy fs .` |
+| A07 | Authentication Failures | Brute force, credential stuffing, tokens prévisibles, session fixation, MFA absent | Vérifier logs de tentatives échouées ; tester reset password flow |
+| A08 | Software or Data Integrity Failures | Désérialisation non sécurisée, vérification de signature des updates | Éviter `pickle.loads(user_data)` ; vérifier checksums des assets |
+| A09 | Security Logging and Alerting Failures | Logs insuffisants sur auth/accès, absence d'alertes sur anomalies, PII dans les logs | Vérifier que login fail / 403 / 500 sont logués avec contexte |
+| A10 | Mishandling of Exceptional Conditions | Erreur qui laisse passer au lieu de refuser (fail open), exception avalée, transaction à moitié faite, détail technique renvoyé au client | Revue des `catch` vides et des valeurs par défaut en cas d'erreur ; tester entrées manquantes et dépendance indisponible |
 
 **Headers de sécurité — configuration Nginx minimale :**
 ```nginx
@@ -158,8 +161,8 @@ Produis un tableau récapitulatif :
 | Catégorie | Statut | Criticité | Effort remédiation |
 |-----------|--------|-----------|-------------------|
 | A01 Broken Access Control | ✅ Conforme | — | — |
-| A02 Cryptographic Failures | ⚠️ Partiel | Critique | Moyen |
-| A03 Injection | ❌ Non conforme | Critique | Faible |
+| A04 Cryptographic Failures | ⚠️ Partiel | Critique | Moyen |
+| A05 Injection | ❌ Non conforme | Critique | Faible |
 | … | … | … | … |
 
 **Score global** : X/10 catégories conformes. Catégories bloquantes (critiques non conformes) à traiter avant mise en production.
@@ -174,7 +177,7 @@ Classe les actions selon la matrice **Impact × Effort** :
 2. **Court terme (1–4 semaines)** : misconfiguration, composants vulnérables, headers manquants
 3. **Long terme (1–3 mois)** : refonte design (rate limiting, threat modeling, logging structuré)
 
-Pour chaque item : fournir l'extrait de code avant/après + la référence OWASP officielle (ex : [A03:2021](https://owasp.org/Top10/A03_2021-Injection/)).
+Pour chaque item : fournir l'extrait de code avant/après + la référence OWASP officielle (ex : [A05:2025](https://owasp.org/Top10/2025/A05_2025-Injection/)).
 
 ---
 
@@ -184,8 +187,8 @@ Pour chaque item : fournir l'extrait de code avant/après + la référence OWASP
 - **Ne pas cocher "conforme" par défaut** si l'information est insuffisante — signaler le manque d'info
 - **ORM ≠ immunité SQL** : Hibernate, Prisma, SQLAlchemy peuvent être contournés avec `raw()` ou `text()` mal utilisés
 - **HTTPS ≠ chiffrement complet** : valider aussi le chiffrement au repos et dans les logs
-- **Dépendances transitives** : `npm audit` ne couvre pas toujours les sous-dépendances — utiliser `trivy` ou `snyk`
-- **A04 Insecure Design** ne se corrige pas avec du code : nécessite une revue d'architecture
+- **Limites de `npm audit`** : il couvre les dépendances transitives du lockfile, mais pas les paquets système ni les images de conteneur — compléter avec `trivy` ou `snyk`
+- **A06 Insecure Design** ne se corrige pas avec du code : nécessite une revue d'architecture
 
 ## Bonnes pratiques 2026
 

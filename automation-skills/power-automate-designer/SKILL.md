@@ -36,7 +36,7 @@ Critère go/no-go : si le processus contient des décisions subjectives ou néce
 
 ```yaml
 # Exemple de définition OpenAPI minimale pour connecteur custom
-openapi: "2.0"
+swagger: "2.0"   # Power Automate attend du OpenAPI 2.0 (Swagger), pas du 3.x
 info:
   title: Mon API Interne
   version: "1.0"
@@ -131,30 +131,33 @@ Structure recommandée :
 [Scope] CATCH
   Configure run after: TRY → has failed / has timed out / has been skipped
   ├── Compose — ErrorDetails:
-  │     concat('Erreur: ', result('Scope_TRY')?[0]?['error']?['message'])
+  │     (après un « Filter array » : From = result('Scope_TRY'), condition = item()?['status'] égal à Failed)
+  │     concat('Erreur: ', first(body('Filter_array'))?['name'], ' — ', string(first(body('Filter_array'))?['error']))
   ├── Send email — notif à l'équipe
   └── Terminate — Status: Failed, Message: outputs('Compose_ErrorDetails')
 ```
 
+`result('Scope_TRY')` liste toutes les actions du scope dans l'ordre : l'élément `[0]` est la première action, rarement celle qui a échoué, d'où le filtre.
+
 **Politique de retry** sur chaque action HTTP/connecteur :
-- **Default** : 4 retries, intervalles exponentiels — suffisant dans 90 % des cas
+- **Default** : intervalles exponentiels, jusqu'à 2 retries (licences Free, Microsoft 365, Plan 1) ou 12 (Premium, Process)
 - **Fixed** : utile pour les APIs avec rate-limiting strict (ex: toutes les 60 s)
-- **None** : actions idempotentes où un double-appel serait problématique
+- **None** : actions **non** idempotentes, où un double appel serait problématique (paiement, création, envoi)
 
 ### 7. Tester et déboguer
 
 1. **Test manuel** : déclencher depuis le portail, vérifier chaque entrée/sortie dans l'historique d'exécution (icône "..." > Run history).
-2. **Testeur d'expressions** : dans le champ d'expression, cliquer sur "Peek code" pour valider sans exécuter le flow.
+2. **Lire la définition** : "Peek code" affiche le JSON d'une action (il ne valide rien) ; pour tester une expression, la mettre dans un `Compose` et lancer le flow.
 3. **Compose de debug** : ajouter temporairement un `Compose` avec `outputs()` pour inspecter un objet complet.
 4. **Données de test réalistes** : inclure champs vides, caractères spéciaux (`&`, `<`, `"`), tableaux vides, valeurs null.
-5. **Vérifier les limites** : 30 jours de rétention historique (plan standard), 5 minutes max par action (timeout).
+5. **Vérifier les [limites](https://learn.microsoft.com/en-us/power-automate/limits-and-config)** : 30 jours d'historique et de durée d'exécution (une approbation en attente expire alors), 120 s par appel HTTP synchrone. Un flow qui échoue en continu pendant 14 jours est désactivé ; un flow non déclenché pendant 90 jours peut l'être aussi (sauf licence Premium ou Process).
 
 ### 8. Déployer entre environnements
 
 Toujours passer par les **Solutions** (pas les flows standalone) :
 
 ```
-Power Platform Admin Center
+make.powerautomate.com (dans l'environnement de développement)
   └── Solutions > New solution
         ├── Add existing > Cloud flows
         ├── Add existing > Custom connectors
@@ -164,9 +167,11 @@ Power Platform Admin Center
 Export/import entre environnements :
 
 ```bash
-# Via Power Platform CLI (pac)
-pac solution export --path ./solution.zip --name MonSolution --managed false
-pac solution import --path ./solution.zip --environment prod-env-id
+# Via Power Platform CLI (pac). --managed est un simple interrupteur : l'omettre = non managée
+pac solution export --name MonSolution --path ./src/MonSolution.zip               # non managée, pour Git
+pac solution export --name MonSolution --path ./MonSolution_managed.zip --managed # pour test et prod
+pac solution create-settings --solution-zip ./MonSolution_managed.zip --settings-file ./prod.json
+pac solution import --path ./MonSolution_managed.zip --environment <id-env-prod> --settings-file ./prod.json
 ```
 
 Les **Connection References** permettent de pointer vers des connexions différentes par environnement sans modifier le flow.
@@ -177,18 +182,19 @@ Les **Connection References** permettent de pointer vers des connexions différe
 
 | Piège | Impact | Correction |
 |---|---|---|
-| `Apply to each` imbriqués sur grands volumes | Timeout 30 min, throttling | Requêtes OData filtrées côté source ; traitement par batch |
+| `Apply to each` imbriqués sur grands volumes | Quota d'actions épuisé, throttling ; 5 000 éléments au plus par boucle (100 000 en Premium) | Requêtes OData filtrées côté source ; traitement par batch |
 | Modifier un flow directement en production | Pas de rollback possible | Solutions + pipeline ALM (GitHub Actions / Azure DevOps) |
 | Stocker des credentials dans `Compose` ou des commentaires | Fuite de secrets dans l'historique | Connecteur custom avec API Key, Azure Key Vault via HTTP |
 | Ignorer `Configure run after` | Échecs silencieux, données corrompues | Toujours configurer le CATCH sur chaque scope critique |
-| Utiliser `Get items` sans filtre OData | Quota de 5 000 lignes SharePoint épuisé | Filtre `$filter=Status eq 'Pending'` + `$top=100` avec pagination |
-| Trigger "When an item is created or modified" en boucle | Infinite loop si le flow modifie le même item | Ajouter une colonne `FlowProcessed` ou vérifier le `Modified by` |
+| Utiliser `Get items` sans filtre OData | 100 éléments renvoyés par défaut, le reste est ignoré sans erreur ; échec au-delà du seuil de 5 000 éléments d'une liste SharePoint | Filtre `Status eq 'Pending'` sur une colonne indexée + pagination activée |
+| Trigger "When an item is created or modified" en boucle | Infinite loop si le flow modifie le même item | Trigger condition sur une colonne `FlowProcessed` ou sur `Modified by` (évaluée avant le lancement, donc sans consommer d'exécution) |
 
 ## Bonnes pratiques 2026
 
 - **Nommer toutes les actions** (jamais laisser "Send an email (V2)") — l'historique et les expressions `outputs('NomAction')` en dépendent.
-- **Utiliser les environnements Managed** (Power Platform Managed Environments) pour activer le DLP et les politiques de gouvernance.
+- **Politiques de données (DLP)** : à définir dans le Power Platform Admin Center pour tous les environnements. Les Managed Environments ajoutent partage limité, pipelines et solution checker, mais exigent une licence Premium pour les utilisateurs.
 - **Documenter dans les descriptions** de chaque action — le champ "Note" est consultable sans ouvrir le flow.
-- **Éviter les connecteurs Premium inutiles** : un connecteur HTTP standard peut remplacer un connecteur Premium si l'API est accessible publiquement.
+- **Vérifier la licence avant de construire** : l'action HTTP et les connecteurs personnalisés sont eux-mêmes Premium, ils n'évitent donc pas cette licence. Avec une licence Microsoft 365 seule, rester sur les connecteurs standard (ex. « Send an HTTP request to SharePoint »).
+- **Masquer les secrets** : activer *Secure inputs* et *Secure outputs* sur les actions qui manipulent un mot de passe ou un token, sinon ils sont lisibles dans l'historique.
 - **Activer le journal d'audit** (Microsoft Purview) pour les flows manipulant des données sensibles.
 - **Versionner les solutions** avec semantic versioning (1.0.0 → 1.1.0) avant chaque déploiement en production.

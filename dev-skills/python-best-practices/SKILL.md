@@ -30,14 +30,17 @@ build-backend = "hatchling.build"
 [project]
 name = "mon-package"
 version = "1.2.0"
-requires-python = ">=3.12"
+requires-python = ">=3.13"
 dependencies = ["httpx>=0.27"]
 
-[project.optional-dependencies]
-dev = ["pytest", "ruff", "mypy"]
+# Groupe installé par défaut par `uv sync` (un « extra » de optional-dependencies ne l'est pas)
+[dependency-groups]
+dev = ["pytest", "pytest-asyncio", "pytest-cov", "ruff", "mypy"]
 
 [tool.ruff]
 line-length = 100
+
+[tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.mypy]
@@ -52,7 +55,7 @@ Choix gestionnaire de packages :
 ```bash
 uv init mon-projet && cd mon-projet
 uv add httpx
-uv add --dev pytest ruff mypy
+uv add --dev pytest pytest-asyncio pytest-cov ruff mypy
 uv run pytest
 ```
 
@@ -71,9 +74,8 @@ Type hints obligatoires sur toutes les signatures publiques :
 
 ```python
 from collections.abc import Sequence
-from typing import TypeAlias
 
-UserId: TypeAlias = int
+type UserId = int  # Python 3.12+ ; TypeAlias est déprécié
 
 def get_users(ids: Sequence[UserId], active: bool = True) -> list[dict[str, str]]:
     ...
@@ -141,10 +143,9 @@ async def fetch_all(urls: list[str]) -> list[str]:
             tasks = [tg.create_task(client.get(url)) for url in urls]
     return [t.result().text for t in tasks]
 
-# Appel de code bloquant depuis async
-import asyncio
-loop = asyncio.get_running_loop()
-result = await loop.run_in_executor(None, blocking_function, arg)
+# Appel de code bloquant depuis async : thread à part (Python 3.9+)
+async def call_blocking(arg: str) -> str:
+    return await asyncio.to_thread(blocking_function, arg)
 ```
 
 Critères de décision async vs threads vs multiprocessing :
@@ -152,7 +153,7 @@ Critères de décision async vs threads vs multiprocessing :
 |---|---|
 | I/O concurrente (HTTP, DB) | `asyncio` + librairie async |
 | Code CPU-bound | `multiprocessing` ou `concurrent.futures.ProcessPoolExecutor` |
-| Bibliothèque sync non-portable | `run_in_executor` dans async |
+| Bibliothèque sync non-portable | `asyncio.to_thread` dans async |
 | Simple parallélisme I/O léger | `threading.Thread` ou `ThreadPoolExecutor` |
 
 ## 5. Testing
@@ -220,8 +221,8 @@ class Vecteur:
 uv build
 uv publish  # ou twine upload dist/*
 
-# Versioning sémantique
-uv run commitizen bump --changelog
+# Versioning sémantique (paquet commitizen, commande cz)
+uvx --from commitizen cz bump --changelog
 ```
 
 GitHub Actions minimal :
@@ -234,8 +235,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v4
-      - run: uv sync --dev
+      # Pas d'étiquette majeure flottante depuis la v8 : figer un SHA
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
       - run: uv run ruff check src/ tests/
       - run: uv run mypy src/
       - run: uv run pytest --cov=src
@@ -247,9 +249,9 @@ jobs:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.5.0
+    rev: v0.17.8
     hooks:
-      - id: ruff
+      - id: ruff-check
         args: [--fix]
       - id: ruff-format
 ```
@@ -259,7 +261,7 @@ repos:
 | Anti-pattern | Problème | Correction |
 |---|---|---|
 | `except Exception: pass` | Avale les erreurs silencieusement | `except Exception as e: raise RuntimeError("ctx") from e` |
-| Argument mutable par défaut `def f(lst=[])` | Partagé entre appels | `def f(lst=None): lst = lst or []` |
+| Argument mutable par défaut `def f(lst=[])` | Partagé entre appels | `def f(lst=None):` puis `if lst is None: lst = []` (`lst or []` remplacerait aussi une liste vide reçue) |
 | `import *` | Pollution du namespace | Import explicite |
 | `requests` en async context | Bloque l'event loop | `httpx.AsyncClient` |
 | Type hints `Dict`, `List` (majuscule) | Obsolète depuis Python 3.9 | `dict`, `list`, `set` minuscules |
@@ -269,9 +271,9 @@ repos:
 
 ## 9. Garde-fous en 2026
 
-- Python **3.12+** minimum pour les projets nouveaux (perf GIL-free en 3.13 expérimental).
+- Python **3.13+** minimum pour les projets nouveaux (la 3.12 ne reçoit plus que des correctifs de sécurité, jusqu'en octobre 2028). Python sans GIL (« free-threaded ») : expérimental en 3.13, officiellement pris en charge depuis la 3.14, mais c'est une version à part, à tester avec ses extensions C.
 - `uv` remplace `pip` + `venv` + `pip-tools` dans la majorité des contextes.
-- `ruff` remplace `flake8` + `isort` + `pylint` ; configuration unique dans `pyproject.toml`.
+- `ruff` remplace `flake8` + `isort` + `black`, et une partie de `pylint` ; configuration unique dans `pyproject.toml`.
 - Utiliser `tomllib` (stdlib 3.11+) pour lire les fichiers TOML, pas de dépendance externe.
 - `httpx` à la place de `requests` pour avoir une API sync/async unifiée.
 - Ne jamais pusher de secrets : `python-dotenv` pour le dev local, variables d'env injectées en prod.

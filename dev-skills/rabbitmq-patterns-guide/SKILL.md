@@ -37,23 +37,28 @@ Producer → [exchange direct] → [queue:jobs] → Consumer 1
 ```
 
 ```bash
-# CLI — déclarer la queue durable
-rabbitmqadmin declare queue name=jobs durable=true arguments='{"x-dead-letter-exchange":"dlx.jobs"}'
+# CLI — déclarer la queue durable (rabbitmqadmin v2, binaire à télécharger : github.com/rabbitmq/rabbitmqadmin-ng ;
+# la v1 en Python, syntaxe name=jobs, n'est plus développée)
+rabbitmqadmin declare queue --name jobs --durable true --arguments '{"x-dead-letter-exchange":"dlx.jobs"}'
 ```
 
 ```csharp
-// Producteur : confirm mode obligatoire pour ne pas perdre de messages
+// Producteur : confirm mode obligatoire pour ne pas perdre de messages (RabbitMQ.Client 7+)
 var factory = new ConnectionFactory { HostName = "localhost" };
-using var connection = await factory.CreateConnectionAsync();
-using var channel = await connection.CreateChannelAsync();
+await using var connection = await factory.CreateConnectionAsync();
+await using var channel = await connection.CreateChannelAsync(new CreateChannelOptions(
+    publisherConfirmationsEnabled: true,
+    publisherConfirmationTrackingEnabled: true));
 
-await channel.QueueDeclareAsync("jobs", durable: true, exclusive: false, autoDelete: false);
-await channel.ConfirmSelectAsync();
+// Mêmes arguments que la déclaration CLI, sinon PRECONDITION_FAILED
+await channel.QueueDeclareAsync("jobs", durable: true, exclusive: false, autoDelete: false,
+    arguments: new Dictionary<string, object?> { ["x-dead-letter-exchange"] = "dlx.jobs" });
 
 var body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
 var props = new BasicProperties { Persistent = true };
-await channel.BasicPublishAsync("", "jobs", props, body);
-await channel.WaitForConfirmsOrDieAsync(); // lève une exception si NACK
+// Attend la confirmation du broker ; lève PublishException si NACK ou message non routable
+await channel.BasicPublishAsync(exchange: "", routingKey: "jobs", mandatory: true,
+    basicProperties: props, body: body);
 ```
 
 - `prefetchCount = 1` : chaque consumer reçoit un message à la fois → répartition équitable.
@@ -89,6 +94,8 @@ Si nécessaire : le producteur envoie dans une queue avec `reply_to` = queue de 
 
 ## Intégration MassTransit (.NET)
 
+> MassTransit 9 est sous licence commerciale ([massient.com/license](https://massient.com/license)) ; la v8 reste sous licence Apache 2.0. Figer la version majeure du paquet et vérifier la licence et le support avant de choisir.
+
 ### Configuration complète
 
 ```csharp
@@ -104,24 +111,24 @@ builder.Services.AddMassTransit(x =>
             h.Username("guest");
             h.Password("guest");
             // Heartbeat pour détecter les connexions mortes
-            h.RequestedHeartbeat = TimeSpan.FromSeconds(30);
+            h.Heartbeat(TimeSpan.FromSeconds(30));
         });
 
         cfg.ReceiveEndpoint("order-service", e =>
         {
             e.PrefetchCount = 16;
 
+            // Relivraison différée (dépendance externe lente) — à déclarer AVANT le retry, qu'elle englobe
+            e.UseDelayedRedelivery(r => r.Intervals(
+                TimeSpan.FromMinutes(1),
+                TimeSpan.FromMinutes(5),
+                TimeSpan.FromMinutes(30)));
+
             // Retry immédiat (erreurs réseau, DB transitoire)
             e.UseMessageRetry(r => r.Intervals(
                 TimeSpan.FromSeconds(1),
                 TimeSpan.FromSeconds(5),
                 TimeSpan.FromSeconds(30)));
-
-            // Relivraison différée (dépendance externe lente)
-            e.UseDelayedRedelivery(r => r.Intervals(
-                TimeSpan.FromMinutes(1),
-                TimeSpan.FromMinutes(5),
-                TimeSpan.FromMinutes(30)));
 
             e.ConfigureConsumer<OrderCreatedConsumer>(context);
         });
@@ -130,6 +137,8 @@ builder.Services.AddMassTransit(x =>
     });
 });
 ```
+
+`UseDelayedRedelivery` a besoin d'un mécanisme de délai côté broker. Le plugin `rabbitmq-delayed-message-exchange` d'origine est archivé et ne fonctionne plus à partir de RabbitMQ 4.3 (retrait de Mnesia). Options de la [documentation MassTransit](https://masstransit.massient.com/configuration/transports/rabbitmq) : le fork maintenu par CloudAMQP, ou la relivraison par TTL + DLX, sans plugin.
 
 ### Consumer idempotent
 
@@ -200,13 +209,15 @@ Message → Queue principale → Consumer
 
 ```bash
 # Exchange DLX + queue DLQ
-rabbitmqadmin declare exchange name=dlx.orders type=direct durable=true
-rabbitmqadmin declare queue name=dlq.orders durable=true
-rabbitmqadmin declare binding source=dlx.orders destination=dlq.orders routing_key=orders
+rabbitmqadmin declare exchange --name dlx.orders --type direct --durable true
+rabbitmqadmin declare queue --name dlq.orders --durable true
+rabbitmqadmin declare binding --source dlx.orders --destination-type queue \
+  --destination dlq.orders --routing-key orders
 
-# Queue principale avec DLX attaché
-rabbitmqadmin declare queue name=orders durable=true \
-  arguments='{"x-dead-letter-exchange":"dlx.orders","x-message-ttl":86400000}'
+# Queue principale avec DLX attaché. Sans x-dead-letter-routing-key, le message garde sa clé
+# d'origine et se perd si elle n'est pas « orders ». TTL : 24 h, puis le message part en DLQ.
+rabbitmqadmin declare queue --name orders --durable true \
+  --arguments '{"x-dead-letter-exchange":"dlx.orders","x-dead-letter-routing-key":"orders","x-message-ttl":86400000}'
 ```
 
 ---
@@ -223,7 +234,7 @@ rabbitmqadmin declare queue name=orders durable=true \
 | Unacked messages | Stables > 5 min | Consumer bloqué ou crash → redémarrer |
 
 ```bash
-# Rejouer les messages de la DLQ vers la queue principale (shovel one-shot)
+# Rejouer les messages de la DLQ vers la queue principale (shovel one-shot, plugin rabbitmq_shovel activé)
 rabbitmqctl set_parameter shovel replay \
   '{"src-protocol":"amqp091","src-uri":"amqp://","src-queue":"dlq.orders",
     "dest-protocol":"amqp091","dest-uri":"amqp://","dest-queue":"orders",
@@ -244,21 +255,21 @@ rabbitmqctl set_parameter shovel replay \
 | Exchange fanout pour commandes | Plusieurs services traitent la même commande | Fanout = événements uniquement ; commande → direct |
 | Stocker l'état dans le message | Messages géants, versioning cauchemar | Ne passer que des IDs, requêter la source |
 | RPC via RabbitMQ à grande échelle | Couplage temporel, timeouts en cascade | Remplacer par saga / choreography asynchrone |
-| Pas de heartbeat configuré | Connexions zombies non détectées | `RequestedHeartbeat = 30s` côté client |
+| Heartbeat désactivé (0) | Connexions zombies non détectées | `RequestedHeartbeat` à 30 s côté client (60 s par défaut) |
 | Connexion partagée entre threads | Race conditions, channel errors | Une connexion par process, un channel par thread |
 
 ---
 
 ## Bonnes pratiques 2026
 
-- **Quorum queues** en production : remplacent les mirrored queues (dépréciées) pour la haute disponibilité.
+- **Quorum queues** en production : remplacent les mirrored queues (supprimées dans RabbitMQ 4.0) pour la haute disponibilité. Depuis la 4.0, un message y est relivré 20 fois au plus par défaut, puis supprimé ou envoyé en DLX (à partir de la 4.3, un `basic.nack` avec requeue ne compte plus dans cette limite).
   ```bash
-  rabbitmqadmin declare queue name=orders durable=true \
-    arguments='{"x-queue-type":"quorum","x-dead-letter-exchange":"dlx.orders"}'
+  rabbitmqadmin declare queue --name orders --type quorum --durable true \
+    --arguments '{"x-dead-letter-exchange":"dlx.orders","x-dead-letter-routing-key":"orders"}'
   ```
-- **Lazy queues** (`x-queue-mode: lazy`) pour les queues volumineuses à faible débit — stocke sur disque, préserve la RAM.
+- **Lazy queues** : ne plus les configurer, `x-queue-mode` est ignoré depuis RabbitMQ 3.12. Pour borner une queue volumineuse : `x-max-length` ou `x-max-length-bytes`.
 - **Vhost par domaine** : isoler orders, payments, notifications dans des vhosts séparés.
 - **Connection pooling** côté client : une connexion TCP, plusieurs channels (légers).
 - **Schema Registry** ou versionning explicite des contrats (`SchemaVersion`) pour éviter les désynchronisations inter-services.
-- **Outbox pattern** côté producteur : persister l'événement dans la même transaction DB, puis le publier de manière asynchrone — garantit l'exactly-once emission sans XA.
+- **Outbox pattern** côté producteur : persister l'événement dans la même transaction DB, puis le publier de manière asynchrone — garantit une publication au moins une fois (at-least-once) sans XA ; les doublons restent possibles, d'où les consumers idempotents.
 - **Consumer scaling horizontal** : stateless + idempotent = ajout de replicas sans interruption.
