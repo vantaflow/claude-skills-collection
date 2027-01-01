@@ -26,7 +26,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ROOT, loadSkills, yamlPlainProblem, countsByCategory, categoryMeta, skillDir, BUNDLES, CORE_CATS, bundleOf, skillsByBundle, estTokens } from './lib/skills.mjs';
+import { ROOT, loadSkills, yamlPlainProblem, countsByCategory, categoryMeta, skillDir, BUNDLES, CORE_CATS, skillsByBundle, estTokens } from './lib/skills.mjs';
 
 const ALLOWED_KEYS = new Set(['name', 'description', 'allowed-tools', 'allowed_tools', 'license', 'model']);
 const MAX_NAME = 64;
@@ -86,7 +86,7 @@ for (const s of skills) {
   const dupKeys = s.keys.filter((k, i) => s.keys.indexOf(k) !== i);
   if (dupKeys.length) errors.push(`${where}: clé(s) dupliquée(s) dans le frontmatter : ${[...new Set(dupKeys)].join(', ')}`);
 
-  const rawDesc = s.frontmatter.match(/^description:[ \t]*(.*)$/m)?.[1].trim() ?? '';
+  const rawDesc = s.frontmatter.match(/^description:(.*)$/m)?.[1].trim() ?? '';
   const yaml = yamlPlainProblem(rawDesc);
   if (yaml) errors.push(`${where}: description ${yaml}`);
 
