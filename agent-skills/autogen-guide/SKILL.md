@@ -1,6 +1,6 @@
 ---
 name: autogen-guide
-description: Agents conversationnels AutoGen, archivé par Microsoft : maintenir du code existant avec AG2 Classic (group chats, agents spécialisés, exécution de code) ou migrer vers Microsoft Agent Framework. Se déclenche avec "AutoGen", "Microsoft AutoGen", "autogen agent", "group chat agent", "ConversableAgent", "AssistantAgent", "UserProxyAgent", "coding agent", "agents qui conversent". Also triggers on "migrate from AutoGen", "AutoGen agents", "group chat agents", "conversable agent".
+description: Agents conversationnels AutoGen (archivé par Microsoft) — maintenir du code existant avec AG2 Classic (group chats, agents spécialisés, exécution de code) ou migrer vers Microsoft Agent Framework. Se déclenche avec "AutoGen", "Microsoft AutoGen", "autogen agent", "group chat agent", "ConversableAgent", "AssistantAgent", "UserProxyAgent", "coding agent", "agents qui conversent". Also triggers on "migrate from AutoGen", "AutoGen agents", "group chat agents", "conversable agent".
 ---
 
 # AutoGen Guide — Agents Conversationnels Microsoft

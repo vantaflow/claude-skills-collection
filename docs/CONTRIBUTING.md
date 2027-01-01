@@ -44,6 +44,7 @@ La CI (`.github/workflows/validate.yml`) rejoue check + tests + build et **écho
 | Deux skills avec la **même** description, ou collision de nom public | erreur |
 | Ressource embarquée (`./references/…`, `./assets/…`) introuvable | erreur |
 | Guillemet non fermé dans la description (les déclencheurs suivants sont mal lus) | erreur |
+| « : » ou « # » non protégés dans la description (illisible en YAML strict, donc par d'autres outils que Claude Code) | erreur |
 | Compteur de skills désynchronisé (`README`, `index.html`, `package.json`, manifestes du plugin) | erreur |
 
 Les avertissements (description peu descriptive, aucun déclencheur cité, corps très court, CRLF, espaces en fin de ligne) ne bloquent pas la CI mais doivent être traités. La collection est actuellement à **zéro avertissement** : gardons-la comme ça.

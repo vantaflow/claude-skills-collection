@@ -165,6 +165,18 @@ export const staleModels = (text) => [
   ),
 ];
 
+/**
+ * Ce qui rend une valeur de frontmatter illisible en YAML strict, sinon null.
+ * Claude Code tolère ces écarts, pas les autres outils qui lisent les skills.
+ */
+export function yamlPlainProblem(value) {
+  if (/^"(?:[^"\\]|\\.)*"$|^'(?:[^']|'')*'$/.test(value)) return null;
+  if (/^["'[\]{}>|*&!%#`@,]/.test(value)) return 'commence par un caractère réservé';
+  if (/:(?:\s|$)/.test(value)) return 'contient « : » suivi d’une espace — remplacez-le par « — »';
+  if (/\s#/.test(value)) return 'contient « # » précédé d’une espace — la suite serait un commentaire';
+  return null;
+}
+
 /** { cat: nombre de skills }, ordre alphabétique de catégorie. */
 export function countsByCategory(skills) {
   const out = {};

@@ -8,7 +8,7 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ROOT, loadSkills, parseSkillFile, extractTriggers, summaryOf, prefixOf, countsByCategory, categoryMeta, categoryDirs,
-  routerRefs, staleModels,
+  routerRefs, staleModels, yamlPlainProblem,
 } from './lib/skills.mjs';
 import { codeBlocks, checkExamples } from './lib/examples.mjs';
 
@@ -54,6 +54,14 @@ t('parseSkillFile : frontmatter absent → null', () => {
 t('parseSkillFile : clés dupliquées visibles dans keys', () => {
   const r = parseSkillFile('---\nname: a\nname: b\ndescription: d\n---\nx\n');
   eq(r.keys, ['name', 'name', 'description']);
+});
+
+t('yamlPlainProblem : valeur sans guillemets refusée par un lecteur YAML strict', () => {
+  ok(yamlPlainProblem('Guide : rôles et étapes'), 'deux-points suivi d’une espace');
+  ok(yamlPlainProblem('Guide C # et .NET'), 'dièse précédé d’une espace : la suite est un commentaire');
+  ok(yamlPlainProblem('"alpha", "beta"'), 'guillemet ouvrant sans que toute la valeur soit entre guillemets');
+  eq(yamlPlainProblem('Guide C# — voir https://exemple.fr, "a b", 10:30'), null);
+  eq(yamlPlainProblem('"Guide : rôles et étapes"'), null);
 });
 
 // ---------- déclencheurs / résumé ----------
