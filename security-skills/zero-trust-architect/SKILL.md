@@ -28,9 +28,12 @@ Outil de référence : **CISA Zero Trust Maturity Model v2** (5 piliers, 4 nivea
 **Objectif** : L'identité remplace le réseau comme périmètre de confiance.
 
 ```yaml
-# Politique d'accès conditionnel — exemple Azure AD / Entra ID
+# Politique d'accès conditionnel — exemple Entra ID (schéma simplifié)
+state: report_only           # observer l'effet avant d'activer
 conditions:
-  users: [all]
+  users:
+    include: [all]
+    exclude: [comptes_acces_urgence]   # indispensable : sans eux, une erreur ferme le tenant à tous
   cloud_apps: [all]
   device_platforms: [all]
 grant_controls:
@@ -38,7 +41,8 @@ grant_controls:
   built_in_controls:
     - mfa
     - compliant_device       # Intune enrollment + patch level
-    - approved_client_app
+    # Mobiles : « app protection policy » dans une politique iOS/Android séparée
+    # (le contrôle « approved client app » a été retiré en mars 2026)
 session_controls:
   sign_in_frequency: 4h      # pas de session éternelle
   persistent_browser: never
@@ -46,7 +50,7 @@ session_controls:
 
 Actions concrètes :
 - Activer MFA sur **tous** les comptes (commencer par admins, 100% coverage obligatoire)
-- Centraliser l'IdP (Azure AD Entra ID, Okta, PingFederate) — fédérer les apps legacy via SAML/OIDC
+- Centraliser l'IdP (Microsoft Entra ID, Okta, PingFederate) — fédérer les apps legacy via SAML/OIDC
 - Définir des groupes d'accès par rôle métier, pas par département réseau
 - Implémenter RBAC + ABAC (attribute-based) pour les données sensibles
 
@@ -62,7 +66,7 @@ kubectl apply -f - <<EOF
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: deny-all-ingress
+  name: deny-all
   namespace: payments
 spec:
   podSelector: {}
@@ -77,6 +81,7 @@ spec:
   podSelector:
     matchLabels:
       app: postgres
+  policyTypes: [Ingress]
   ingress:
   - from:
     - podSelector:
@@ -84,11 +89,37 @@ spec:
           app: payment-api
     ports:
     - port: 5432
+---
+# deny-all bloque aussi les sorties : sans cette règle, l'API n'atteint ni la base ni le DNS
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-egress
+  namespace: payments
+spec:
+  podSelector:
+    matchLabels:
+      app: payment-api
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app: postgres
+    ports:
+    - port: 5432
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+    ports:
+    - { port: 53, protocol: UDP }
+    - { port: 53, protocol: TCP }
 EOF
 ```
 
 Pour les environnements non-Kubernetes (VMs, bare metal) :
-- **Illumio / Guardicore / Akamai Guardicore** : micro-segmentation agentless ou agent-based
+- **Illumio / Akamai Guardicore** : micro-segmentation agentless ou agent-based
 - **AWS** : Security Groups + VPC endpoints + PrivateLink (pas de trafic public entre services internes)
 - **Azure** : NSG + Azure Firewall Premium + Private Endpoints
 
@@ -110,14 +141,16 @@ Comparatif rapide :
 | Cloudflare Access | SaaS/web apps, équipes distribuées | Simple, rapide à déployer |
 | Zscaler ZPA | Enterprise, apps internes | Tunnel chiffré sans exposition IP |
 | Tailscale | Infra devops, équipes techniques | WireGuard overlay, PKI automatique |
-| Azure AD App Proxy | Apps on-prem exposées via Entra | Sans VPN, MFA intégré |
+| Microsoft Entra application proxy | Apps on-prem exposées via Entra | Sans VPN, MFA intégré |
 
 ```bash
 # Tailscale — accès ZTNA en 3 commandes
 curl -fsSL https://tailscale.com/install.sh | sh
-tailscale up --auth-key=<tskey-auth-xxx> --advertise-tags=tag:prod-server
-# Côté client : tailscale up → accès SSH direct sans VPN, avec MFA Tailscale
+sudo tailscale up --auth-key="<tskey-auth-xxx>" --advertise-tags=tag:prod-server --ssh
+# Côté client : tailscale up → accès SSH sans VPN central ; la MFA est celle du fournisseur d'identité
 ```
+
+Par défaut, la politique d'un nouveau tailnet laisse tous les appareils communiquer entre eux : ce n'est du Zero Trust qu'après avoir écrit des règles (`grants` ou ACL) par tag et par groupe.
 
 ---
 
@@ -126,7 +159,7 @@ tailscale up --auth-key=<tskey-auth-xxx> --advertise-tags=tag:prod-server
 La décision d'accès doit inclure la santé du device, pas seulement l'identité.
 
 Signaux à évaluer (en temps réel) :
-- OS version + patch level (ex : Windows < 22H2 → blocage ou session restreinte)
+- OS version + patch level (ex : version de Windows hors support → blocage ou session restreinte ; au 01/01/2027, antérieure à 11 24H2 en Entreprise, 25H2 en Pro)
 - MDM enrollment (Intune, Jamf)
 - Disk encryption actif (BitLocker, FileVault)
 - EDR présent et actif (CrowdStrike, Defender for Endpoint)

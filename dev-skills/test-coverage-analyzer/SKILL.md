@@ -41,7 +41,7 @@ pytest --cov=src --cov-report=html --cov-report=term-missing
 <plugin>
   <groupId>org.jacoco</groupId>
   <artifactId>jacoco-maven-plugin</artifactId>
-  <version>0.8.12</version>
+  <version>0.8.16</version> <!-- au 01/01/2027 ; une version trop ancienne échoue sur un JDK récent -->
   <executions>
     <execution><goals><goal>prepare-agent</goal></goals></execution>
     <execution>
@@ -169,7 +169,8 @@ La couverture de lignes ne garantit pas que les tests *assertent* correctement. 
 dotnet tool install -g dotnet-stryker
 dotnet stryker
 
-# JavaScript/TypeScript
+# JavaScript/TypeScript (init installe @stryker-mutator/core ; le paquet « stryker » est abandonné)
+npm init stryker@latest
 npx stryker run
 ```
 
@@ -178,7 +179,7 @@ npx stryker run
 pip install mutmut
 mutmut run
 mutmut results
-mutmut show <id>   # voir le mutant survivant
+mutmut show "<nom-du-mutant>"   # nom donné par « mutmut results »
 ```
 
 **PITest (Java)**
@@ -200,12 +201,14 @@ Interprétation :
 **GitHub Actions — Jest / c8**
 ```yaml
 - name: Test with coverage
-  run: npx c8 --lines 80 --branches 70 --functions 90 npm test
+  run: npx c8 --check-coverage --lines 80 --branches 70 --functions 90 npm test
   # Retourne exit code 1 si seuil non atteint
 ```
 
 **.NET — coverlet avec seuil bloquant**
 ```bash
+# Ces options /p: viennent de coverlet.msbuild, à installer à la place de coverlet.collector
+dotnet add package coverlet.msbuild
 dotnet test /p:CollectCoverage=true \
   /p:CoverletOutputFormat=cobertura \
   /p:Threshold=80 \
@@ -231,7 +234,7 @@ diff-cover coverage.xml --compare-branch=origin/main --fail-under=90
 
 - **Codecov** : intégration GitHub/GitLab, badge de couverture, commentaires PR automatiques.
 - **Coveralls** : alternative légère pour projets open source.
-- **SonarQube / SonarCloud** : coverage + code smells + duplication dans un seul dashboard.
+- **SonarQube Server / SonarQube Cloud** (ex-SonarCloud) : coverage + code smells + duplication dans un seul dashboard.
 - **ReportGenerator** (.NET) : rapport HTML local multi-projets avec tendances.
 
 Configuration Codecov minimale (`.codecov.yml`) :

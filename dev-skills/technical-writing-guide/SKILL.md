@@ -34,7 +34,7 @@ Poser trois questions avant la première ligne :
 
 ### 2. README — structure minimale copiable
 
-```markdown
+````markdown
 # Nom du projet
 
 Badge CI · Badge coverage · Badge version
@@ -42,7 +42,7 @@ Badge CI · Badge coverage · Badge version
 > Une ligne : ce que fait le projet et pourquoi.
 
 ## Prérequis
-- Node 20+ / Java 21+ / Python 3.12+
+- Node 24+ / Java 21+ / Python 3.12+
 - Variables d'env : `cp .env.example .env`
 
 ## Installation
@@ -75,7 +75,7 @@ Voir [CONTRIBUTING.md](./CONTRIBUTING.md)
 
 ## Licence
 MIT
-```
+````
 
 **Anti-patterns README** :
 - Pas de section "About" vide ou copiée-collée du nom du repo.
@@ -108,8 +108,8 @@ Adopter PostgreSQL 16 (géré via RDS), avec schéma versionné par Flyway.
 ## Alternatives écartées
 | Option | Raison d'exclusion |
 |---|---|
-| MySQL 8 | JSON support moins mature, window functions limitées |
-| MongoDB | Pas d'ACID multi-document natif (pré-4.0) |
+| MySQL 8 | Support JSON et indexation moins riches que `jsonb` + GIN |
+| MongoDB | Jointures limitées ; transactions multi-documents possibles (4.0+) mais plus coûteuses |
 | DynamoDB | Modèle de coût imprévisible, jointures impossibles |
 
 ## Conséquences
@@ -257,12 +257,12 @@ repo/
 ```yaml
 # .github/workflows/docs.yml
 - name: Vérifier liens cassés
-  uses: lycheeverse/lychee-action@v1
+  uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
   with:
     args: --verbose --no-progress './**/*.md'
 
 - name: Spell check
-  uses: streetsidesoftware/cspell-action@v6
+  uses: streetsidesoftware/cspell-action@8b9cb07fd664a567beafb195df6be8dd0e0aa510 # v10.0.0
   with:
     files: "**/*.md"
 ```

@@ -18,12 +18,12 @@ description: Génère des tests unitaires complets pour tout langage et framewor
 |---|---|---|
 | TypeScript / JS | **Jest** ou **Vitest** (ESM natif) | `@testing-library`, `vi.mock` |
 | Python | **pytest** | `pytest-mock`, `unittest.mock` |
-| C# / .NET | **xUnit** | `FluentAssertions`, `Moq` / `NSubstitute` |
-| Java | **JUnit 5** | `AssertJ`, `Mockito` |
+| C# / .NET | **xUnit** | `FluentAssertions` 7.x (la 8+ est payante en usage commercial), `Moq` / `NSubstitute` |
+| Java | **JUnit 6** (Java 17+ ; JUnit 5 sinon) | `AssertJ`, `Mockito` |
 | Go | `testing` stdlib | `testify/assert`, `testify/mock` |
 | Rust | `#[cfg(test)]` intégré | `mockall` si besoin |
 
-> Critère de décision : si le projet a déjà un framework installé, l'utiliser ; si greenfield, préférer Vitest (TS), pytest (Python), xUnit (C#), JUnit 5 (Java).
+> Critère de décision : si le projet a déjà un framework installé, l'utiliser ; si greenfield, préférer Vitest (TS), pytest (Python), xUnit (C#), JUnit 6 (Java 17+).
 
 ### Étape 3 — Identifier tous les cas de test
 Pour chaque méthode publique, couvrir systématiquement :
@@ -126,11 +126,11 @@ it.each([
 pytest --cov=src --cov-report=term-missing --cov-fail-under=80
 
 # TypeScript (Vitest)
-vitest run --coverage          # génère coverage/index.html
+npx vitest run --coverage      # paquet @vitest/coverage-v8 requis ; génère coverage/index.html
 
 # .NET
 dotnet test --collect:"XPlat Code Coverage"
-reportgenerator -reports:coverage.cobertura.xml -targetdir:coverageReport
+reportgenerator "-reports:**/coverage.cobertura.xml" -targetdir:coverageReport
 
 # Java (Maven + JaCoCo)
 mvn test jacoco:report          # target/site/jacoco/index.html
@@ -166,4 +166,4 @@ Objectif minimal : **80 % lignes + 70 % branches** sur le code métier. Ne pas p
 - **Mutation testing** (`Stryker` .NET/JS, `mutmut` Python) : mesure la qualité réelle des assertions, pas juste la couverture de lignes.
 - **Tests de propriétés** (`Hypothesis` Python, `fast-check` JS, `FsCheck` .NET) pour explorer l'espace des entrées au-delà des cas manuels.
 - Placer les tests au plus proche du code : `src/services/user.service.spec.ts` ou `tests/` miroir de `src/` selon la convention du projet.
-- Faire tourner les tests en mode watch pendant le développement (`vitest`, `pytest-watch`, `dotnet watch test`).
+- Faire tourner les tests en mode watch pendant le développement (`vitest`, `pytest-watcher`, `dotnet watch test`).

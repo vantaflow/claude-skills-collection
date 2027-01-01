@@ -14,7 +14,8 @@ Commence par un crawl complet avant toute optimisation.
 ```bash
 # Screaming Frog CLI (licence requise)
 screamingfrogseospider --crawl https://example.com --headless \
-  --output-folder ./seo-audit --export-tabs "Response Codes,Page Titles,Meta Description,H1"
+  --output-folder ./seo-audit --export-tabs "Response Codes:All,Page Titles:All,Meta Description:All,H1:All"
+# (le dossier doit exister ; noms exacts : screamingfrogseospider --help export-tabs)
 
 # Lighthouse CLI via Node
 npx lighthouse https://example.com \
@@ -25,7 +26,7 @@ npx lighthouse https://example.com \
 Critères de priorisation des problèmes :
 | Priorité | Type | Action |
 |----------|------|---------|
-| P0 | Pages 4xx/5xx indexées | Redirection 301 ou noindex immédiat |
+| P0 | Pages 4xx/5xx indexées | 4xx : 301 vers une page équivalente, sinon laisser 404/410 (Google les retire) ; 5xx : corriger le serveur |
 | P0 | `noindex` en production | Retirer l'attribut |
 | P1 | Redirections en chaîne (>2 sauts) | Raccourcir vers la destination finale |
 | P1 | Contenu dupliqué | Canonical ou consolidation |
@@ -33,7 +34,7 @@ Critères de priorisation des problèmes :
 | P2 | `robots.txt` bloquant des assets CSS/JS | Débloquer |
 
 Vérifier `robots.txt` et sitemap via Search Console :
-- **Coverage > Excluded** : pages exclues involontairement
+- **Indexation > Pages** : pages non indexées, avec la raison
 - **Core Web Vitals** : pages Failed vs Good sur mobile/desktop
 
 ---
@@ -60,11 +61,14 @@ Seuils 2026 (inchangés depuis CWV update 2024) :
 
 **INP — réduire le JS bloquant**
 ```js
-// Diviser les tâches longues (> 50 ms) avec scheduler.yield()
+// Diviser les tâches longues (> 50 ms) ; scheduler.yield() est absent de Safari (au 01/01/2027)
+const yieldToMain = () =>
+  globalThis.scheduler?.yield ? scheduler.yield() : new Promise(r => setTimeout(r, 0));
+
 async function heavyTask() {
   for (const chunk of chunks) {
     processChunk(chunk);
-    await scheduler.yield(); // libère le thread principal
+    await yieldToMain(); // libère le thread principal
   }
 }
 ```
@@ -130,14 +134,15 @@ Checklist par page :
 
 Règle H1-Hn : **un seul H1 par page**, contenant le mot-clé principal exact ou proche. Les H2 structurent les sections, les H3 les sous-sections.
 
-**Densité de mots-clés** : viser 1–2 % d'occurrences naturelles ; l'over-optimisation (> 4 %) est pénalisante depuis Helpful Content Update.
+**Densité de mots-clés** : il n'existe pas de pourcentage cible. Employer le mot-clé et ses variantes là où ils servent le lecteur ; la répétition artificielle (keyword stuffing) enfreint les règles de Google contre le spam.
 
 ---
 
 ### 5. Données structurées (Schema.org / JSON-LD)
 
+Article de blog (dans une balise `<script type="application/ld+json">`, sans commentaire : JSON strict) :
+
 ```json
-// Article de blog
 {
   "@context": "https://schema.org",
   "@type": "Article",
@@ -154,8 +159,9 @@ Règle H1-Hn : **un seul H1 par page**, contenant le mot-clé principal exact ou
 }
 ```
 
+FAQ — Google n'affiche plus d'accordéon FAQ dans ses résultats depuis le 7 mai 2026 ; le balisage reste valide, à réserver aux vraies pages de questions-réponses :
+
 ```json
-// FAQ — génère les rich snippets accordéon dans SERP
 {
   "@context": "https://schema.org",
   "@type": "FAQPage",
@@ -176,14 +182,12 @@ Valider avant déploiement : `https://search.google.com/test/rich-results`
 ### 6. Sitemap et crawl budget
 
 ```xml
-<!-- sitemap.xml minimal valide -->
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- sitemap.xml minimal ; la déclaration XML doit rester la toute première ligne -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://example.com/logiciel-comptabilite-pme/</loc>
-    <lastmod>2026-06-01</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.9</priority>
+    <lastmod>2026-06-01</lastmod> <!-- date réelle ; Google ignore changefreq et priority -->
   </url>
 </urlset>
 ```
@@ -225,14 +229,14 @@ Résultats visibles : 3–6 mois minimum
 
 ## Anti-patterns et pièges
 
-- **Keyword stuffing** : répéter le mot-clé > 4 % déclenche une pénalité Helpful Content. Écrire pour l'humain.
+- **Keyword stuffing** : répéter un mot-clé jusqu'à sonner faux enfreint les règles antispam de Google. Écrire pour l'humain.
 - **Cloaking / contenu masqué** : afficher du texte aux bots mais pas aux users → pénalité manuelle.
 - **Noindex en staging non retiré en prod** : vérifier `<meta name="robots" content="noindex">` et `X-Robots-Tag` à chaque déploiement.
-- **Redirections 302 au lieu de 301** : le 302 ne transfère pas le "link equity" — utiliser 301 pour les redirections permanentes.
+- **Redirections 302 au lieu de 301** : le 302 annonce un déplacement temporaire : Google peut garder l'ancienne URL dans ses résultats — utiliser 301 (ou 308) pour les redirections permanentes.
 - **Ignorer le mobile** : Google utilise le mobile-first indexing depuis 2024 ; tester systématiquement sur mobile.
 - **Pages AMP orphelines** : AMP n'est plus un critère de ranking depuis 2021 ; migrer vers des pages standard performantes.
 - **Liens brisés internes** : chaque 404 interne gaspille le crawl budget et dégrade l'UX.
-- **Contenu généré en masse par LLM non révisé** : flaggé par Helpful Content Update ; toujours ajouter une expertise humaine identifiable.
+- **Contenu généré en masse par LLM non révisé** : relève de l'« abus de contenu à grande échelle » (règles antispam de Google) ; toujours ajouter une expertise humaine identifiable.
 
 ---
 
@@ -240,6 +244,6 @@ Résultats visibles : 3–6 mois minimum
 
 - **Helpful Content** : prioriser la valeur unique (données propriétaires, expertise terrain, cas réels) — le contenu générique est systématiquement déclassé.
 - **E-E-A-T** (Experience, Expertise, Authoritativeness, Trustworthiness) : signer les contenus avec des auteurs réels et crédibles, ajouter des pages About/Contact complètes.
-- **SGE / AI Overviews** : optimiser pour les featured snippets et les réponses concises en début d'article pour apparaître dans les résumés IA de Google.
+- **AI Overviews / AI Mode** (ex-SGE) : pas de balisage spécial à ajouter ; les bonnes pratiques SEO habituelles s'appliquent, avec des réponses claires en début d'article et un contenu original.
 - **Signaux locaux** : pour un SEO local, Google Business Profile complet + citations NAP cohérentes + avis > tout le reste.
 - **Core Web Vitals sur field data** : Google utilise le CrUX (données réelles) et non Lighthouse (lab) pour le ranking — mesurer avec PageSpeed Insights API.

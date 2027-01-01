@@ -180,8 +180,12 @@ grep -r "TODO\|FIXME\|HACK\|XXX" --include="*.cs" -n | wc -l
     coverage=$(xmllint --xpath ... coverage.xml)
     [ "$coverage" -ge 80 ] || exit 1
 
-- name: Security Scan
-  uses: github/codeql-action/analyze@v3
+- name: Security Scan — init (avant l'étape de build)
+  uses: github/codeql-action/init@v4
+  with:
+    languages: csharp
+- name: Security Scan — analyse
+  uses: github/codeql-action/analyze@v4
 
 - name: Dependency Audit
   run: dotnet list package --vulnerable --include-transitive
@@ -223,7 +227,7 @@ grep -r "TODO\|FIXME\|HACK\|XXX" --include="*.cs" -n | wc -l
 | **Hero coding** | Tu codes la nuit pour débloquer l'équipe | Délégue, puis forme pour que ça ne se reproduise pas |
 | **Review bottleneck** | Les PRs attendent 48 h+ | Distribue les reviews, forme des reviewers secondaires |
 | **Architecture astronaute** | RFC de 20 pages pour une API CRUD | Timebox la conception : 1 h de design, 30 min de review |
-| **Standard non écrit** | Débats de style en review** | Linter + formatter + pre-commit hooks |
+| **Standard non écrit** | Débats de style en review | Linter + formatter + pre-commit hooks |
 | **One-man RFC** | Tu décides seul les grandes orientations | Ouvre la RFC à l'équipe, 3 jours minimum |
 | **Feedback annuel** | Le junior découvre ses lacunes en revue RH | 1:1 mensuel, feedback inline en review |
 | **Dette invisible** | "On n'a pas le temps de parler de ça au PO" | Backlog dette public, indicateurs visibles |

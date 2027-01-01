@@ -74,7 +74,7 @@ Ajouter des couches uniquement si les estimations l'imposent.
 
 **Horizontal scaling (stateless services) :**
 ```yaml
-# docker-compose / K8s HPA
+# Deployment K8s (extrait ; l'autoscaling s'ajoute avec un HPA)
 replicas: 3
 resources:
   requests: { cpu: "250m", memory: "512Mi" }
@@ -113,7 +113,7 @@ def get_user(user_id):
 **Patterns :**
 - **Active-Passive** : basculement manuel ou semi-auto (DNS TTL court), RPO = lag réplication
 - **Active-Active** multi-région : latence cross-région, conflict resolution requise (CRDT ou last-write-wins)
-- **Circuit breaker** (Hystrix / Polly / Resilience4j) : évite la cascade de pannes
+- **Circuit breaker** (Polly / Resilience4j ; Hystrix n'est plus développé) : évite la cascade de pannes
 - **Bulkhead** : isoler les pools de threads par downstream pour ne pas saturer globalement
 
 **Checklist résilience :**
@@ -152,7 +152,7 @@ Secrets         → jamais en clair dans le code ; Vault ou env variables inject
 Métriques  → Prometheus + Grafana (ou Datadog)
 Logs       → ELK / OpenSearch ou Loki
 Traces     → OpenTelemetry → Tempo / Jaeger
-Alerting   → PagerDuty / OpsGenie, SLO-based alerts
+Alerting   → PagerDuty / Jira Service Management, SLO-based alerts (Opsgenie s'arrête le 05/04/2027)
 ```
 
 ---

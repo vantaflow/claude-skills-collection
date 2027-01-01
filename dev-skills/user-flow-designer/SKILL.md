@@ -35,7 +35,7 @@ Règles strictes :
 - **Minimum viable steps** : supprimez toute étape qui ne génère pas de valeur perceptible ou de donnée critique.
 - **Progressive disclosure** : montrez uniquement ce dont l'utilisateur a besoin à cette étape. Exemple : ne demandez pas la date de naissance avant que l'utilisateur soit prêt à finaliser le profil.
 - **One primary action per screen** : un seul CTA visible par vue ; les actions secondaires en link discret.
-- **Décision à 7 options max** (loi de Miller) : si un choix dépasse 7 items, ajoutez un filtre ou segmentez.
+- **Peu d'options par décision** (loi de Hick : le temps de choix croît avec leur nombre) : au-delà de 7 items environ, ajoutez un filtre ou segmentez. Repère pratique, pas une limite scientifique : le « 7 ± 2 » de Miller porte sur la mémoire de travail.
 
 Exemple de notation concise d'un happy path :
 
@@ -146,7 +146,7 @@ A/B test en priorité sur : CTA label, order des champs, étapes requises vs. op
 
 ## Bonnes pratiques 2026
 
-- **Passwordless en priorité** : proposez magic link / passkey (WebAuthn) avant MDP classique — réduit le drop d'inscription de 30-40 % en moyenne.
+- **Passwordless en priorité** : proposez magic link / passkey (WebAuthn) avant MDP classique — connexion réussie dans 93 % des cas avec une passkey, contre 63 % avec les autres méthodes (FIDO Passkey Index, 2025).
 - **Accessibility first** : le flow doit passer WCAG 2.2 AA ; focus order, aria-live pour les erreurs inline, skip links.
 - **AI-assisted onboarding** : personnalisez le flow selon le profil détecté (secteur, taille d'équipe) pour afficher uniquement les étapes pertinentes.
 - **Consent-first RGPD** : bannière de consentement avant tout tracking analytics, cookies classifiés explicitement.
