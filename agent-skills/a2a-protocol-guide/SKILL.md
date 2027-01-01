@@ -1,18 +1,20 @@
 ---
 name: a2a-protocol-guide
-description: Guide du protocole Agent-to-Agent (A2A) de Google pour l'interopérabilité entre agents IA — découverte, communication et collaboration inter-agents, avec exemples de code, critères de décision et pièges à éviter. Se déclenche avec "A2A", "agent-to-agent", "protocole A2A", "Google A2A", "interopérabilité agents". Also triggers on "agent-to-agent protocol", "agent interoperability", "connect two agents".
+description: Guide du protocole Agent-to-Agent (A2A, lancé par Google, projet de la Linux Foundation) pour l'interopérabilité entre agents IA — découverte, communication et collaboration inter-agents, avec exemples de code, critères de décision et pièges à éviter. Se déclenche avec "A2A", "agent-to-agent", "protocole A2A", "Google A2A", "interopérabilité agents". Also triggers on "agent-to-agent protocol", "agent interoperability", "connect two agents".
 ---
 
 # Guide du Protocole A2A
+
+> Guide aligné sur la **spécification A2A 1.0** (protocole lancé par Google, aujourd'hui projet open source de la Linux Foundation — version en cours sur [a2a-protocol.org](https://a2a-protocol.org)). La 1.0 est incompatible avec la 0.3 : méthodes renommées (`message/send` → `SendMessage`), états et rôles en majuscules, champ `kind` supprimé. Pour un agent resté en 0.3, utiliser le mode de compatibilité des SDK officiels.
 
 ## Concepts fondamentaux
 
 | Composant | Rôle |
 |-----------|------|
-| **Agent Card** | Fichier JSON décrivant l'agent (skills, endpoint, auth) — publié sur `/.well-known/agent.json` |
-| **Task** | Unité de travail délégué ; cycle : `submitted → working → completed / failed / canceled` |
+| **Agent Card** | Fichier JSON décrivant l'agent (skills, endpoint, auth) — publié sur `/.well-known/agent-card.json` |
+| **Task** | Unité de travail délégué ; cycle : `TASK_STATE_SUBMITTED → TASK_STATE_WORKING → TASK_STATE_COMPLETED / FAILED / CANCELED / REJECTED` (ou `INPUT_REQUIRED`, `AUTH_REQUIRED` en attente) |
 | **Artifact** | Résultat produit par une tâche (fichier, JSON, message) |
-| **Part** | Fragment d'un message ou artifact : `TextPart`, `FilePart`, `DataPart` |
+| **Part** | Fragment d'un message ou artifact : un objet avec `text`, `url` ou `raw` (fichier), ou `data` (JSON) |
 | **Client / Server** | Un agent peut être les deux selon la direction de l'appel |
 
 ---
@@ -21,26 +23,32 @@ description: Guide du protocole Agent-to-Agent (A2A) de Google pour l'interopér
 
 ### 1. Définir l'Agent Card
 
-Fichier minimal exposé sur `GET /.well-known/agent.json` :
+Fichier minimal exposé sur `GET /.well-known/agent-card.json` :
 
 ```json
 {
   "name": "DataExtractorAgent",
   "description": "Extrait des données structurées depuis des documents PDF",
-  "url": "https://agent.example.com/a2a",
+  "supportedInterfaces": [
+    {"url": "https://agent.example.com/a2a", "protocolBinding": "JSONRPC", "protocolVersion": "1.0"}
+  ],
   "version": "1.0.0",
   "capabilities": {
     "streaming": true,
     "pushNotifications": false
   },
-  "authentication": {
-    "schemes": ["Bearer"]
+  "securitySchemes": {
+    "bearer": {"httpAuthSecurityScheme": {"scheme": "Bearer"}}
   },
+  "securityRequirements": [{"schemes": {"bearer": {"list": []}}}],
+  "defaultInputModes": ["application/pdf"],
+  "defaultOutputModes": ["application/json"],
   "skills": [
     {
       "id": "extract-invoice",
       "name": "Invoice Extraction",
       "description": "Retourne les champs clés d'une facture PDF",
+      "tags": ["facture", "extraction", "pdf"],
       "examples": ["Extrais les montants de cette facture"],
       "inputModes": ["application/pdf"],
       "outputModes": ["application/json"]
@@ -55,20 +63,20 @@ Fichier minimal exposé sur `GET /.well-known/agent.json` :
 
 ### 2. Implémenter le serveur A2A (JSON-RPC 2.0)
 
-Endpoint unique `POST /a2a` — méthodes requises :
+Endpoint unique `POST /a2a` — méthodes principales (le client envoie l'en-tête `A2A-Version: 1.0`) :
 
 | Méthode | Usage |
 |---------|-------|
-| `tasks/send` | Tâche synchrone (réponse directe) |
-| `tasks/sendSubscribe` | Tâche longue — SSE stream |
-| `tasks/get` | Consulter statut + artifacts |
-| `tasks/cancel` | Annuler une tâche en cours |
+| `SendMessage` | Tâche synchrone (réponse directe) |
+| `SendStreamingMessage` | Tâche longue — SSE stream |
+| `GetTask` | Consulter statut + artifacts |
+| `CancelTask` | Annuler une tâche en cours |
 
 ```python
 # FastAPI — squelette minimal
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-import uuid, asyncio
+import uuid, asyncio, json
 
 app = FastAPI()
 
@@ -81,16 +89,21 @@ async def a2a_handler(request: Request):
     params = body.get("params", {})
     rpc_id = body.get("id")
 
-    if method == "tasks/send":
-        task_id = str(uuid.uuid4())
-        result = await run_task(params)
-        tasks_store[task_id] = {"status": "completed", "result": result}
-        return JSONResponse({
-            "jsonrpc": "2.0", "id": rpc_id,
-            "result": {"id": task_id, "status": {"state": "completed"}, "artifacts": [result]}
-        })
+    if method == "SendMessage":
+        parts = await run_task(params["message"])  # ex. : [{"data": {"total": 120.5}}]
+        task = {
+            "id": str(uuid.uuid4()),  # toujours généré par le serveur
+            "contextId": params["message"].get("contextId") or str(uuid.uuid4()),
+            "status": {"state": "TASK_STATE_COMPLETED"},
+            "artifacts": [{"artifactId": str(uuid.uuid4()), "parts": parts}],
+        }
+        tasks_store[task["id"]] = task
+        return JSONResponse({"jsonrpc": "2.0", "id": rpc_id, "result": {"task": task}})
 
-    if method == "tasks/get":
+    if method == "SendStreamingMessage":
+        return stream_task(params, rpc_id)  # voir étape 4
+
+    if method == "GetTask":
         task_id = params["id"]
         task = tasks_store.get(task_id)
         if not task:
@@ -107,15 +120,16 @@ async def a2a_handler(request: Request):
 ### 3. Appeler un agent distant (côté client)
 
 ```python
-import httpx, json
+import httpx, uuid
 
 async def send_task(agent_url: str, message: str, token: str) -> dict:
     payload = {
-        "jsonrpc": "2.0", "id": "1", "method": "tasks/send",
+        "jsonrpc": "2.0", "id": "1", "method": "SendMessage",
         "params": {
             "message": {
-                "role": "user",
-                "parts": [{"type": "text", "text": message}]
+                "messageId": str(uuid.uuid4()),
+                "role": "ROLE_USER",
+                "parts": [{"text": message}]
             }
         }
     }
@@ -123,32 +137,39 @@ async def send_task(agent_url: str, message: str, token: str) -> dict:
         resp = await client.post(
             agent_url,
             json=payload,
-            headers={"Authorization": f"Bearer {token}"},
+            headers={"Authorization": f"Bearer {token}", "A2A-Version": "1.0"},
             timeout=30
         )
         resp.raise_for_status()
-        return resp.json()["result"]
+        body = resp.json()
+        if "error" in body:  # erreur JSON-RPC : le code HTTP reste 200
+            raise RuntimeError(body["error"]["message"])
+        return body["result"]  # {"task": {...}} ou {"message": {...}}
 ```
 
 ---
 
-### 4. Streaming SSE (`tasks/sendSubscribe`)
+### 4. Streaming SSE (`SendStreamingMessage`)
 
 ```python
-from fastapi.responses import StreamingResponse
+# Même endpoint POST /a2a : chaque événement est une réponse JSON-RPC complète
+def stream_task(params: dict, rpc_id) -> StreamingResponse:
+    ids = {
+        "taskId": str(uuid.uuid4()),
+        "contextId": params["message"].get("contextId") or str(uuid.uuid4()),
+    }
 
-@app.post("/a2a/stream")
-async def stream_task(request: Request):
-    body = await request.json()
+    def event(result: dict) -> str:
+        return f"data: {json.dumps({'jsonrpc': '2.0', 'id': rpc_id, 'result': result})}\n\n"
 
     async def event_generator():
         # Mise à jour intermédiaire
-        yield f"data: {json.dumps({'type': 'TaskStatusUpdateEvent', 'status': {'state': 'working'}})}\n\n"
+        yield event({"statusUpdate": {**ids, "status": {"state": "TASK_STATE_WORKING"}}})
         await asyncio.sleep(1)
         # Résultat final
-        artifact = {"type": "DataPart", "data": {"key": "value"}}
-        yield f"data: {json.dumps({'type': 'TaskArtifactUpdateEvent', 'artifact': artifact})}\n\n"
-        yield f"data: {json.dumps({'type': 'TaskStatusUpdateEvent', 'status': {'state': 'completed'}})}\n\n"
+        artifact = {"artifactId": str(uuid.uuid4()), "parts": [{"data": {"key": "value"}}]}
+        yield event({"artifactUpdate": {**ids, "artifact": artifact}})
+        yield event({"statusUpdate": {**ids, "status": {"state": "TASK_STATE_COMPLETED"}}})
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 ```
@@ -160,7 +181,7 @@ async def stream_task(request: Request):
 ```python
 async def discover_agent(base_url: str) -> dict:
     async with httpx.AsyncClient() as client:
-        r = await client.get(f"{base_url}/.well-known/agent.json", timeout=5)
+        r = await client.get(f"{base_url}/.well-known/agent-card.json", timeout=5)
         r.raise_for_status()
         return r.json()
 
@@ -209,7 +230,7 @@ async def orchestrate(agents: list[str], prompt: str) -> list:
     return [r for r in results if not isinstance(r, Exception)]
 ```
 
-Pattern **chaîne séquentielle** : sortie artifact de l'agent N devient le message d'entrée de l'agent N+1. Extraire le bon `Part` depuis `artifacts[0].parts`.
+Pattern **chaîne séquentielle** : sortie artifact de l'agent N devient le message d'entrée de l'agent N+1. Extraire le bon `Part` depuis `result["task"]["artifacts"][0]["parts"]`.
 
 ---
 
@@ -217,8 +238,8 @@ Pattern **chaîne séquentielle** : sortie artifact de l'agent N devient le mess
 
 - Propager un `X-Correlation-ID` dans tous les appels inter-agents.
 - Logger : `task_id`, `agent_url`, `method`, `status_transition`, `duration_ms`.
-- Alertes : tâches en état `working` depuis > timeout configuré → déclencher `tasks/cancel`.
-- Sanity check périodique : `GET /.well-known/agent.json` sur chaque agent du registre.
+- Alertes : tâches en état `TASK_STATE_WORKING` depuis > timeout configuré → déclencher `CancelTask`.
+- Sanity check périodique : `GET /.well-known/agent-card.json` sur chaque agent du registre.
 
 ---
 
@@ -227,16 +248,16 @@ Pattern **chaîne séquentielle** : sortie artifact de l'agent N devient le mess
 | Anti-pattern | Problème | Correct |
 |---|---|---|
 | Stocker l'état des tâches en mémoire process | Perdu au redémarrage | Redis / DB persistante |
-| Pas de timeout sur `tasks/send` | Blocage indéfini | Timeout HTTP + `tasks/cancel` si dépassé |
+| Pas de timeout sur `SendMessage` | Blocage indéfini | Timeout HTTP + `CancelTask` si dépassé |
 | Agent Card statique en cache illimité | Capabilities obsolètes | TTL max 5 min, invalider sur erreur 404/401 |
-| Exposer `/.well-known/agent.json` sans auth | Enumération par tiers | Auth optionnelle mais recommandée en prod interne |
-| Format propriétaire dans les `parts` | Interop cassée | Utiliser `TextPart`, `FilePart`, `DataPart` standard |
+| Exposer `/.well-known/agent-card.json` sans auth | Enumération par tiers | Auth optionnelle mais recommandée en prod interne |
+| Format propriétaire dans les `parts` | Interop cassée | Utiliser les champs standard `text`, `url` / `raw`, `data` |
 | Ignorer les erreurs `return_exceptions` en gather | Résultats silencieusement manquants | Logger chaque exception, circuit breaker si taux > seuil |
 
 ## Bonnes pratiques 2026
 
 - Versionner l'Agent Card (`"version"`) et gérer la compatibilité ascendante des skills.
-- Implémenter idempotency via un `taskId` côté client — le serveur doit dédupliquer les renvois.
-- Limiter la taille des artifacts inline : au-delà de 1 Mo, retourner une URL signée (`FilePart` avec `uri`).
+- Implémenter l'idempotence via le `messageId` généré par le client — le serveur déduplique les renvois (le `taskId`, lui, est toujours généré par le serveur).
+- Limiter la taille des artifacts inline : au-delà de 1 Mo, retourner une URL signée (`Part` avec `url`).
 - Déclarer les `inputModes` / `outputModes` MIME précis : facilite la sélection automatique d'agent.
-- Tester la conformité avec le SDK officiel Google A2A (`pip install a2a-sdk` ou `npm install @google/a2a`).
+- Tester la conformité avec le SDK officiel A2A (`pip install a2a-sdk` ou `npm install @a2a-js/sdk`).

@@ -31,19 +31,20 @@ Installer le SDK Python ou TypeScript selon le runtime :
 pip install opentelemetry-sdk opentelemetry-exporter-otlp opentelemetry-instrumentation-httpx
 
 # TypeScript / Node
-npm install @opentelemetry/sdk-node @opentelemetry/exporter-otlp-http @opentelemetry/instrumentation-http
+npm install @opentelemetry/sdk-node @opentelemetry/exporter-trace-otlp-http @opentelemetry/instrumentation-http
 ```
 
 Initialiser le tracer en entrée de l'agent (une seule fois) :
 
 ```python
 from opentelemetry import trace
+from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
 provider = TracerProvider(resource=Resource({"service.name": "my-agent", "agent.version": "1.0"}))
-provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint="http://otel-collector:4318")))
+provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint="http://otel-collector:4318/v1/traces")))
 trace.set_tracer_provider(provider)
 tracer = trace.get_tracer(__name__)
 ```
@@ -188,7 +189,7 @@ Panel 5 — Traces individuelles
 ```yaml
 # Prometheus AlertManager — exemples copiables
 - alert: AgentHighLatency
-  expr: histogram_quantile(0.95, agent_llm_latency_ms_bucket) > 10000
+  expr: histogram_quantile(0.95, sum by (le, model) (rate(agent_llm_latency_ms_bucket[5m]))) > 10000
   for: 5m
   labels: { severity: warning }
   annotations:
@@ -225,7 +226,7 @@ with tracer.start_as_current_span("orchestrator.task", attributes={"task.id": ta
     with tracer.start_as_current_span("delegate.agent_a"):
         result_a = call_sub_agent("agent-a", payload_a)
 
-    # Déléguer à sous-agent B en parallèle
+    # Déléguer à sous-agent B (séquentiel ici ; asyncio.gather pour du parallèle)
     with tracer.start_as_current_span("delegate.agent_b"):
         result_b = call_sub_agent("agent-b", payload_b)
 
@@ -256,7 +257,7 @@ Visualisation dans Jaeger/Tempo : waterfall view → identifier quel agent bloqu
 
 - **Sampling stratégique** : 100% en dev, tail-based 10-20% en prod (garder 100% des erreurs et des spans lents).
 - **OpenTelemetry Collector** comme proxy — ne pas exporter directement depuis l'agent vers Datadog/Grafana, passer par le collector pour buffering et retry.
-- **Semantic conventions LLM** : utiliser les attributs standardisés `gen_ai.*` (spec OpenTelemetry Semantic Conventions for LLM Systems, stable depuis 2025).
+- **Semantic conventions LLM** : utiliser les attributs standardisés `gen_ai.*` (conventions GenAI d'OpenTelemetry). Elles sont encore au statut « Development » (au 01/01/2027 — à revérifier sur [semantic-conventions-genai](https://github.com/open-telemetry/semantic-conventions-genai)) : les noms peuvent changer, épingler la version du schéma.
 - **Cost attribution** : tagger chaque span avec `tenant_id` et `feature_id` pour le chargeback par équipe/feature.
 - **Offline replay** : sauvegarder les traces complètes des cas d'échec pour rejouer en local lors du debug.
 - **SLO sur les agents** : définir un SLO explicite (ex: 95% des tâches < 15s, taux succès > 98%) et alerter sur le burn rate, pas sur les seuils bruts.

@@ -70,7 +70,12 @@ test_cases = [
 ### 3. Métriques quantitatives
 
 ```python
-import statistics, time
+import os, statistics, time
+
+# Claude Sonnet 5.6, USD par million de tokens (au 01/01/2027 — à revérifier sur
+# https://platform.claude.com/docs/en/about-claude/pricing)
+PRICE_IN, PRICE_OUT = 2.0, 10.0
+EUR_PER_USD = float(os.environ["EUR_PER_USD"])  # taux du jour
 
 def run_eval(agent, test_cases: list[dict]) -> list[dict]:
     results = []
@@ -85,7 +90,8 @@ def run_eval(agent, test_cases: list[dict]) -> list[dict]:
             "input_tokens": response.usage.input_tokens,
             "output_tokens": response.usage.output_tokens,
             "tool_calls": len(response.tool_calls),
-            "cost_eur": (response.usage.input_tokens * 3 + response.usage.output_tokens * 15) / 1e6,
+            "cost_eur": EUR_PER_USD * (response.usage.input_tokens * PRICE_IN
+                                       + response.usage.output_tokens * PRICE_OUT) / 1e6,
         })
     return results
 
@@ -174,6 +180,8 @@ def main():
         failures.append(f"success_rate {metrics['success_rate']:.2%} < {args.min_success_rate:.2%}")
     if metrics["avg_cost_eur"] > args.max_cost_eur:
         failures.append(f"avg_cost {metrics['avg_cost_eur']:.4f}€ > {args.max_cost_eur}€")
+    if metrics["p95_latency_ms"] > args.max_p95_latency_ms:
+        failures.append(f"p95 {metrics['p95_latency_ms']:.0f} ms > {args.max_p95_latency_ms:.0f} ms")
 
     if failures:
         print("GATE FAILED:", "\n".join(failures))
@@ -298,7 +306,7 @@ import json, datetime
 def generate_report(results: list[dict], version: str) -> dict:
     report = {
         "version": version,
-        "timestamp": datetime.datetime.utcnow().isoformat(),
+        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "n_tests": len(results),
         "success_rate": sum(r["success"] for r in results) / len(results),
         "avg_latency_ms": sum(r["latency_ms"] for r in results) / len(results),
@@ -336,5 +344,5 @@ def generate_report(results: list[dict], version: str) -> dict:
 - **Eval-driven development** : écris les tests avant de modifier le prompt, comme du TDD. Si le test passe déjà, le changement est inutile.
 - **LLM-juge != vérité absolue** : valide 5–10 % des jugements automatiques manuellement chaque mois pour détecter la dérive du juge.
 - **Coût de l'éval** : une suite de 200 tests avec LLM-juge peut coûter 2–5 € par run — intègre ce coût dans le budget CI.
-- **Multi-model eval** : si tu envisages de changer de modèle (ex: Claude → GPT-4o), évalue sur le même dataset avant de migrer.
+- **Multi-model eval** : si tu envisages de changer de modèle (ex: Claude → GPT), évalue sur le même dataset avant de migrer.
 - **Traçabilité** : loggue le `model_version`, le `prompt_hash` et le `timestamp` dans chaque résultat pour reproductibilité totale.

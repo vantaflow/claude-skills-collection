@@ -29,7 +29,7 @@ def validate_input(inp: dict) -> list[str]:
         errors.append("file_path manquant")
     elif not pathlib.Path(fp).exists() and inp.get("operation") != "generate":
         errors.append(f"Fichier introuvable : {fp}")
-    if pathlib.Path(fp).stat().st_size > 500 * 1024 * 1024:
+    elif pathlib.Path(fp).is_file() and pathlib.Path(fp).stat().st_size > 500 * 1024 * 1024:
         errors.append("Fichier > 500 Mo : utiliser batch + chunk_size")
     if inp.get("operation") not in ("read","transform","generate","convert","batch","extract"):
         errors.append("operation invalide")
@@ -93,10 +93,12 @@ from PIL import Image
 import io
 
 doc = fitz.open(file_path)
+pages = []
 for page in doc:
     pix = page.get_pixmap(dpi=300)
     img = Image.open(io.BytesIO(pix.tobytes("png")))
-    text = pytesseract.image_to_string(img, lang="fra+eng")
+    pages.append(pytesseract.image_to_string(img, lang="fra+eng"))
+text = "\n".join(pages)
 ```
 
 **Excel avec multi-feuilles :**
@@ -183,9 +185,10 @@ wb.save(output_path)
 
 **HTML via Jinja2 :**
 ```python
+from pathlib import Path
 from jinja2 import Environment, FileSystemLoader
 
-env = Environment(loader=FileSystemLoader("templates/"))
+env = Environment(loader=FileSystemLoader("templates/"), autoescape=True)  # sinon XSS via les données
 html = env.get_template("report.html.j2").render(data=rows, title="Rapport")
 Path(output_path).write_text(html, encoding="utf-8")
 ```
@@ -198,7 +201,7 @@ Path(output_path).write_text(html, encoding="utf-8")
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-def batch_process(directory: str, pattern: str, workers: int = 4) -> list[dict]:
+def batch_process(directory: str, pattern: str, workers: int = 4) -> tuple[list[dict], list[dict]]:
     files = list(Path(directory).glob(pattern))
     results, errors = [], []
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -245,7 +248,7 @@ Règle : l'échec d'un fichier ne bloque jamais les autres. Logger chaque erreur
 | `yaml.load()` sans `Loader` | Exécution de code arbitraire | Toujours `yaml.safe_load()` |
 | `pd.read_csv` sur fichier > 1 Go en mémoire | OOM | `chunksize=50_000` |
 | Faire confiance à l'extension `.csv` | Peut être Excel, TSV, ou corrompu | Vérifier les magic bytes |
-| Lire un PDF protégé sans vérifier | Exception non catchée | Tester `pdf.is_encrypted` avant extraction |
+| Lire un PDF protégé sans vérifier | Exception non catchée | Tester `fitz.open(path).needs_pass` avant extraction ; avec `pdfplumber`, passer `password=` |
 | Fermer sans context manager | Handle de fichier non fermé | Toujours `with open(...)` ou `with pdfplumber.open(...)` |
 | `concurrent.futures` sur fichiers > 200 Mo | Swap mémoire | Limiter workers, traiter séquentiellement les gros fichiers |
 | Écrire en dehors du `output_path` fourni | Effet de bord non contrôlé | Valider que le chemin de sortie est sous le répertoire autorisé |
@@ -258,14 +261,15 @@ Règle : l'échec d'un fichier ne bloque jamais les autres. Logger chaque erreur
 ```
 pdfplumber>=0.11.0
 PyMuPDF>=1.24.0
-openpyxl>=3.2.0
+openpyxl>=3.1.5
+xlrd>=2.0.1
 pandas>=2.2.0
 python-docx>=1.1.0
 python-magic>=0.4.27
 chardet>=5.2.0
 pytesseract>=0.3.10
 Pillow>=10.3.0
-camelot-py[cv]>=0.11.0
+camelot-py>=2.0.0
 reportlab>=4.2.0
 jinja2>=3.1.4
 PyYAML>=6.0.1

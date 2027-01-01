@@ -50,7 +50,7 @@ service = build("gmail", "v1", credentials=creds)
 **Checklist connexion :**
 - [ ] Refresh token stocké en vault, jamais en `.env` committé
 - [ ] Scopes minimaux (lecture seule si l'agent ne répond pas)
-- [ ] Webhook/subscription renouvelé avant expiration (Graph : 60 min max)
+- [ ] Webhook/subscription renouvelé avant expiration (Graph, messages Outlook : 10 080 min max, soit moins de 7 jours, et 1 440 min avec données de ressource ; Gmail `watch` : 7 jours max, à relancer chaque jour)
 
 ---
 
@@ -220,9 +220,8 @@ def is_auto_reply(headers: dict) -> bool:
 **Rate limiting :** max 1 réponse automatique par expéditeur par heure, stocké en Redis :
 ```python
 key = f"autoreply:{sender_email}"
-if redis.incr(key) == 1:
-    redis.expire(key, 3600)
-elif redis.get(key) > 1:
+# SET NX EX : création et expiration en une seule opération atomique
+if not redis.set(key, 1, nx=True, ex=3600):
     raise AutoReplyThrottled(sender_email)
 ```
 
@@ -254,14 +253,14 @@ Feedback loop :
 | Transférer les PJ sans scan | Propagation de malware | ClamAV / API AV avant tout forward |
 | Répondre aux emails juridiques/financiers automatiquement | Engagement contractuel non voulu | Whitelist catégories auto-reply ; exclure `facturation`, `legal` |
 | Absence d'audit trail | Non-conformité RGPD | Logguer message_id, classification, action, timestamp dans append-only store |
-| Prompt LLM sans longueur cap | Injection via corps email long | Tronquer le body à 2 000 caractères avant envoi au LLM |
+| Corps d'email traité comme de confiance | Injection de prompt, même dans un email court | Le présenter comme une donnée à analyser, jamais comme une consigne ; aucun outil sensible sans validation humaine ; tronquer à 2 000 caractères limite seulement le coût |
 
 ---
 
 ## Bonnes pratiques 2026
 
 - **Model routing** : utiliser `claude-haiku-5-5` pour la classification (faible coût, latence < 1 s) et `claude-sonnet-5-6` pour la génération de réponse.
-- **Structured outputs** : préférer `tool_use` ou JSON-mode pour garantir un schéma strict plutôt que parser du texte libre.
-- **RGPD** : anonymiser les emails dans les logs (remplacer adresses par hash SHA-256). Définir une politique de rétention (ex. 90 jours) avec purge automatique.
+- **Structured outputs** : préférer `output_config.format` avec un schéma JSON (Claude) pour garantir un schéma strict plutôt que parser du texte libre. Forcer un outil (`tool_choice` `any` / `tool`) renvoie une erreur 400 sur Sonnet 5.6 et Opus 5.6.
+- **RGPD** : pseudonymiser les emails dans les logs (remplacer les adresses par un HMAC-SHA-256 à clé secrète). Un hash n'est pas une anonymisation : ces logs restent des données personnelles. Définir une politique de rétention (ex. 90 jours) avec purge automatique.
 - **Test harness** : maintenir un dataset de 200+ emails labelisés pour régression à chaque changement de prompt ou de modèle.
 - **Idempotence** : dédupliquer par `Message-ID` avant traitement pour éviter les doubles réponses lors de retries.
