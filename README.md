@@ -34,7 +34,7 @@ Un seul petit skill chargé, les 348 autres sur le disque. Quand une tâche le d
 /plugin install skills-library
 ```
 
-Recherche manuelle, sans Claude : `node library/find.mjs "sql server requête lente"`.
+Recherche manuelle, sans Claude : `node library/skills/library/find.mjs "sql server requête lente"`.
 À préférer si vous touchez à plusieurs domaines. Un bundle reste plus direct pour un domaine utilisé tous les jours : ses skills se déclenchent seuls et ont leur slash command.
 
 ### 3. Un bundle thématique
@@ -87,7 +87,7 @@ iex "& { $(iwr -useb https://raw.githubusercontent.com/vantaflow/claude-skills-c
 ## 🏗️ Architecture & build
 
 - **Source de vérité unique** : les dossiers `<catégorie>-skills/`, `docs/` et `meta-skills/` (noms courts, `kebab-case`). C'est là qu'on édite les skills.
-- **`library/`** : le skill de recherche à la demande et son script `find.mjs`, qui lit `skills.json`. Il ne compte pas dans les 348 skills.
+- **`library/`** : le plugin de la bibliothèque. `library/skills/library/` (le skill et son script `find.mjs`) s'édite ; `library/guides/` et `library/index.json` sont générés. Il ne compte pas dans les 348 skills.
 - **Artefacts générés — ne jamais les éditer à la main** : `skills/` (payload du plugin), `manuals/` (site), `docs/SKILL_CATALOG.md`, `skills.json` et `.claude-plugin/marketplace.json` (la bibliothèque, les 7 bundles et le plugin complet). Chaque skill du plugin est **préfixé par sa catégorie** (`dev-skills/docker-composer` → `dev-docker-composer`) pour éviter les collisions de slash-commands.
 - Un bloc **Communication Rules** adapté au domaine est ajouté à la génération (concis pour le technique, bienveillant + disclaimer pour les domaines humains).
 

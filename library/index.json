@@ -1,0 +1,5676 @@
+[
+ {
+  "name": "agent-a2a-protocol-guide",
+  "dir": "a2a-protocol-guide",
+  "summary": "Guide du protocole Agent-to-Agent (A2A) de Google pour l'interopérabilité entre agents IA — découverte, communication et collaboration inter-agents, avec exemples de code, critères de décision et pièges à éviter.",
+  "triggers": [
+   "A2A",
+   "agent-to-agent",
+   "protocole A2A",
+   "Google A2A",
+   "interopérabilité agents",
+   "agent-to-agent protocol",
+   "agent interoperability",
+   "connect two agents"
+  ]
+ },
+ {
+  "name": "agent-agent-observability",
+  "dir": "agent-observability",
+  "summary": "Instrumentation technique d'un agent IA — tracing distribué des appels LLM et outils, spans, métriques custom, corrélation de logs et dashboards de supervision. Pour les alertes et garde-fous de production, voir agent-monitoring-setup.",
+  "triggers": [
+   "observabilité agent",
+   "tracing agent",
+   "LangSmith",
+   "Langfuse",
+   "OpenTelemetry agent",
+   "spans LLM",
+   "corréler les logs agent",
+   "trace my agent",
+   "LLM tracing",
+   "agent spans"
+  ]
+ },
+ {
+  "name": "agent-api-caller-subagent",
+  "dir": "api-caller-subagent",
+  "summary": "Sous-agent spécialisé dans les appels API REST/GraphQL avec retry, auth et transformation de données.",
+  "triggers": [
+   "sous-agent API",
+   "API caller agent",
+   "agent qui appelle une API",
+   "REST agent",
+   "HTTP agent",
+   "API integration subagent",
+   "external API agent",
+   "subagent that calls an API",
+   "API calling agent",
+   "agent HTTP requests"
+  ]
+ },
+ {
+  "name": "agent-autogen-guide",
+  "dir": "autogen-guide",
+  "summary": "Développement d'agents conversationnels avec Microsoft AutoGen. Création de group chats, agents spécialisés et workflows multi-agents avec exécution de code.",
+  "triggers": [
+   "AutoGen",
+   "Microsoft AutoGen",
+   "autogen agent",
+   "group chat agent",
+   "ConversableAgent",
+   "AssistantAgent",
+   "UserProxyAgent",
+   "coding agent",
+   "agents qui conversent",
+   "AutoGen agents",
+   "group chat agents",
+   "conversable agent"
+  ]
+ },
+ {
+  "name": "agent-browser-agent-builder",
+  "dir": "browser-agent-builder",
+  "summary": "Construction d'agents de navigation web autonomes incluant scraping intelligent, interaction DOM et gestion de sessions.",
+  "triggers": [
+   "browser agent",
+   "agent navigateur",
+   "agent web autonome",
+   "Puppeteer agent",
+   "Playwright agent",
+   "web browsing agent",
+   "autonomous scraping agent"
+  ]
+ },
+ {
+  "name": "agent-claude-code-extension-builder",
+  "dir": "claude-code-extension-builder",
+  "summary": "Construction d'extensions et skills pour Claude Code — slash commands, hooks, intégration MCP et commandes personnalisées.",
+  "triggers": [
+   "extension Claude Code",
+   "skill Claude",
+   "slash command",
+   "Claude Code plugin",
+   "custom command Claude",
+   "build a Claude Code plugin",
+   "custom slash command",
+   "Claude Code hooks"
+  ]
+ },
+ {
+  "name": "agent-code-review-subagent",
+  "dir": "code-review-subagent",
+  "summary": "Sous-agent spécialisé dans la revue de code automatisée, déclenchable par un agent parent pour analyser du code, un diff ou une PR. Produit un rapport structuré avec findings classés par sévérité, corrections copiables et score qualité.",
+  "triggers": [
+   "sous-agent review",
+   "code review agent",
+   "automated code review",
+   "PR review agent",
+   "review subagent",
+   "agent qui review",
+   "quality check agent",
+   "code review subagent",
+   "automated review agent",
+   "agent that reviews diffs"
+  ]
+ },
+ {
+  "name": "agent-coding-agent-builder",
+  "dir": "coding-agent-builder",
+  "summary": "Construction d'agents de coding autonomes capables de lire, écrire et modifier du code.",
+  "triggers": [
+   "coding agent",
+   "agent de code",
+   "agent développeur",
+   "Devin",
+   "SWE-agent",
+   "agent qui code",
+   "AI coder",
+   "code generation agent",
+   "auto-coder",
+   "build a coding agent",
+   "autonomous coding agent",
+   "SWE agent"
+  ]
+ },
+ {
+  "name": "agent-conflict-resolver",
+  "dir": "conflict-resolver",
+  "summary": "Résolution de conflits entre agents ou sous-agents quand les résultats sont contradictoires, avec workflow de détection, arbitrage, merge et feedback loop.",
+  "triggers": [
+   "conflit agent",
+   "agent conflict",
+   "résultats contradictoires",
+   "agent disagreement",
+   "contradiction agents",
+   "arbitrage agent",
+   "résoudre conflit agents",
+   "agents disagree",
+   "conflicting agent results",
+   "resolve agent conflict"
+  ]
+ },
+ {
+  "name": "agent-consensus-builder",
+  "dir": "consensus-builder",
+  "summary": "Mécanismes de consensus et de vote entre agents pour prendre des décisions collectives fiables.",
+  "triggers": [
+   "consensus agent",
+   "vote agents",
+   "décision collective",
+   "agent voting",
+   "multi-agent decision",
+   "majority vote",
+   "agent debate",
+   "agent deliberation",
+   "agent consensus",
+   "majority vote between agents"
+  ]
+ },
+ {
+  "name": "agent-context-manager",
+  "dir": "context-manager",
+  "summary": "Gestion avancée du contexte pour agents IA — fenêtre de contexte, compression, RAG dynamique, sliding window, prompt caching.",
+  "triggers": [
+   "context window",
+   "contexte agent",
+   "token limit",
+   "context management",
+   "context overflow",
+   "trop de contexte",
+   "agent context",
+   "context stuffing",
+   "context compression",
+   "agent context window",
+   "manage agent context"
+  ]
+ },
+ {
+  "name": "agent-cost-optimizer",
+  "dir": "cost-optimizer",
+  "summary": "Optimisation des coûts des agents IA — tokens, API calls, modèles, caching, routing, budget controls.",
+  "triggers": [
+   "coût agent",
+   "agent cher",
+   "réduire les coûts IA",
+   "token optimization",
+   "optimiser les tokens",
+   "budget agent",
+   "agent cost",
+   "économiser sur l'API",
+   "reduce agent cost",
+   "token cost optimization",
+   "cheaper model routing"
+  ]
+ },
+ {
+  "name": "agent-crewai-expert",
+  "dir": "crewai-expert",
+  "summary": "Guide complet pour construire des systèmes multi-agents avec CrewAI. Création d'agents spécialisés, définition de tâches, orchestration de crews et intégration d'outils personnalisés.",
+  "triggers": [
+   "CrewAI",
+   "crew",
+   "multi-agent CrewAI",
+   "agent CrewAI",
+   "tâche CrewAI",
+   "créer un crew",
+   "équipe d'agents",
+   "orchestration agents",
+   "agents collaboratifs",
+   "CrewAI crew",
+   "build a crew of agents",
+   "CrewAI tasks"
+  ]
+ },
+ {
+  "name": "agent-customer-support-agent",
+  "dir": "customer-support-agent",
+  "summary": "Construction d'agents de support client intelligents avec knowledge base, escalade et personnalisation.",
+  "triggers": [
+   "agent support",
+   "chatbot support",
+   "customer support agent",
+   "agent service client",
+   "helpdesk agent",
+   "FAQ bot",
+   "support automatique",
+   "ticket agent",
+   "customer service bot"
+  ]
+ },
+ {
+  "name": "agent-data-analyst-agent",
+  "dir": "data-analyst-agent",
+  "summary": "Création d'agents d'analyse de données qui explorent, visualisent et expliquent les données.",
+  "triggers": [
+   "data analyst agent",
+   "agent analyse données",
+   "agent data",
+   "agent qui analyse",
+   "automated analysis",
+   "data exploration agent",
+   "agent SQL",
+   "agent pandas",
+   "agent that analyzes data",
+   "agent charts"
+  ]
+ },
+ {
+  "name": "agent-database-query-subagent",
+  "dir": "database-query-subagent",
+  "summary": "Sous-agent spécialisé dans les requêtes base de données — SQL generation, exécution et analyse de résultats.",
+  "triggers": [
+   "sous-agent DB",
+   "database agent",
+   "SQL agent",
+   "agent base de données",
+   "query agent",
+   "agent qui requête",
+   "text-to-SQL agent",
+   "NL2SQL",
+   "database query agent",
+   "text to SQL subagent"
+  ]
+ },
+ {
+  "name": "agent-deployment-guide",
+  "dir": "deployment-guide",
+  "summary": "Déploiement d'agents IA en production avec scalabilité et fiabilité.",
+  "triggers": [
+   "déployer agent",
+   "agent en production",
+   "agent API",
+   "hosting agent",
+   "agent scaling",
+   "agent infrastructure",
+   "servir un agent",
+   "agent cloud",
+   "deploy an agent",
+   "agent in production",
+   "agent hosting"
+  ]
+ },
+ {
+  "name": "agent-email-agent-builder",
+  "dir": "email-agent-builder",
+  "summary": "Construction d'agents de gestion d'emails incluant tri, réponse automatique, extraction et classification.",
+  "triggers": [
+   "email agent",
+   "agent email",
+   "tri automatique",
+   "réponse automatique email",
+   "classification email",
+   "auto reply agent",
+   "inbox triage agent"
+  ]
+ },
+ {
+  "name": "agent-evaluation-framework",
+  "dir": "evaluation-framework",
+  "summary": "Framework d'évaluation et benchmarking d'agents IA. Métriques, tests, comparaisons et quality assurance.",
+  "triggers": [
+   "évaluer agent",
+   "agent eval",
+   "benchmark agent",
+   "tester mon agent",
+   "qualité agent",
+   "agent metrics",
+   "agent performance",
+   "LMSYS",
+   "agent accuracy",
+   "evaluate my agent",
+   "agent benchmark",
+   "agent eval harness"
+  ]
+ },
+ {
+  "name": "agent-file-processor-subagent",
+  "dir": "file-processor-subagent",
+  "summary": "Sous-agent de traitement de fichiers — lecture, parsing, transformation et génération de fichiers multiformats.",
+  "triggers": [
+   "sous-agent fichier",
+   "file processing agent",
+   "agent qui traite des fichiers",
+   "PDF agent",
+   "Excel agent",
+   "document processor",
+   "file parser agent",
+   "agent that parses files",
+   "document processing subagent"
+  ]
+ },
+ {
+  "name": "agent-handoff-designer",
+  "dir": "handoff-designer",
+  "summary": "Design de handoffs fluides entre agents — transfert de contexte, d'état et de responsabilité.",
+  "triggers": [
+   "handoff",
+   "transfert agent",
+   "agent handoff",
+   "passer la main",
+   "relay agent",
+   "agent transition",
+   "changement d'agent",
+   "routing entre agents",
+   "transfer context between agents",
+   "agent escalation flow"
+  ]
+ },
+ {
+  "name": "agent-hierarchy-designer",
+  "dir": "hierarchy-designer",
+  "summary": "Design de hiérarchies d'agents multi-niveaux (orchestrateur → managers → workers → sous-agents spécialisés).",
+  "triggers": [
+   "hiérarchie agent",
+   "agent hierarchy",
+   "manager agent",
+   "worker agent",
+   "arbre d'agents",
+   "organisation agents",
+   "agent tree",
+   "niveaux d'agents",
+   "supervisor worker agents",
+   "multi-level agents"
+  ]
+ },
+ {
+  "name": "agent-human-in-the-loop-designer",
+  "dir": "human-in-the-loop-designer",
+  "summary": "Design de systèmes human-in-the-loop pour agents IA avec approbation, correction et escalade.",
+  "triggers": [
+   "human in the loop",
+   "HITL",
+   "approbation humaine",
+   "validation humaine",
+   "escalade agent",
+   "agent supervisé",
+   "intervention humaine",
+   "approval workflow",
+   "approval step for agent",
+   "human review of agent output"
+  ]
+ },
+ {
+  "name": "agent-langgraph-designer",
+  "dir": "langgraph-designer",
+  "summary": "Conception de graphes d'agents avec LangGraph pour workflows complexes et stateful. Gestion d'état partagé, edges conditionnels, persistance et human-in-the-loop.",
+  "triggers": [
+   "LangGraph",
+   "graph agent",
+   "state machine agent",
+   "agent graph",
+   "conditional edges",
+   "checkpointer",
+   "agent workflow stateful",
+   "langgraph workflow",
+   "graph workflow",
+   "LangGraph graph",
+   "stateful agent workflow",
+   "LangGraph nodes"
+  ]
+ },
+ {
+  "name": "agent-load-balancer",
+  "dir": "load-balancer",
+  "summary": "Distribution de charge entre sous-agents avec routing intelligent et optimization des ressources.",
+  "triggers": [
+   "load balancer agent",
+   "distribution charge",
+   "agent load balancing",
+   "répartir tâches",
+   "agent routing",
+   "balance agents",
+   "parallel agents distribution",
+   "distribute work across agents",
+   "route requests to agents"
+  ]
+ },
+ {
+  "name": "agent-marketplace-creator",
+  "dir": "marketplace-creator",
+  "summary": "Création de marketplaces et registres d'agents IA réutilisables et partageables.",
+  "triggers": [
+   "marketplace agent",
+   "agent store",
+   "agent registry",
+   "partager agent",
+   "distribuer agent",
+   "agent template",
+   "agent catalog",
+   "agent as a service",
+   "skill marketplace",
+   "agent marketplace",
+   "share agents"
+  ]
+ },
+ {
+  "name": "agent-mcp-server-builder",
+  "dir": "mcp-server-builder",
+  "summary": "Création de serveurs MCP (Model Context Protocol) pour exposer des outils, ressources et prompts aux LLMs.",
+  "triggers": [
+   "MCP",
+   "Model Context Protocol",
+   "MCP server",
+   "MCP tool",
+   "MCP resource",
+   "serveur MCP",
+   "connecter Claude à",
+   "exposer une API à Claude",
+   "claude desktop config",
+   "build an MCP server",
+   "expose tools to Claude",
+   "Model Context Protocol server"
+  ]
+ },
+ {
+  "name": "agent-memory-designer",
+  "dir": "memory-designer",
+  "summary": "Architecture de mémoire pour agents IA — short-term, long-term, episodic, semantic, working memory.",
+  "triggers": [
+   "mémoire agent",
+   "agent memory",
+   "long-term memory",
+   "context window",
+   "vector memory",
+   "conversation history",
+   "agent qui se souvient",
+   "persistent memory",
+   "long term memory for agent",
+   "episodic memory"
+  ]
+ },
+ {
+  "name": "agent-message-protocol",
+  "dir": "message-protocol",
+  "summary": "Design de protocoles de communication entre agents et sous-agents — formats de messages, routing, delivery guarantees, ACK/NACK, versioning et middleware.",
+  "triggers": [
+   "protocole agent",
+   "message protocol",
+   "communication agent",
+   "agent messaging",
+   "inter-agent communication",
+   "message format agent",
+   "agent API interne",
+   "agent message format",
+   "inter-agent messaging",
+   "agent protocol design"
+  ]
+ },
+ {
+  "name": "agent-monitoring-setup",
+  "dir": "monitoring-setup",
+  "summary": "Mise en place opérationnelle de la surveillance d'un agent IA en production — alertes coût et qualité, garde-fous, budgets de tokens, détection de boucles et d'échecs d'outils, astreinte. Pour l'instrumentation technique (tracing, métriques), voir agent-agent-observability.",
+  "triggers": [
+   "alerte agent",
+   "coût de mon agent",
+   "budget tokens",
+   "surveiller mon agent",
+   "garde-fou agent",
+   "agent en boucle",
+   "qualité de l'agent",
+   "agent cost alerts",
+   "agent guardrails",
+   "token budget alerting"
+  ]
+ },
+ {
+  "name": "agent-multi-agent-orchestrator",
+  "dir": "multi-agent-orchestrator",
+  "summary": "Conception de systèmes multi-agents avec patterns d'orchestration (supervisor, swarm, hierarchy, voting). Coordination entre agents spécialisés, routing sémantique, gestion d'état distribué, error handling.",
+  "triggers": [
+   "multi-agent",
+   "orchestration",
+   "supervisor agent",
+   "swarm",
+   "agent coordination",
+   "agent hierarchy",
+   "agents qui collaborent",
+   "répartir entre agents",
+   "multi-agent system",
+   "orchestrate agents",
+   "supervisor pattern"
+  ]
+ },
+ {
+  "name": "agent-openai-assistants-builder",
+  "dir": "openai-assistants-builder",
+  "summary": "Création d'assistants IA hébergés avec l'API OpenAI Assistants v2. File search avec vector stores, code interpreter, function calling, threads persistants et streaming.",
+  "triggers": [
+   "OpenAI Assistants",
+   "assistant API",
+   "file search",
+   "code interpreter",
+   "thread",
+   "run",
+   "assistant OpenAI",
+   "GPT assistant",
+   "vector store OpenAI",
+   "assistants v2",
+   "OpenAI Assistants API",
+   "vector store file search",
+   "code interpreter assistant"
+  ]
+ },
+ {
+  "name": "agent-pipeline-composer",
+  "dir": "pipeline-composer",
+  "summary": "Composition de pipelines de sous-agents où la sortie d'un agent alimente l'entrée du suivant.",
+  "triggers": [
+   "pipeline agent",
+   "chaîne d'agents",
+   "agent chain",
+   "agent pipeline",
+   "sequential agents",
+   "workflow agents",
+   "ETL agent",
+   "agent DAG",
+   "composer agents",
+   "chain agents",
+   "output of one agent into another"
+  ]
+ },
+ {
+  "name": "agent-pool-manager",
+  "dir": "pool-manager",
+  "summary": "Gestion de pools de sous-agents pré-instanciés pour performance et réutilisation.",
+  "triggers": [
+   "pool agent",
+   "agent pool",
+   "pool de sous-agents",
+   "pre-allocated agents",
+   "agent reuse",
+   "warm agents",
+   "agent cache",
+   "worker pool agents",
+   "reuse agent instances"
+  ]
+ },
+ {
+  "name": "agent-prompt-tuner",
+  "dir": "prompt-tuner",
+  "summary": "Optimisation systématique des prompts d'agents pour améliorer performance et fiabilité.",
+  "triggers": [
+   "optimiser prompt agent",
+   "agent prompt",
+   "améliorer mon agent",
+   "prompt tuning",
+   "agent accuracy",
+   "agent qui se trompe",
+   "calibrer agent",
+   "affiner prompt",
+   "tune agent prompt",
+   "improve agent instructions",
+   "prompt iteration for agents"
+  ]
+ },
+ {
+  "name": "agent-research-agent-designer",
+  "dir": "research-agent-designer",
+  "summary": "Design d'agents de recherche autonomes pour collecter, analyser et synthétiser de l'information.",
+  "triggers": [
+   "research agent",
+   "agent de recherche",
+   "agent web",
+   "web research agent",
+   "deep research",
+   "agent qui cherche",
+   "collecte d'information automatique",
+   "deep research agent",
+   "agent that gathers sources"
+  ]
+ },
+ {
+  "name": "agent-result-aggregator",
+  "dir": "result-aggregator",
+  "summary": "Agrégation et synthèse des résultats de multiples sous-agents en un résultat cohérent.",
+  "triggers": [
+   "agréger résultats",
+   "fusionner résultats",
+   "combiner outputs",
+   "agent aggregator",
+   "merge results",
+   "synthèse multi-agent",
+   "consolider résultats agents",
+   "merge agent results",
+   "aggregate subagent output",
+   "synthesize agent findings"
+  ]
+ },
+ {
+  "name": "agent-retry-strategist",
+  "dir": "retry-strategist",
+  "summary": "Stratégies de retry intelligentes pour sous-agents qui échouent — backoff, fallback, alternatives et recovery.",
+  "triggers": [
+   "retry agent",
+   "agent qui échoue",
+   "agent retry",
+   "fallback agent",
+   "error recovery agent",
+   "agent resilience",
+   "agent failure handling",
+   "relancer agent",
+   "backoff strategy for agents",
+   "agent keeps failing"
+  ]
+ },
+ {
+  "name": "agent-sales-agent-builder",
+  "dir": "sales-agent-builder",
+  "summary": "Construction d'agents de vente IA pour prospection, qualification et suivi commercial.",
+  "triggers": [
+   "sales agent",
+   "agent commercial",
+   "agent de vente",
+   "prospection IA",
+   "SDR agent",
+   "lead qualification agent",
+   "outreach agent",
+   "follow-up automatique",
+   "outbound prospecting agent"
+  ]
+ },
+ {
+  "name": "agent-security-hardener",
+  "dir": "security-hardener",
+  "summary": "Sécurisation d'agents IA contre injections, abus et fuites de données.",
+  "triggers": [
+   "sécurité agent",
+   "agent security",
+   "prompt injection",
+   "jailbreak",
+   "agent abuse",
+   "guardrails",
+   "safe agent",
+   "sécuriser mon agent",
+   "agent en production sécurisé",
+   "secure my agent",
+   "prompt injection defense",
+   "agent guardrails"
+  ]
+ },
+ {
+  "name": "agent-semantic-kernel-guide",
+  "dir": "semantic-kernel-guide",
+  "summary": "Développement d'agents IA avec Microsoft Semantic Kernel en .NET/C# et Python. Plugins natifs, plugins prompts, planners, filters, AgentGroupChat et intégration enterprise Azure.",
+  "triggers": [
+   "Semantic Kernel",
+   "SK",
+   "Microsoft Semantic Kernel",
+   "kernel plugin",
+   "planner",
+   "agent .NET",
+   "C# agent",
+   "enterprise AI",
+   "Azure OpenAI agent",
+   "kernel function",
+   "SK plugins",
+   "agent in .NET with Semantic Kernel"
+  ]
+ },
+ {
+  "name": "agent-skill-creator",
+  "dir": "skill-creator",
+  "summary": "Agent spécialisé dans la création de nouveaux skills pour Claude Code. Génère des SKILL.md complets et structurés à partir d'une description de besoin.",
+  "triggers": [
+   "créer un skill",
+   "nouveau skill",
+   "skill creator",
+   "générer un skill",
+   "fabriquer un skill",
+   "skill factory",
+   "template skill",
+   "je veux un skill pour",
+   "create a skill",
+   "new skill",
+   "build a skill",
+   "write a SKILL.md",
+   "new Claude skill"
+  ]
+ },
+ {
+  "name": "agent-skill-router",
+  "dir": "skill-router",
+  "summary": "Agent orchestrateur central qui analyse chaque demande utilisateur et ACTIVE automatiquement le skill ou l'agent le plus adapte. Se declenche AUTOMATIQUEMENT sur toute demande ambigue, multi-domaine ou quand l'utilisateur ne sait pas quel skill utiliser. Se declenche aussi avec \"quel skill utiliser\", \"aide-moi a choisir\", \"qui peut m'aider\", \"route\", \"dispatch\", \"orchestrateur\", \"je ne sais pas par ou commencer\". Also",
+  "triggers": [
+   "quel skill utiliser",
+   "aide-moi a choisir",
+   "qui peut m'aider",
+   "route",
+   "dispatch",
+   "orchestrateur",
+   "je ne sais pas par ou commencer",
+   "which skill should I use",
+   "route my request",
+   "pick the right skill"
+  ]
+ },
+ {
+  "name": "agent-spawner",
+  "dir": "spawner",
+  "summary": "Création dynamique de sous-agents à la volée avec configuration, lifecycle management et resource allocation.",
+  "triggers": [
+   "spawner",
+   "créer agent dynamiquement",
+   "spawn agent",
+   "agent factory",
+   "agent dynamique",
+   "instancier agent",
+   "agent à la volée",
+   "dynamic agent creation",
+   "spawn subagents",
+   "create agents on the fly"
+  ]
+ },
+ {
+  "name": "agent-state-synchronizer",
+  "dir": "state-synchronizer",
+  "summary": "Synchronisation d'état entre agents et sous-agents travaillant en parallèle sur un état partagé.",
+  "triggers": [
+   "synchronisation agent",
+   "état partagé",
+   "shared state",
+   "agent sync",
+   "concurrent agents",
+   "state management multi-agent",
+   "parallel agent state",
+   "shared state between agents",
+   "sync agent state",
+   "concurrent agent state"
+  ]
+ },
+ {
+  "name": "agent-subagent-delegator",
+  "dir": "subagent-delegator",
+  "summary": "Conception de systèmes de délégation parent-agent → sous-agents avec dispatch intelligent, suivi des tâches et agrégation des résultats.",
+  "triggers": [
+   "sous-agent",
+   "subagent",
+   "délégation agent",
+   "agent parent",
+   "dispatch agent",
+   "agent qui délègue",
+   "spawner sous-agent",
+   "delegate task",
+   "delegate to subagents",
+   "task dispatch to agents",
+   "parent agent delegation"
+  ]
+ },
+ {
+  "name": "agent-supervisor-builder",
+  "dir": "supervisor-builder",
+  "summary": "Construction d'agents superviseurs qui contrôlent, monitent et corrigent des sous-agents en temps réel.",
+  "triggers": [
+   "supervisor agent",
+   "agent superviseur",
+   "contrôler sous-agents",
+   "manager agent",
+   "agent oversight",
+   "superviser agents",
+   "agent controller",
+   "agent that monitors agents",
+   "corrective supervision"
+  ]
+ },
+ {
+  "name": "agent-task-decomposer",
+  "dir": "task-decomposer",
+  "summary": "Décomposition automatique de tâches complexes en sous-tâches pour distribution aux sous-agents.",
+  "triggers": [
+   "décomposer tâche",
+   "task decomposition",
+   "découper en sous-tâches",
+   "diviser le travail",
+   "plan d'exécution agent",
+   "agent planner",
+   "work breakdown agent",
+   "break down a task",
+   "split work for agents"
+  ]
+ },
+ {
+  "name": "agent-testing-framework",
+  "dir": "testing-framework",
+  "summary": "Framework de test complet pour agents IA — tests unitaires, d'intégration, de bout en bout et adversariaux.",
+  "triggers": [
+   "tester agent",
+   "agent testing",
+   "test agent IA",
+   "agent CI/CD",
+   "agent regression",
+   "quality assurance agent",
+   "agent test suite",
+   "test my agent",
+   "agent unit tests",
+   "adversarial agent tests"
+  ]
+ },
+ {
+  "name": "agent-tool-calling-architect",
+  "dir": "tool-calling-architect",
+  "summary": "Design et implémentation de systèmes de tool calling pour agents IA. Function calling, API wrapping, schema design, MCP server, parallel calls, sécurité et monitoring.",
+  "triggers": [
+   "tool calling",
+   "function calling",
+   "tools agent",
+   "API tools",
+   "agent tools",
+   "créer un outil",
+   "custom tool",
+   "tool schema",
+   "MCP tool",
+   "function calling schema",
+   "give my agent tools"
+  ]
+ },
+ {
+  "name": "agent-voice-agent-builder",
+  "dir": "voice-agent-builder",
+  "summary": "Construction d'agents vocaux conversationnels avec STT, TTS et gestion du dialogue.",
+  "triggers": [
+   "voice agent",
+   "agent vocal",
+   "téléphone IA",
+   "voice bot",
+   "STT",
+   "TTS",
+   "speech to text",
+   "conversational AI",
+   "IVR intelligent",
+   "Vapi",
+   "LiveKit",
+   "speech to text agent",
+   "phone bot"
+  ]
+ },
+ {
+  "name": "agent-web-scraper-subagent",
+  "dir": "web-scraper-subagent",
+  "summary": "Construction d'un sous-agent spécialisé dans la collecte de données web pour un agent parent. Crawling, extraction, parsing et retour structuré.",
+  "triggers": [
+   "sous-agent web",
+   "scraper agent",
+   "agent qui collecte",
+   "web extraction agent",
+   "crawl agent",
+   "agent browsing",
+   "browser subagent",
+   "web scraping agent",
+   "crawl a website",
+   "extract data from pages"
+  ]
+ },
+ {
+  "name": "agent-workflow-automation-agent",
+  "dir": "workflow-automation-agent",
+  "summary": "Construction d'agents d'automatisation de workflows métier incluant RPA intelligent, déclencheurs et actions chaînées, orchestration d'étapes avec gestion d'erreurs et monitoring.",
+  "triggers": [
+   "workflow agent",
+   "RPA",
+   "automatisation métier",
+   "agent d'automatisation",
+   "process automation",
+   "business process agent",
+   "workflow automation agent",
+   "intelligent RPA"
+  ]
+ },
+ {
+  "name": "ai-ml-anomaly-detection-builder",
+  "dir": "anomaly-detection-builder",
+  "summary": "Conception de systèmes de détection d'anomalies (statistique, ML, deep learning) — arbre de décision, snippets copiables, anti-patterns, déploiement production.",
+  "triggers": [
+   "anomaly detection",
+   "détection d'anomalies",
+   "outlier",
+   "fraud detection",
+   "anomalie",
+   "outlier detection",
+   "detect unusual behavior"
+  ]
+ },
+ {
+  "name": "ai-ml-computer-vision-guide",
+  "dir": "computer-vision-guide",
+  "summary": "Guide computer vision (classification, détection, segmentation) avec PyTorch, TensorFlow, OpenCV — critères de choix de modèle, pipelines annotés, snippets copiables, optimisation pour le déploiement edge/cloud.",
+  "triggers": [
+   "computer vision",
+   "détection d'objets",
+   "YOLO",
+   "classification d'images",
+   "segmentation",
+   "image classification",
+   "object detection",
+   "segmentation model"
+  ]
+ },
+ {
+  "name": "ai-ml-dataset-builder",
+  "dir": "dataset-builder",
+  "summary": "Construction et curation de datasets pour l'entraînement ML (nettoyage, augmentation, annotation, split, versioning, qualité, datacard).",
+  "triggers": [
+   "dataset",
+   "données d'entraînement",
+   "annotation",
+   "data augmentation",
+   "train/test split",
+   "build a dataset",
+   "data labeling"
+  ]
+ },
+ {
+  "name": "ai-ml-ml-experiment-tracker",
+  "dir": "ml-experiment-tracker",
+  "summary": "Suivi et comparaison d'expériences d'entraînement ML — runs, hyperparamètres, métriques, artefacts et versioning dans un model registry. Couvre la phase d'entraînement et de comparaison, pas la mise en production (voir dev-ml-model-deployer).",
+  "triggers": [
+   "MLflow",
+   "Weights & Biases",
+   "experiment tracking",
+   "suivi d'expériences",
+   "model registry",
+   "comparer mes runs",
+   "hyperparamètres",
+   "track ML experiments",
+   "compare model runs",
+   "log hyperparameters"
+  ]
+ },
+ {
+  "name": "ai-ml-model-fine-tuner",
+  "dir": "model-fine-tuner",
+  "summary": "Guide pour le fine-tuning de modèles ML/LLM (LoRA, QLoRA, PEFT, datasets, hyperparamètres) — workflow étape par étape, snippets copiables, critères de choix, anti-patterns 2026.",
+  "triggers": [
+   "fine-tuning",
+   "fine-tune",
+   "LoRA",
+   "QLoRA",
+   "PEFT",
+   "adapter",
+   "entraîner un modèle",
+   "fine-tune a model",
+   "LoRA training",
+   "train an LLM on my data"
+  ]
+ },
+ {
+  "name": "ai-ml-model-optimization-guide",
+  "dir": "model-optimization-guide",
+  "summary": "Optimisation de modèles ML pour l'inférence (quantization, pruning, distillation, ONNX) — guide opérationnel avec snippets copiables, critères de choix et anti-patterns.",
+  "triggers": [
+   "quantization\\",
+   "pruning\\",
+   "distillation\\",
+   "ONNX\\",
+   "optimiser un modèle\\",
+   "inférence rapide\\",
+   "quantization",
+   "pruning",
+   "distillation",
+   "ONNX",
+   "optimiser un modèle",
+   "inférence rapide",
+   "optimize inference",
+   "quantize a model",
+   "faster model serving"
+  ]
+ },
+ {
+  "name": "ai-ml-nlp-pipeline-designer",
+  "dir": "nlp-pipeline-designer",
+  "summary": "Conception de pipelines NLP (tokenization, embeddings, NER, sentiment, summarization) — guide opérationnel avec snippets, critères de décision et anti-patterns.",
+  "triggers": [
+   "NLP\\",
+   "traitement du langage\\",
+   "NER\\",
+   "sentiment analysis\\",
+   "text classification\\",
+   "spaCy\\",
+   "HuggingFace\\",
+   "NLP",
+   "traitement du langage",
+   "NER",
+   "sentiment analysis",
+   "text classification",
+   "spaCy",
+   "HuggingFace",
+   "NLP pipeline",
+   "named entity recognition",
+   "embeddings pipeline"
+  ]
+ },
+ {
+  "name": "api-gateway-kong-api-gateway",
+  "dir": "kong-api-gateway",
+  "summary": "Configuration de Kong API Gateway — services, routes, plugins, rate limiting, authentification et monitoring.",
+  "triggers": [
+   "Kong",
+   "Kong Gateway",
+   "Kong plugin",
+   "Kong route",
+   "API gateway Kong",
+   "kong.yml",
+   "Kong declarative",
+   "Kong plugins",
+   "API gateway with Kong"
+  ]
+ },
+ {
+  "name": "api-gateway-ocelot-gateway-guide",
+  "dir": "ocelot-gateway-guide",
+  "summary": "Configuration d'Ocelot comme API Gateway en .NET — routing, aggregation, rate limiting, load balancing et intégration Consul/Kubernetes.",
+  "triggers": [
+   "Ocelot",
+   "Ocelot gateway",
+   "ocelot.json",
+   "API gateway Ocelot",
+   "routing Ocelot",
+   "aggregation Ocelot",
+   ".NET API gateway",
+   "Ocelot routing"
+  ]
+ },
+ {
+  "name": "api-gateway-yarp-gateway-designer",
+  "dir": "yarp-gateway-designer",
+  "summary": "Conception d'API Gateway avec YARP (Yet Another Reverse Proxy) en .NET — routing, load balancing, rate limiting, transformations et authentification.",
+  "triggers": [
+   "YARP",
+   "reverse proxy .NET",
+   "API gateway .NET",
+   "YARP routing",
+   "proxy .NET",
+   "load balancer .NET",
+   "YARP reverse proxy",
+   "YARP gateway",
+   "gateway in ASP.NET Core"
+  ]
+ },
+ {
+  "name": "arabic-arabic-content-writer",
+  "dir": "arabic-content-writer",
+  "summary": "Rédaction de contenu en arabe standard moderne (MSA) avec adaptation culturelle pour le public arabophone.",
+  "triggers": [
+   "arabe",
+   "العربية",
+   "contenu arabe",
+   "rédaction arabe",
+   "arabic content",
+   "write in Arabic",
+   "Arabic copywriting",
+   "MSA content"
+  ]
+ },
+ {
+  "name": "arabic-darija-translator",
+  "dir": "darija-translator",
+  "summary": "Traduction et adaptation entre français/anglais et darija marocaine, avec prise en compte du contexte culturel, des variantes régionales et du registre.",
+  "triggers": [
+   "darija",
+   "الدارجة",
+   "marocain",
+   "traduire en darija",
+   "dialecte marocain",
+   "translate to Moroccan Arabic",
+   "darija translation",
+   "Moroccan dialect"
+  ]
+ },
+ {
+  "name": "arabic-morocco-admin-guide",
+  "dir": "morocco-admin-guide",
+  "summary": "Guide des démarches administratives marocaines pour les professionnels et entrepreneurs (CNSS, impôts, registre de commerce, auto-entrepreneur).",
+  "triggers": [
+   "démarches Maroc",
+   "CNSS",
+   "registre de commerce",
+   "administration marocaine",
+   "impôts Maroc",
+   "auto-entrepreneur Maroc",
+   "Morocco paperwork",
+   "CNSS registration",
+   "Moroccan tax procedure"
+  ]
+ },
+ {
+  "name": "automation-make-scenario-builder",
+  "dir": "make-scenario-builder",
+  "summary": "Scénarios d'automatisation avec Make (ex-Integromat) — modules, routers, iterators, webhooks, data stores et orchestration visuelle.",
+  "triggers": [
+   "Make",
+   "Integromat",
+   "scénario Make",
+   "automatisation Make",
+   "Make scenario",
+   "Integromat automation",
+   "Make webhook"
+  ]
+ },
+ {
+  "name": "automation-n8n-workflow-designer",
+  "dir": "n8n-workflow-designer",
+  "summary": "Workflows d'automatisation avec n8n — nodes,",
+  "triggers": [
+   "n8n",
+   "workflow n8n",
+   "automatisation open-source",
+   "n8n self-hosted",
+   "n8n workflow",
+   "self-hosted automation",
+   "n8n nodes"
+  ]
+ },
+ {
+  "name": "automation-power-automate-designer",
+  "dir": "power-automate-designer",
+  "summary": "Création de workflows avec Power Automate — flows,",
+  "triggers": [
+   "Power Automate",
+   "Microsoft Flow",
+   "automatisation Office 365",
+   "flow Power Automate",
+   "Power Automate flow",
+   "SharePoint automation"
+  ]
+ },
+ {
+  "name": "automation-script-automation-expert",
+  "dir": "script-automation-expert",
+  "summary": "Automatisation par scripts (PowerShell, Python, Bash) pour tâches répétitives — cron jobs, batch processing et orchestration.",
+  "triggers": [
+   "automatiser",
+   "script d'automatisation",
+   "tâche répétitive",
+   "batch",
+   "cron job",
+   "PowerShell automation",
+   "automate a repetitive task",
+   "cron job script",
+   "batch processing script"
+  ]
+ },
+ {
+  "name": "automation-zapier-workflow-builder",
+  "dir": "zapier-workflow-builder",
+  "summary": "Automatisation avec Zapier — Zaps multi-étapes, filtres, paths, webhooks et intégration entre applications.",
+  "triggers": [
+   "Zapier",
+   "Zap",
+   "automatiser sans code",
+   "connecter des apps",
+   "webhook Zapier",
+   "Zapier zap",
+   "connect two apps",
+   "no-code automation"
+  ]
+ },
+ {
+  "name": "business-commercial-proposal-generic",
+  "dir": "commercial-proposal-generic",
+  "summary": "Génération d'offres commerciales professionnelles pour tout type de sujet ou secteur d'activité.",
+  "triggers": [
+   "offre commerciale",
+   "proposition commerciale",
+   "offre de prestation",
+   "devis",
+   "pitch commercial",
+   "offre de mission",
+   "réponse à appel d'offres",
+   "business proposal",
+   "write a proposal",
+   "commercial offer",
+   "quote for a client"
+  ]
+ },
+ {
+  "name": "business-it-commercial-proposal",
+  "dir": "it-commercial-proposal",
+  "summary": "Génération d'offres commerciales pour des projets IT — lots techniques, chiffrage jour-homme, hypothèses, SLA, TMA et annexes techniques.",
+  "triggers": [
+   "offre commerciale IT",
+   "proposition commerciale IT",
+   "devis IT",
+   "appel d'offres",
+   "offre technique et financière",
+   "chiffrage jour-homme",
+   "SOW",
+   "réponse à AO",
+   "IT project proposal",
+   "software quote",
+   "SOW for a client"
+  ]
+ },
+ {
+  "name": "career-cv-builder",
+  "dir": "cv-builder",
+  "summary": "Aide à créer ou améliorer un CV structuré, percutant et adapté au poste visé.",
+  "triggers": [
+   "mon CV",
+   "refaire mon CV",
+   "curriculum vitae",
+   "résumé professionnel",
+   "comment présenter mon parcours",
+   "write my resume",
+   "improve my CV",
+   "tailor my resume to a job"
+  ]
+ },
+ {
+  "name": "career-interview-prep",
+  "dir": "interview-prep",
+  "summary": "Prépare un entretien d'embauche avec questions probables, réponses structurées et simulation.",
+  "triggers": [
+   "entretien d'embauche",
+   "préparer mon entretien",
+   "questions d'entretien",
+   "comment répondre à",
+   "simulation entretien",
+   "prepare for an interview",
+   "interview questions",
+   "mock interview"
+  ]
+ },
+ {
+  "name": "career-linkedin-optimizer",
+  "dir": "linkedin-optimizer",
+  "summary": "Optimise un profil LinkedIn pour plus de visibilité et d'opportunités.",
+  "triggers": [
+   "profil LinkedIn",
+   "optimiser LinkedIn",
+   "headline LinkedIn",
+   "à propos LinkedIn",
+   "résumé LinkedIn",
+   "trouver un job sur LinkedIn",
+   "optimize my LinkedIn",
+   "LinkedIn headline",
+   "LinkedIn profile review"
+  ]
+ },
+ {
+  "name": "career-salary-negotiation",
+  "dir": "salary-negotiation",
+  "summary": "Prépare une négociation salariale avec arguments, fourchettes et stratégie.",
+  "triggers": [
+   "négocier mon salaire",
+   "demander une augmentation",
+   "combien demander",
+   "négociation salariale",
+   "je suis sous-payé",
+   "negotiate my salary",
+   "counter offer",
+   "ask for a raise"
+  ]
+ },
+ {
+  "name": "career-transition-planner",
+  "dir": "transition-planner",
+  "summary": "Accompagne une reconversion ou transition de carrière avec bilan, options et plan d'action.",
+  "triggers": [
+   "changer de métier",
+   "reconversion",
+   "je veux faire autre chose",
+   "transition professionnelle",
+   "bilan de compétences",
+   "je ne sais pas quoi faire",
+   "career change",
+   "switch careers",
+   "career transition plan"
+  ]
+ },
+ {
+  "name": "cloud-aws-architect",
+  "dir": "aws-architect",
+  "summary": "Architecture AWS couvrant EC2, Lambda, S3, RDS, VPC, IAM et CloudFormation.",
+  "triggers": [
+   "AWS",
+   "Amazon Web Services",
+   "Lambda",
+   "EC2",
+   "S3",
+   "CloudFormation",
+   "architecture AWS",
+   "AWS architecture",
+   "design on AWS",
+   "EC2 Lambda S3 setup"
+  ]
+ },
+ {
+  "name": "cloud-azure-functions-expert",
+  "dir": "azure-functions-expert",
+  "summary": "Développement Azure Functions incluant",
+  "triggers": [
+   "Azure Functions",
+   "function Azure",
+   "Durable Functions",
+   "serverless Azure",
+   "trigger Azure",
+   "serverless on Azure",
+   "function triggers and bindings"
+  ]
+ },
+ {
+  "name": "cloud-cloud-migration-planner",
+  "dir": "cloud-migration-planner",
+  "summary": "Planification de migration vers le cloud incluant assessment, stratégie, lift-and-shift et refactoring.",
+  "triggers": [
+   "migration cloud",
+   "lift and shift",
+   "cloud migration",
+   "on-premise vers cloud",
+   "migration strategy",
+   "6 R's",
+   "migrate to the cloud",
+   "lift and shift plan",
+   "cloud migration assessment"
+  ]
+ },
+ {
+  "name": "cloud-cloud-security-guide",
+  "dir": "cloud-security-guide",
+  "summary": "Sécurité cloud incluant IAM, encryption, networking, compliance, secrets management et CSPM.",
+  "triggers": [
+   "sécurité cloud",
+   "cloud security",
+   "IAM",
+   "encryption at rest",
+   "CSPM",
+   "compliance cloud",
+   "IAM hardening",
+   "secrets management in the cloud"
+  ]
+ },
+ {
+  "name": "cloud-gcp-guide",
+  "dir": "gcp-guide",
+  "summary": "Services Google Cloud Platform incluant Cloud Run, BigQuery, GKE, Cloud Functions et Firestore.",
+  "triggers": [
+   "GCP",
+   "Google Cloud",
+   "BigQuery",
+   "Cloud Run",
+   "GKE",
+   "Firestore",
+   "BigQuery setup",
+   "GKE cluster"
+  ]
+ },
+ {
+  "name": "cloud-multi-cloud-strategist",
+  "dir": "multi-cloud-strategist",
+  "summary": "Stratégie multi-cloud et cloud hybride couvrant la portabilité, le vendor lock-in et le networking inter-cloud.",
+  "triggers": [
+   "multi-cloud",
+   "hybrid cloud",
+   "vendor lock-in",
+   "cloud agnostic",
+   "cloud hybride",
+   "multi-cloud strategy",
+   "avoid vendor lock-in"
+  ]
+ },
+ {
+  "name": "cloud-serverless-designer",
+  "dir": "serverless-designer",
+  "summary": "Conception d'architectures serverless couvrant Functions, event-driven, cold start et patterns avancés.",
+  "triggers": [
+   "serverless",
+   "functions as a service",
+   "FaaS",
+   "cold start",
+   "event-driven serverless",
+   "Azure Functions",
+   "Lambda",
+   "serverless architecture",
+   "event-driven functions",
+   "cold start optimization"
+  ]
+ },
+ {
+  "name": "communication-pitch-deck-designer",
+  "dir": "pitch-deck-designer",
+  "summary": "Création de pitch decks pour startups et projets avec structure, métriques et appel à l'action.",
+  "triggers": [
+   "pitch deck",
+   "présentation investisseur",
+   "levée de fonds",
+   "startup pitch",
+   "deck",
+   "investor deck",
+   "startup slides"
+  ]
+ },
+ {
+  "name": "communication-presentation-builder",
+  "dir": "presentation-builder",
+  "summary": "Création de présentations percutantes avec structure, storytelling, visuels et delivery.",
+  "triggers": [
+   "présentation",
+   "slides",
+   "PowerPoint",
+   "Keynote",
+   "présenter",
+   "pitch deck",
+   "build a presentation",
+   "slide deck structure",
+   "present my project"
+  ]
+ },
+ {
+  "name": "communication-public-speaking-coach",
+  "dir": "public-speaking-coach",
+  "summary": "Coaching pour prise de parole en public avec préparation, gestion du stress et impact.",
+  "triggers": [
+   "prise de parole",
+   "public speaking",
+   "conférence",
+   "parler en public",
+   "trac",
+   "stress présentation",
+   "stage fright",
+   "rehearse a talk"
+  ]
+ },
+ {
+  "name": "communication-storytelling-expert",
+  "dir": "storytelling-expert",
+  "summary": "Techniques de storytelling pour communication professionnelle incluant narration, hook et structure.",
+  "triggers": [
+   "storytelling",
+   "raconter une histoire",
+   "narratif",
+   "hook",
+   "structure narrative",
+   "narrative structure",
+   "make my message stick"
+  ]
+ },
+ {
+  "name": "data-data-governance-guide",
+  "dir": "data-governance-guide",
+  "summary": "Gouvernance des données incluant catalogues, lineage, qualité, ownership, politiques et metadata management.",
+  "triggers": [
+   "data governance",
+   "gouvernance données",
+   "data catalog",
+   "data lineage",
+   "metadata",
+   "data ownership"
+  ]
+ },
+ {
+  "name": "data-dbt-guide",
+  "dir": "dbt-guide",
+  "summary": "Transformation de données avec dbt — models, tests, sources, macros et documentation automatisée.",
+  "triggers": [
+   "dbt",
+   "data build tool",
+   "dbt model",
+   "dbt test",
+   "transformation de données dbt",
+   "dbt models",
+   "dbt tests",
+   "transform data with dbt"
+  ]
+ },
+ {
+  "name": "data-dimensional-modeling",
+  "dir": "dimensional-modeling",
+  "summary": "Modélisation dimensionnelle pour le data warehousing — schéma en étoile, flocon, tables de faits et dimensions, slowly changing dimensions.",
+  "triggers": [
+   "schéma en étoile",
+   "star schema",
+   "table de faits",
+   "dimension",
+   "data warehouse",
+   "SCD",
+   "slowly changing dimension",
+   "modélisation dimensionnelle",
+   "fact and dimension tables",
+   "data warehouse modeling"
+  ]
+ },
+ {
+  "name": "data-kafka-patterns",
+  "dir": "kafka-patterns",
+  "summary": "Patterns Apache Kafka — topics, partitions, consumer groups, exactly-once semantics et Kafka Streams.",
+  "triggers": [
+   "Kafka",
+   "Apache Kafka",
+   "topic Kafka",
+   "consumer group",
+   "Kafka Streams",
+   "event streaming",
+   "Kafka topics",
+   "exactly-once processing"
+  ]
+ },
+ {
+  "name": "data-power-bi-designer",
+  "dir": "power-bi-designer",
+  "summary": "Conception de dashboards Power BI — DAX, modèle de données, visualisations avancées et Row-Level Security.",
+  "triggers": [
+   "Power BI",
+   "DAX",
+   "dashboard Power BI",
+   "rapport Power BI",
+   "modèle de données Power BI",
+   "Power BI dashboard",
+   "DAX measure"
+  ]
+ },
+ {
+  "name": "data-quality-checker",
+  "dir": "quality-checker",
+  "summary": "Vérification de la qualité des données — complétude, cohérence, unicité, validité et fraîcheur.",
+  "triggers": [
+   "qualité des données",
+   "data quality",
+   "données manquantes",
+   "doublons",
+   "validation de données",
+   "anomalie données",
+   "contrôle qualité data",
+   "data quality checks",
+   "validate a dataset",
+   "detect missing values"
+  ]
+ },
+ {
+  "name": "data-sql-advanced-analytics",
+  "dir": "sql-advanced-analytics",
+  "summary": "Requêtes SQL avancées pour l'analytique — window functions, CTEs récursives, pivots et optimisation de requêtes complexes.",
+  "triggers": [
+   "window function",
+   "CTE récursive",
+   "requête analytique",
+   "PARTITION BY",
+   "ROW_NUMBER",
+   "RANK",
+   "LAG",
+   "LEAD",
+   "pivot SQL",
+   "recursive CTE",
+   "advanced SQL query"
+  ]
+ },
+ {
+  "name": "data-tableau-designer",
+  "dir": "tableau-designer",
+  "summary": "Conception de dashboards Tableau incluant calculated fields, LOD expressions, actions et storytelling.",
+  "triggers": [
+   "Tableau",
+   "dashboard Tableau",
+   "LOD expression",
+   "calculated field",
+   "Tableau Server",
+   "Tableau dashboard"
+  ]
+ },
+ {
+  "name": "database-cassandra-guide",
+  "dir": "cassandra-guide",
+  "summary": "Modélisation et administration Apache Cassandra incluant partition keys, clustering, compaction, réplication et tuning opérationnel.",
+  "triggers": [
+   "Cassandra",
+   "Apache Cassandra",
+   "partition key",
+   "CQL",
+   "NoSQL distribué",
+   "Cassandra data model",
+   "partition key design",
+   "wide column store"
+  ]
+ },
+ {
+  "name": "database-database-design-advisor",
+  "dir": "database-design-advisor",
+  "summary": "Conception et modélisation de schémas de bases de données.",
+  "triggers": [
+   "schéma base de données",
+   "normalisation",
+   "3NF",
+   "database design",
+   "modélisation relationnelle",
+   "ERD",
+   "design a database schema",
+   "normalize my tables",
+   "ER model"
+  ]
+ },
+ {
+  "name": "database-dynamodb-guide",
+  "dir": "dynamodb-guide",
+  "summary": "Modélisation et requêtes DynamoDB incluant single-table design, GSI, LSI, capacity modes et streams.",
+  "triggers": [
+   "DynamoDB",
+   "NoSQL AWS",
+   "single-table design",
+   "GSI",
+   "partition key",
+   "DynamoDB single-table design",
+   "GSI design",
+   "DynamoDB capacity"
+  ]
+ },
+ {
+  "name": "database-elasticsearch-guide",
+  "dir": "elasticsearch-guide",
+  "summary": "Recherche et analyse avec Elasticsearch et la stack ELK.",
+  "triggers": [
+   "Elasticsearch",
+   "Elastic",
+   "Kibana",
+   "full-text search",
+   "recherche plein texte",
+   "ELK",
+   "Elasticsearch query",
+   "ELK stack",
+   "full-text search setup"
+  ]
+ },
+ {
+  "name": "database-mongodb-guide",
+  "dir": "mongodb-guide",
+  "summary": "Modélisation et requêtes MongoDB.",
+  "triggers": [
+   "MongoDB",
+   "Mongo",
+   "NoSQL",
+   "aggregation pipeline",
+   "sharding",
+   "replica set",
+   "MongoDB schema",
+   "document model"
+  ]
+ },
+ {
+  "name": "database-mysql-tuner",
+  "dir": "mysql-tuner",
+  "summary": "Optimisation MySQL/MariaDB incluant slow query log, stratégie d'index, tuning InnoDB, réplication et monitoring.",
+  "triggers": [
+   "MySQL",
+   "MariaDB",
+   "slow query",
+   "InnoDB",
+   "MySQL tuning",
+   "requête MySQL lente",
+   "MySQL slow query",
+   "InnoDB tuning",
+   "MariaDB performance"
+  ]
+ },
+ {
+  "name": "database-postgres-expert",
+  "dir": "postgres-expert",
+  "summary": "Administration et optimisation PostgreSQL — diagnostic de performance, indexation, partitioning, tuning mémoire, VACUUM, backup/restore, JSONB, réplication.",
+  "triggers": [
+   "PostgreSQL",
+   "Postgres",
+   "pg_stat",
+   "JSONB",
+   "partitioning",
+   "VACUUM",
+   "pg_dump",
+   "PostgreSQL performance",
+   "Postgres index",
+   "EXPLAIN ANALYZE",
+   "table partitioning"
+  ]
+ },
+ {
+  "name": "database-redis-patterns",
+  "dir": "redis-patterns",
+  "summary": "Patterns d'utilisation Redis pour le cache, pub/sub, streams et sessions.",
+  "triggers": [
+   "Redis",
+   "cache distribué",
+   "pub/sub Redis",
+   "Redis streams",
+   "session store",
+   "Redis cache",
+   "Redis pub/sub"
+  ]
+ },
+ {
+  "name": "database-sql-server-tuner",
+  "dir": "sql-server-tuner",
+  "summary": "Optimisation et administration SQL Server.",
+  "triggers": [
+   "SQL Server",
+   "SSMS",
+   "execution plan",
+   "index SQL Server",
+   "Always On",
+   "tempdb",
+   "SQL Server performance",
+   "T-SQL tuning",
+   "execution plan analysis"
+  ]
+ },
+ {
+  "name": "dev-accessibility-checker",
+  "dir": "accessibility-checker",
+  "summary": "Vérifie et améliore l'accessibilité web (WCAG 2.1/2.2).",
+  "triggers": [
+   "accessibilité",
+   "a11y",
+   "WCAG",
+   "screen reader",
+   "ARIA",
+   "contraste",
+   "accessible",
+   "handicap",
+   "lecteur d'écran",
+   "accessibility audit",
+   "WCAG compliance",
+   "screen reader issues"
+  ]
+ },
+ {
+  "name": "dev-ai-agent-builder",
+  "dir": "ai-agent-builder",
+  "summary": "Conception et implémentation d'agents IA autonomes avec outils, mémoire et orchestration.",
+  "triggers": [
+   "agent IA",
+   "AI agent",
+   "autonomous agent",
+   "tool use",
+   "function calling",
+   "agent framework",
+   "LangChain agent",
+   "CrewAI",
+   "AutoGen",
+   "agent loop",
+   "ReAct",
+   "build an AI agent",
+   "agent with tools and memory"
+  ]
+ },
+ {
+  "name": "dev-ai-workflow-orchestrator",
+  "dir": "ai-workflow-orchestrator",
+  "summary": "Orchestration de workflows IA complexes avec chaînes et pipelines.",
+  "triggers": [
+   "workflow IA",
+   "LangChain",
+   "LangGraph",
+   "pipeline IA",
+   "chaîne de prompts",
+   "orchestration LLM",
+   "AI pipeline",
+   "multi-step AI",
+   "chain LLM calls",
+   "orchestrate AI steps"
+  ]
+ },
+ {
+  "name": "dev-android-kotlin-advisor",
+  "dir": "android-kotlin-advisor",
+  "summary": "Développement Android natif avec Kotlin et Jetpack Compose — architecture MVVM/MVI, UI Compose, Hilt, Room, Coroutines, Flow, tests, Gradle KTS, Play Store.",
+  "triggers": [
+   "Android",
+   "Kotlin",
+   "Jetpack Compose",
+   "Android Studio",
+   "Gradle",
+   "Room",
+   "Hilt",
+   "Coroutines",
+   "Play Store",
+   "Android with Kotlin",
+   "MVVM on Android"
+  ]
+ },
+ {
+  "name": "dev-angular-guide",
+  "dir": "angular-guide",
+  "summary": "Développement d'applications Angular avec modules, composants, services, RxJS, routing et formulaires réactifs.",
+  "triggers": [
+   "Angular",
+   "NgModule",
+   "RxJS",
+   "Angular CLI",
+   "composant Angular",
+   "service Angular",
+   "Angular app",
+   "RxJS observables",
+   "Angular reactive forms"
+  ]
+ },
+ {
+  "name": "dev-api-doc-generator",
+  "dir": "api-doc-generator",
+  "summary": "Génère une documentation d'API claire et structurée à partir de code, routes ou descriptions.",
+  "triggers": [
+   "documente mon API",
+   "swagger",
+   "endpoint documentation",
+   "API docs",
+   "document my API",
+   "generate API docs",
+   "OpenAPI documentation"
+  ]
+ },
+ {
+  "name": "dev-azure-devops-pipeline-advisor",
+  "dir": "azure-devops-pipeline-advisor",
+  "summary": "Conception de pipelines CI/CD avec Azure DevOps (YAML pipelines, stages, templates, déploiement multi-environnement).",
+  "triggers": [
+   "azure devops",
+   "pipeline YAML",
+   "azure pipeline",
+   "CI/CD azure",
+   "release pipeline",
+   "azure artifacts",
+   "Azure DevOps pipeline",
+   "multi-stage deployment"
+  ]
+ },
+ {
+  "name": "dev-bug-debugger",
+  "dir": "bug-debugger",
+  "summary": "Aide à diagnostiquer et résoudre un bug en suivant une méthodologie structurée.",
+  "triggers": [
+   "j'ai un bug",
+   "ça ne marche pas",
+   "erreur",
+   "crash",
+   "pourquoi ça fait ça",
+   "TypeError",
+   "undefined",
+   "debug this",
+   "why does this fail",
+   "find the root cause",
+   "fix this bug"
+  ]
+ },
+ {
+  "name": "dev-caching-strategy",
+  "dir": "caching-strategy",
+  "summary": "Stratégie de cache adaptée à chaque cas d'usage (Redis, Memcached, in-memory, CDN) — quoi cacher, durée de vie, invalidation et cohérence.",
+  "triggers": [
+   "cache",
+   "Redis",
+   "caching",
+   "mise en cache",
+   "cache invalidation",
+   "CDN",
+   "distributed cache",
+   "réduire les appels à la base",
+   "caching strategy",
+   "what should I cache"
+  ]
+ },
+ {
+  "name": "dev-chrome-devtools-debugger",
+  "dir": "chrome-devtools-debugger",
+  "summary": "Débogage et automatisation de navigateur via Chrome DevTools MCP. Inspecter des pages, analyser les performances, surveiller le réseau et automatiser des interactions.",
+  "triggers": [
+   "devtools",
+   "debug navigateur",
+   "inspecter la page",
+   "performances web",
+   "requêtes réseau",
+   "console chrome",
+   "inspect a page",
+   "debug in the browser",
+   "check page performance"
+  ]
+ },
+ {
+  "name": "dev-cicd-pipeline-builder",
+  "dir": "cicd-pipeline-builder",
+  "summary": "Conception de pipelines CI/CD pour tout type de plateforme.",
+  "triggers": [
+   "CI/CD",
+   "pipeline",
+   "GitHub Actions",
+   "Azure DevOps",
+   "GitLab CI",
+   "déploiement automatique",
+   "continuous integration",
+   "continuous deployment",
+   "set up CI/CD",
+   "build pipeline",
+   "automate deployment"
+  ]
+ },
+ {
+  "name": "dev-clean-architecture-guide",
+  "dir": "clean-architecture-guide",
+  "summary": "Guide d'implémentation de la Clean Architecture et Architecture Hexagonale.",
+  "triggers": [
+   "clean architecture",
+   "architecture hexagonale",
+   "ports and adapters",
+   "onion architecture",
+   "séparation des couches",
+   "dependency inversion",
+   "hexagonal architecture"
+  ]
+ },
+ {
+  "name": "dev-cloud-cost-optimizer",
+  "dir": "cloud-cost-optimizer",
+  "summary": "Optimise les coûts cloud (Azure, AWS, GCP) avec workflow FinOps structuré — audit, right-sizing, réservations, Spot, stockage, scheduling, monitoring.",
+  "triggers": [
+   "coût cloud",
+   "facture Azure",
+   "AWS bill",
+   "optimiser les coûts",
+   "réduire la facture",
+   "reserved instances",
+   "FinOps",
+   "cloud spending",
+   "reduce cloud bill",
+   "rightsizing instances"
+  ]
+ },
+ {
+  "name": "dev-code-documentation-pro",
+  "dir": "code-documentation-pro",
+  "summary": "Documentation de code avec commentaires, docstrings et annotations de qualité.",
+  "triggers": [
+   "documenter mon code",
+   "commentaires",
+   "docstring",
+   "JSDoc",
+   "XML doc",
+   "annotations",
+   "code comments",
+   "autodoc",
+   "document this code",
+   "write docstrings",
+   "add code comments"
+  ]
+ },
+ {
+  "name": "dev-code-reviewer",
+  "dir": "code-reviewer",
+  "summary": "Revue de code structurée avec détection de bugs, suggestions d'amélioration et bonnes pratiques.",
+  "triggers": [
+   "revois mon code",
+   "code review",
+   "améliore ce code",
+   "qu'est-ce qui ne va pas dans mon code",
+   "est-ce que ce code est bon",
+   "review my code",
+   "check this PR",
+   "is this code good"
+  ]
+ },
+ {
+  "name": "dev-cron-job-designer",
+  "dir": "cron-job-designer",
+  "summary": "Conception de tâches planifiées — cron expressions, scheduling patterns, monitoring et idempotence.",
+  "triggers": [
+   "cron",
+   "tâche planifiée",
+   "scheduled task",
+   "cron expression",
+   "job scheduler",
+   "crontab",
+   "schedule a job",
+   "recurring task design"
+  ]
+ },
+ {
+  "name": "dev-css-layout-solver",
+  "dir": "css-layout-solver",
+  "summary": "Résout les problèmes de layout CSS avec Flexbox, Grid et techniques modernes.",
+  "triggers": [
+   "CSS",
+   "layout",
+   "Flexbox",
+   "Grid",
+   "centrer",
+   "aligner",
+   "responsive",
+   "mon layout est cassé",
+   "overflow",
+   "z-index",
+   "CSS layout issue",
+   "flexbox centering",
+   "grid layout",
+   "why is my div misaligned"
+  ]
+ },
+ {
+  "name": "dev-data-pipeline-builder",
+  "dir": "data-pipeline-builder",
+  "summary": "Conception de pipelines de données robustes et scalables.",
+  "triggers": [
+   "data pipeline",
+   "pipeline de données",
+   "batch processing",
+   "stream processing",
+   "Apache Spark",
+   "Airflow",
+   "dbt",
+   "data engineering",
+   "build a data pipeline",
+   "ingest data",
+   "batch and streaming pipeline"
+  ]
+ },
+ {
+  "name": "dev-data-validation-helper",
+  "dir": "data-validation-helper",
+  "summary": "Validation et qualité des données dans les pipelines.",
+  "triggers": [
+   "data quality",
+   "validation des données",
+   "data contract",
+   "schema validation",
+   "Great Expectations",
+   "données incorrectes",
+   "data testing",
+   "validate input data",
+   "reject bad records"
+  ]
+ },
+ {
+  "name": "dev-database-migration-helper",
+  "dir": "database-migration-helper",
+  "summary": "Gestion des migrations de bases de données et changements de schéma avec stratégies zero-downtime, rollback et data migration.",
+  "triggers": [
+   "migration",
+   "database migration",
+   "changer le schéma",
+   "EF migrations",
+   "Flyway",
+   "Liquibase",
+   "ALTER TABLE",
+   "zero downtime migration",
+   "schema change",
+   "zero-downtime migration"
+  ]
+ },
+ {
+  "name": "dev-database-query-optimizer",
+  "dir": "database-query-optimizer",
+  "summary": "Analyse et optimise des requêtes SQL ou NoSQL pour améliorer les performances.",
+  "triggers": [
+   "requête lente",
+   "optimiser SQL",
+   "EXPLAIN",
+   "index",
+   "performance DB",
+   "N+1",
+   "slow query",
+   "optimize this SQL",
+   "add an index"
+  ]
+ },
+ {
+  "name": "dev-design-critique",
+  "dir": "design-critique",
+  "summary": "Critique constructive d'interfaces et suggestions d'amélioration UX/UI.",
+  "triggers": [
+   "critique mon design",
+   "avis sur mon UI",
+   "améliorer mon interface",
+   "feedback design",
+   "review UX",
+   "est-ce que mon design est bon",
+   "UI review",
+   "critique my UI",
+   "design feedback",
+   "review this interface"
+  ]
+ },
+ {
+  "name": "dev-design-patterns-advisor",
+  "dir": "design-patterns-advisor",
+  "summary": "Conseille le pattern de conception adapté à un problème donné.",
+  "triggers": [
+   "design pattern",
+   "quel pattern",
+   "singleton",
+   "factory",
+   "observer",
+   "strategy",
+   "SOLID",
+   "pattern adapté",
+   "which design pattern",
+   "refactor to a pattern",
+   "strategy vs factory"
+  ]
+ },
+ {
+  "name": "dev-developer-onboarding-builder",
+  "dir": "developer-onboarding-builder",
+  "summary": "Création de processus d'onboarding pour nouveaux développeurs.",
+  "triggers": [
+   "onboarding",
+   "nouveau développeur",
+   "intégration équipe",
+   "setup poste",
+   "getting started guide",
+   "accueil développeur",
+   "onboard a new developer",
+   "developer setup guide",
+   "first week checklist"
+  ]
+ },
+ {
+  "name": "dev-django-guide",
+  "dir": "django-guide",
+  "summary": "Développement d'applications Python Django avec models, views, templates, ORM, admin et Django REST Framework.",
+  "triggers": [
+   "Django",
+   "Django REST",
+   "DRF",
+   "ORM Django",
+   "model Django",
+   "vue Django",
+   "Django app",
+   "Django ORM query"
+  ]
+ },
+ {
+  "name": "dev-docker-composer",
+  "dir": "docker-composer",
+  "summary": "Création et optimisation de Dockerfiles et docker-compose pour tout type de projet.",
+  "triggers": [
+   "Docker",
+   "Dockerfile",
+   "docker-compose",
+   "conteneur",
+   "container",
+   "image Docker",
+   "multi-stage build",
+   "optimiser mon image",
+   "write a Dockerfile",
+   "docker-compose setup",
+   "containerize my app"
+  ]
+ },
+ {
+  "name": "dev-dotnet-aspire-guide",
+  "dir": "dotnet-aspire-guide",
+  "summary": "Guide .NET Aspire pour l'orchestration d'applications cloud-native, le service discovery, la télémétrie et l'intégration de composants distribués.",
+  "triggers": [
+   ".NET Aspire",
+   "Aspire",
+   "AppHost",
+   "service discovery .NET",
+   "orchestration cloud-native",
+   "Aspire dashboard",
+   "cloud-native orchestration in .NET"
+  ]
+ },
+ {
+  "name": "dev-dotnet-csharp-advisor",
+  "dir": "dotnet-csharp-advisor",
+  "summary": "Développement .NET/C# avec ASP.NET Core, EF Core et patterns modernes.",
+  "triggers": [
+   ".NET",
+   "C#",
+   "ASP.NET",
+   "EF Core",
+   "Entity Framework",
+   "Minimal API",
+   "Blazor",
+   "LINQ",
+   "NuGet",
+   "dotnet",
+   "C# best practices",
+   "EF Core query"
+  ]
+ },
+ {
+  "name": "dev-etl-designer",
+  "dir": "etl-designer",
+  "summary": "Conception de processus ETL/ELT pour l'intégration de données.",
+  "triggers": [
+   "ETL",
+   "ELT",
+   "extraction",
+   "transformation",
+   "load",
+   "data integration",
+   "data warehouse",
+   "SSIS",
+   "Talend",
+   "Informatica",
+   "ETL process",
+   "ELT design",
+   "data integration job"
+  ]
+ },
+ {
+  "name": "dev-event-driven-architect",
+  "dir": "event-driven-architect",
+  "summary": "Conception d'architectures événementielles — event sourcing, CQRS, chorégraphie vs orchestration, idempotence, ordre et rejeu des événements. Porte sur les patterns ; pour l'implémentation transactionnelle (outbox, saga) voir dev-outbox-pattern-guide, pour le choix d'un broker voir dev-message-queue-architect.",
+  "triggers": [
+   "event driven",
+   "architecture événementielle",
+   "event sourcing",
+   "CQRS",
+   "chorégraphie",
+   "event store",
+   "idempotence",
+   "rejeu d'événements",
+   "event-driven architecture",
+   "event sourcing design",
+   "CQRS read model"
+  ]
+ },
+ {
+  "name": "dev-express-guide",
+  "dir": "express-guide",
+  "summary": "Développement d'APIs Node.js avec Express, middleware, routing, gestion d'erreurs, authentification et bonnes pratiques de conception.",
+  "triggers": [
+   "Express",
+   "Express.js",
+   "middleware Express",
+   "Node.js API",
+   "router Express",
+   "Express API",
+   "Node.js middleware",
+   "Express error handling"
+  ]
+ },
+ {
+  "name": "dev-face-matching-kyc",
+  "dir": "face-matching-kyc",
+  "summary": "Vérification biométrique d'identité : face matching selfie vs document, liveness detection, deepfake detection, pipeline KYC complet avec seuils décision, conformité RGPD/loi 09-08.",
+  "triggers": [
+   "face matching",
+   "vérification identité",
+   "KYC biométrique",
+   "selfie vs document",
+   "liveness",
+   "deepfake",
+   "biometrie",
+   "one-to-one matching",
+   "selfie vs ID verification",
+   "KYC biometrics"
+  ]
+ },
+ {
+  "name": "dev-fastapi-guide",
+  "dir": "fastapi-guide",
+  "summary": "Développement d'APIs performantes avec FastAPI, Pydantic, async/await, OpenAPI et système de dépendances.",
+  "triggers": [
+   "FastAPI",
+   "Pydantic",
+   "API Python",
+   "async Python API",
+   "uvicorn",
+   "FastAPI app",
+   "Pydantic models"
+  ]
+ },
+ {
+  "name": "dev-feature-engineering-guide",
+  "dir": "feature-engineering-guide",
+  "summary": "Techniques de feature engineering pour améliorer les modèles ML.",
+  "triggers": [
+   "feature engineering",
+   "features",
+   "transformation de données",
+   "encoding",
+   "normalisation",
+   "feature selection",
+   "feature store",
+   "build ML features"
+  ]
+ },
+ {
+  "name": "dev-feature-flag-system",
+  "dir": "feature-flag-system",
+  "summary": "Concevoir et implémenter un système de feature flags pour des déploiements progressifs, A/B testing, canary releases et kill switches — conception, SDK (OpenFeature, LaunchDarkly, Unleash, Microsoft.FeatureManagement .NET), rollout, monitoring et nettoyage.",
+  "triggers": [
+   "feature flag",
+   "feature toggle",
+   "toggles",
+   "déploiement progressif",
+   "A/B test",
+   "canary deployment",
+   "kill switch",
+   "LaunchDarkly",
+   "OpenFeature",
+   "Unleash",
+   "feature management .NET",
+   "progressive rollout",
+   "percentage rollout",
+   "A/B rollout"
+  ]
+ },
+ {
+  "name": "dev-flutter-helper",
+  "dir": "flutter-helper",
+  "summary": "Aide au développement Flutter/Dart avec bonnes pratiques, patterns, snippets copiables et diagnostics d'erreurs.",
+  "triggers": [
+   "Flutter",
+   "Dart",
+   "Widget",
+   "BLoC",
+   "Riverpod",
+   "Provider",
+   "pub.dev",
+   "MaterialApp",
+   "flutter build",
+   "Flutter app",
+   "Dart widget",
+   "Flutter state management"
+  ]
+ },
+ {
+  "name": "dev-game-design-patterns",
+  "dir": "game-design-patterns",
+  "summary": "Patterns de conception spécifiques au développement de jeux vidéo.",
+  "triggers": [
+   "game pattern",
+   "game architecture",
+   "ECS",
+   "game loop",
+   "state machine game",
+   "component pattern",
+   "game programming patterns",
+   "game design patterns",
+   "entity component system"
+  ]
+ },
+ {
+  "name": "dev-git-workflow-helper",
+  "dir": "git-workflow-helper",
+  "summary": "Guide pour les opérations Git complexes, résolution de conflits et bonnes pratiques de workflow.",
+  "triggers": [
+   "git merge conflict",
+   "comment revert",
+   "git rebase",
+   "branching strategy",
+   "j'ai cassé mon git",
+   "resolve merge conflict",
+   "git branching strategy",
+   "undo a commit"
+  ]
+ },
+ {
+  "name": "dev-go-concurrency-guide",
+  "dir": "go-concurrency-guide",
+  "summary": "Développement Go avec focus sur la concurrence et les patterns idiomatiques.",
+  "triggers": [
+   "Go",
+   "Golang",
+   "goroutine",
+   "channel",
+   "sync",
+   "concurrency",
+   "Go modules",
+   "Go patterns",
+   "interface Go",
+   "Go goroutines",
+   "channels in Go",
+   "Go concurrency pattern"
+  ]
+ },
+ {
+  "name": "dev-gradle-build-expert",
+  "dir": "gradle-build-expert",
+  "summary": "Expert en configuration et optimisation Gradle pour Android Kotlin. Gère build.gradle, Kotlin DSL, dépendances, flavours, variants, performance, CI/CD et troubleshooting avancé.",
+  "triggers": [
+   "gradle",
+   "build error",
+   "dépendance",
+   "build config",
+   "Gradle build",
+   "Kotlin DSL build script",
+   "speed up Gradle"
+  ]
+ },
+ {
+  "name": "dev-graphql-builder",
+  "dir": "graphql-builder",
+  "summary": "Conception et implémentation de schémas et résolveurs GraphQL.",
+  "triggers": [
+   "GraphQL",
+   "schema",
+   "query",
+   "mutation",
+   "subscription",
+   "resolver",
+   "Apollo",
+   "Hot Chocolate",
+   "GraphQL schema",
+   "resolvers",
+   "N+1 in GraphQL"
+  ]
+ },
+ {
+  "name": "dev-grpc-service-designer",
+  "dir": "grpc-service-designer",
+  "summary": "Conception de services gRPC, définition de contrats Protobuf, patterns de streaming et intégration dans des architectures microservices.",
+  "triggers": [
+   "gRPC",
+   "protobuf",
+   "fichier proto",
+   "streaming gRPC",
+   "service gRPC",
+   "contrat protobuf",
+   "gRPC service",
+   "protobuf contract",
+   "bidirectional streaming"
+  ]
+ },
+ {
+  "name": "dev-hangfire-job-scheduler",
+  "dir": "hangfire-job-scheduler",
+  "summary": "Planification et gestion de background jobs avec Hangfire en .NET. Patterns de retry, scheduling récurrent, queues, monitoring, idempotence et bonnes pratiques 2026.",
+  "triggers": [
+   "hangfire",
+   "background job",
+   "tâche de fond .NET",
+   "job récurrent",
+   "cron job C#",
+   "fire and forget",
+   "Hangfire jobs",
+   "background jobs in .NET",
+   "recurring job scheduling"
+  ]
+ },
+ {
+  "name": "dev-health-check-monitor",
+  "dir": "health-check-monitor",
+  "summary": "Implémentation de health checks ASP.NET Core, readiness/liveness probes et intégration Kubernetes.",
+  "triggers": [
+   "health check",
+   "liveness probe",
+   "readiness probe",
+   "endpoint santé",
+   "health endpoint",
+   "ASP.NET health",
+   "monitoring applicatif",
+   "health check endpoint",
+   "readiness and liveness probes",
+   "Kubernetes probes"
+  ]
+ },
+ {
+  "name": "dev-image-processing-pipeline",
+  "dir": "image-processing-pipeline",
+  "summary": "Pipeline traitement d'image mobile (Kotlin ML Kit, OpenCV, CameraX). Crop, rotation, enhancement, compression, validation qualité, OCR, KYC.",
+  "triggers": [
+   "traitement image",
+   "image pipeline",
+   "camera",
+   "ML Kit",
+   "OpenCV",
+   "image processing pipeline",
+   "crop and enhance images",
+   "on-device image ML"
+  ]
+ },
+ {
+  "name": "dev-infrastructure-as-code",
+  "dir": "infrastructure-as-code",
+  "summary": "Structuration d'une infrastructure as code et choix de l'outil — Bicep, Pulumi, ARM, CloudFormation, découpage en modules, gestion du state et des environnements. Pour du Terraform précis, voir devops-terraform-guide.",
+  "triggers": [
+   "IaC",
+   "infrastructure as code",
+   "Bicep",
+   "Pulumi",
+   "ARM template",
+   "CloudFormation",
+   "provisioning",
+   "quel outil IaC",
+   "Bicep or Pulumi",
+   "provision infrastructure"
+  ]
+ },
+ {
+  "name": "dev-integration-test-builder",
+  "dir": "integration-test-builder",
+  "summary": "Crée des tests d'intégration pour vérifier l'interaction entre composants.",
+  "triggers": [
+   "test d'intégration",
+   "integration test",
+   "tester l'API",
+   "tester la DB",
+   "test end-to-end",
+   "test E2E",
+   "Testcontainers",
+   "WebApplicationFactory",
+   "integration tests",
+   "test with a real database",
+   "end-to-end API test"
+  ]
+ },
+ {
+  "name": "dev-ios-swift-advisor",
+  "dir": "ios-swift-advisor",
+  "summary": "Développement iOS natif avec Swift, SwiftUI et UIKit.",
+  "triggers": [
+   "iOS",
+   "Swift",
+   "SwiftUI",
+   "UIKit",
+   "Xcode",
+   "iPhone app",
+   "Apple",
+   "Core Data",
+   "Combine",
+   "App Store",
+   "iOS with Swift",
+   "SwiftUI view",
+   "UIKit navigation"
+  ]
+ },
+ {
+  "name": "dev-java-spring-advisor",
+  "dir": "java-spring-advisor",
+  "summary": "Développement Java avec Spring Boot, Spring Security et l'écosystème Spring.",
+  "triggers": [
+   "Java",
+   "Spring Boot",
+   "Spring",
+   "JPA",
+   "Hibernate",
+   "Maven",
+   "Gradle",
+   "Spring Security",
+   "microservices Java",
+   "Java bean configuration"
+  ]
+ },
+ {
+  "name": "dev-kotlin-advanced",
+  "dir": "kotlin-advanced",
+  "summary": "Kotlin avancé pour Android fintech. Coroutines, Flows, Sealed classes, inline functions, delegates, reified types.",
+  "triggers": [
+   "Kotlin avancé",
+   "coroutines",
+   "Flow",
+   "sealed",
+   "extension",
+   "Kotlin coroutines",
+   "Kotlin Flow"
+  ]
+ },
+ {
+  "name": "dev-kubernetes-helper",
+  "dir": "kubernetes-helper",
+  "summary": "Aide à la configuration et au déploiement sur Kubernetes.",
+  "triggers": [
+   "Kubernetes",
+   "K8s",
+   "kubectl",
+   "pod",
+   "deployment",
+   "service Kubernetes",
+   "ingress",
+   "helm",
+   "cluster",
+   "namespace",
+   "Kubernetes manifest",
+   "deploy to k8s",
+   "pod is crashlooping"
+  ]
+ },
+ {
+  "name": "dev-laravel-guide",
+  "dir": "laravel-guide",
+  "summary": "Développement PHP Laravel avec Eloquent ORM, Blade templates, migrations, middleware, queues et Sanctum.",
+  "triggers": [
+   "Laravel",
+   "Eloquent",
+   "Blade",
+   "artisan",
+   "migration Laravel",
+   "PHP Laravel",
+   "Laravel app"
+  ]
+ },
+ {
+  "name": "dev-llm-integration-guide",
+  "dir": "llm-integration-guide",
+  "summary": "Intégration de LLMs dans des applications via API.",
+  "triggers": [
+   "API OpenAI",
+   "Claude API",
+   "intégrer un LLM",
+   "GPT dans mon app",
+   "Ollama",
+   "LLM local",
+   "streaming",
+   "embeddings",
+   "fine-tuning",
+   "token management",
+   "call an LLM API",
+   "integrate a model in my app",
+   "streaming completions"
+  ]
+ },
+ {
+  "name": "dev-load-test-planner",
+  "dir": "load-test-planner",
+  "summary": "Planifie et exécute des tests de charge et performance.",
+  "triggers": [
+   "test de charge",
+   "load test",
+   "stress test",
+   "performance test",
+   "k6",
+   "JMeter",
+   "Gatling",
+   "benchmark",
+   "combien d'utilisateurs",
+   "how many users can we handle"
+  ]
+ },
+ {
+  "name": "dev-log-analyzer",
+  "dir": "log-analyzer",
+  "summary": "Analyse de logs pour diagnostiquer problèmes et patterns.",
+  "triggers": [
+   "logs",
+   "analyser les logs",
+   "erreur dans les logs",
+   "log parsing",
+   "structured logging",
+   "Serilog",
+   "ELK",
+   "debug production",
+   "analyze these logs",
+   "find errors in logs",
+   "log patterns"
+  ]
+ },
+ {
+  "name": "dev-message-queue-architect",
+  "dir": "message-queue-architect",
+  "summary": "Choix et dimensionnement d'un système de messaging — comparaison Kafka / Azure Service Bus / SQS / NATS, topologie, partitionnement, garanties de livraison, backpressure et reprise. Porte sur la sélection du broker ; RabbitMQ en détail a son propre skill.",
+  "triggers": [
+   "message queue",
+   "quel broker",
+   "Kafka",
+   "Azure Service Bus",
+   "SQS",
+   "NATS",
+   "garantie de livraison",
+   "partitionnement",
+   "choose a message broker",
+   "Kafka vs Service Bus",
+   "delivery guarantees"
+  ]
+ },
+ {
+  "name": "dev-microservices-designer",
+  "dir": "microservices-designer",
+  "summary": "Conception et découpage d'architecture microservices — DDD, bounded contexts, patterns de communication, migration de monolithe.",
+  "triggers": [
+   "microservices",
+   "découpage",
+   "bounded context",
+   "service mesh",
+   "décomposition monolithe",
+   "architecture distribuée",
+   "split into microservices",
+   "service boundaries"
+  ]
+ },
+ {
+  "name": "dev-ml-model-deployer",
+  "dir": "ml-model-deployer",
+  "summary": "Mise en production d'un modèle ML déjà entraîné (MLOps) — packaging, serving, endpoint d'inférence, scaling, détection de drift et rollback. Couvre le déploiement, pas le suivi d'entraînement (voir ai-ml-ml-experiment-tracker).",
+  "triggers": [
+   "déployer un modèle",
+   "ML deployment",
+   "MLOps",
+   "model serving",
+   "inference endpoint",
+   "TensorFlow Serving",
+   "model drift",
+   "deploy an ML model",
+   "model API endpoint",
+   "serve a model in production"
+  ]
+ },
+ {
+  "name": "dev-mobile-app-architect",
+  "dir": "mobile-app-architect",
+  "summary": "Architecture d'applications mobiles (native, cross-platform, hybrid).",
+  "triggers": [
+   "architecture mobile",
+   "app mobile",
+   "native vs cross-platform",
+   "Flutter vs React Native",
+   "MVVM",
+   "Clean Architecture mobile",
+   "offline first",
+   "mobile app architecture",
+   "offline-first mobile"
+  ]
+ },
+ {
+  "name": "dev-mobile-sdk-architect",
+  "dir": "mobile-sdk-architect",
+  "summary": "Architecture d'un SDK mobile fintech en Kotlin Multiplatform — découpage en modules, API publique, couches, design patterns, sécurité et taille du binaire.",
+  "triggers": [
+   "architecture SDK",
+   "SDK mobile",
+   "multiplatform",
+   "KMP",
+   "SDK fintech",
+   "API publique du SDK",
+   "module KMP",
+   "mobile SDK design",
+   "Kotlin Multiplatform SDK",
+   "public API for an SDK"
+  ]
+ },
+ {
+  "name": "dev-monitoring-setup",
+  "dir": "monitoring-setup",
+  "summary": "Stratégie de monitoring applicatif — quoi instrumenter, SLO/SLI, golden signals, budget d'erreur, corrélation logs/traces/métriques et instrumentation OpenTelemetry ou Application Insights. Pour configurer Prometheus et Grafana, voir devops-prometheus-grafana-setup.",
+  "triggers": [
+   "observabilité",
+   "SLO",
+   "SLI",
+   "golden signals",
+   "budget d'erreur",
+   "quoi monitorer",
+   "instrumenter mon application",
+   "OpenTelemetry",
+   "Application Insights",
+   "what to monitor",
+   "define SLOs",
+   "instrument my app"
+  ]
+ },
+ {
+  "name": "dev-nestjs-guide",
+  "dir": "nestjs-guide",
+  "summary": "Développement backend NestJS avec modules, controllers, providers, pipes, guards et interceptors.",
+  "triggers": [
+   "NestJS",
+   "Nest.js",
+   "module NestJS",
+   "controller NestJS",
+   "decorator NestJS",
+   "NestJS module",
+   "Nest guards and interceptors",
+   "dependency injection in Nest"
+  ]
+ },
+ {
+  "name": "dev-nextjs-guide",
+  "dir": "nextjs-guide",
+  "summary": "Développement d'applications Next.js avec App Router, Server Components, SSR, ISR, API routes et middleware.",
+  "triggers": [
+   "Next.js",
+   "NextJS",
+   "App Router",
+   "Server Components",
+   "SSR",
+   "getServerSideProps",
+   "Next.js App Router",
+   "ISR and SSR"
+  ]
+ },
+ {
+  "name": "dev-nginx-configurator",
+  "dir": "nginx-configurator",
+  "summary": "Configuration Nginx — reverse proxy, SSL/TLS, load balancing, caching et security headers.",
+  "triggers": [
+   "Nginx",
+   "nginx.conf",
+   "reverse proxy",
+   "SSL Nginx",
+   "load balancer Nginx",
+   "nginx config",
+   "reverse proxy setup",
+   "SSL termination"
+  ]
+ },
+ {
+  "name": "dev-oauth2-oidc-advisor",
+  "dir": "oauth2-oidc-advisor",
+  "summary": "Implémentation d'OAuth2, OpenID Connect, JWT et gestion des tokens pour sécuriser des APIs et applications web.",
+  "triggers": [
+   "OAuth2",
+   "OIDC",
+   "OpenID Connect",
+   "JWT",
+   "token",
+   "refresh token",
+   "identity provider",
+   "Keycloak",
+   "Azure AD",
+   "Auth0",
+   "OAuth2 flow",
+   "JWT validation",
+   "refresh tokens"
+  ]
+ },
+ {
+  "name": "dev-ocr-document-scanner",
+  "dir": "ocr-document-scanner",
+  "summary": "OCR mobile et extraction de champs depuis CIN, passeport, permis, factures.",
+  "triggers": [
+   "OCR",
+   "scanner document",
+   "extraire texte",
+   "CIN",
+   "passeport",
+   "MRZ",
+   "ID card",
+   "document verification",
+   "KYC document",
+   "OCR a document",
+   "extract fields from an ID",
+   "scan an invoice"
+  ]
+ },
+ {
+  "name": "dev-openapi-contract-first",
+  "dir": "openapi-contract-first",
+  "summary": "Design d'API Contract-First avec OpenAPI/Swagger, génération de code, validation de contrats et documentation interactive.",
+  "triggers": [
+   "OpenAPI",
+   "Swagger",
+   "contract first",
+   "spécification API",
+   "openapi.yaml",
+   "swagger.json",
+   "génération de code API",
+   "contract-first API",
+   "OpenAPI spec",
+   "generate client from spec"
+  ]
+ },
+ {
+  "name": "dev-outbox-pattern-guide",
+  "dir": "outbox-pattern-guide",
+  "summary": "Implémentation des patterns Outbox et Saga pour garantir la cohérence transactionnelle entre microservices.",
+  "triggers": [
+   "outbox pattern",
+   "transactional outbox",
+   "saga pattern",
+   "transaction distribuée",
+   "cohérence éventuelle",
+   "dual write",
+   "inbox pattern",
+   "distributed transaction consistency"
+  ]
+ },
+ {
+  "name": "dev-owasp-checker",
+  "dir": "owasp-checker",
+  "summary": "Vérifie un projet contre le OWASP Top 10 (2021) et propose des remédiations concrètes avec exemples de code.",
+  "triggers": [
+   "OWASP",
+   "top 10",
+   "failles web",
+   "sécurité web",
+   "A01 broken access",
+   "injection",
+   "vérifier OWASP",
+   "OWASP Top 10 check",
+   "web vulnerabilities",
+   "is my app vulnerable"
+  ]
+ },
+ {
+  "name": "dev-pencil-ui-designer",
+  "dir": "pencil-ui-designer",
+  "summary": "Agent designer UI/UX autonome qui génère des interfaces complètes en fichiers HTML autonomes (Tailwind CSS + JS vanilla).",
+  "triggers": [
+   "design moi",
+   "crée une interface",
+   "génère une maquette",
+   "build me a UI",
+   "create a mockup",
+   "design a screen",
+   "/pencil",
+   "design a UI",
+   "generate an interface mockup",
+   "landing page design"
+  ]
+ },
+ {
+  "name": "dev-pentest-assistant",
+  "dir": "pentest-assistant",
+  "summary": "Guide méthodologique pour tests d'intrusion et évaluation de sécurité.",
+  "triggers": [
+   "pentest",
+   "test d'intrusion",
+   "test de pénétration",
+   "hacking éthique",
+   "red team",
+   "bug bounty",
+   "surface d'attaque",
+   "penetration test",
+   "pentest methodology",
+   "authorized security testing"
+  ]
+ },
+ {
+  "name": "dev-performance-profiler",
+  "dir": "performance-profiler",
+  "summary": "Diagnostic et optimisation des performances d'une application — profiling CPU et mémoire, latence, fuites, goulots d'étranglement.",
+  "triggers": [
+   "lent",
+   "profiling",
+   "memory leak",
+   "CPU",
+   "latence",
+   "bottleneck",
+   "goulot d'étranglement",
+   "mon app est lente",
+   "temps de réponse",
+   "profile my app",
+   "why is it slow",
+   "CPU and memory bottleneck"
+  ]
+ },
+ {
+  "name": "dev-pixel-art-advisor",
+  "dir": "pixel-art-advisor",
+  "summary": "Guide de création de pixel art pour jeux et interfaces rétro.",
+  "triggers": [
+   "pixel art",
+   "sprite",
+   "tileset",
+   "pixel",
+   "retro art",
+   "8-bit",
+   "16-bit",
+   "Aseprite",
+   "game art",
+   "spritesheet",
+   "retro sprites",
+   "game art style"
+  ]
+ },
+ {
+  "name": "dev-playwright-browser-automation",
+  "dir": "playwright-browser-automation",
+  "summary": "Automatisation de navigateur via Playwright MCP — naviguer, cliquer, remplir des formulaires, prendre des captures d'écran et déboguer des pages web.",
+  "triggers": [
+   "ouvre cette page",
+   "teste le formulaire",
+   "automatise le navigateur",
+   "capture d'écran de la page",
+   "remplis le formulaire",
+   "Playwright automation",
+   "automate a browser",
+   "fill a form automatically"
+  ]
+ },
+ {
+  "name": "dev-prisma-expert",
+  "dir": "prisma-expert",
+  "summary": "Expert Prisma ORM pour la conception de schémas, les migrations, l'optimisation de requêtes, la modélisation de relations et les opérations base de données.",
+  "triggers": [
+   "prisma",
+   "schema prisma",
+   "migration prisma",
+   "prisma client",
+   "requête prisma lente",
+   "relation prisma",
+   "Prisma schema",
+   "Prisma migration",
+   "Prisma query performance"
+  ]
+ },
+ {
+  "name": "dev-project-estimation-helper",
+  "dir": "project-estimation-helper",
+  "summary": "Estimation de projets logiciels avec méthodes éprouvées, buffers calibrés et communication honnête des fourchettes.",
+  "triggers": [
+   "estimation",
+   "combien de temps",
+   "planning",
+   "story points",
+   "estimation projet",
+   "délai",
+   "effort",
+   "PERT",
+   "t-shirt sizing",
+   "estimate this project",
+   "how long will it take",
+   "story point estimation"
+  ]
+ },
+ {
+  "name": "dev-prompt-engineering-pro",
+  "dir": "prompt-engineering-pro",
+  "summary": "Techniques de rédaction d'un prompt depuis zéro — structure canonique, chain of thought, few-shot, sortie structurée, évaluation et défense anti-injection. Pour retravailler un prompt existant qui ne donne pas les bons résultats, voir prompt-optimizer.",
+  "triggers": [
+   "prompt engineering",
+   "system prompt",
+   "few-shot",
+   "chain of thought",
+   "écrire un prompt",
+   "instructions LLM",
+   "prompt injection",
+   "write a system prompt",
+   "few-shot examples",
+   "structured output prompt"
+  ]
+ },
+ {
+  "name": "dev-python-best-practices",
+  "dir": "python-best-practices",
+  "summary": "Bonnes pratiques Python pour code propre, performant et maintenable.",
+  "triggers": [
+   "Python",
+   "PEP 8",
+   "pythonic",
+   "virtualenv",
+   "pip",
+   "poetry",
+   "FastAPI",
+   "Django",
+   "asyncio",
+   "type hints",
+   "Pythonic code",
+   "Python project structure",
+   "type hints and linting"
+  ]
+ },
+ {
+  "name": "dev-rabbitmq-patterns-guide",
+  "dir": "rabbitmq-patterns-guide",
+  "summary": "Patterns RabbitMQ — exchanges (direct, topic, fanout, headers), routing keys, dead letter, TTL, quorum queues, acks et intégration MassTransit/.NET. Spécifique à RabbitMQ.",
+  "triggers": [
+   "RabbitMQ",
+   "exchange",
+   "routing key",
+   "dead letter",
+   "MassTransit",
+   "AMQP",
+   "quorum queue",
+   "prefetch",
+   "RabbitMQ exchange",
+   "dead letter queue",
+   "AMQP routing"
+  ]
+ },
+ {
+  "name": "dev-rag-pipeline-designer",
+  "dir": "rag-pipeline-designer",
+  "summary": "Conception de pipelines RAG (Retrieval-Augmented Generation) — architecture, chunking, embeddings, vector stores, retrieval hybride, re-ranking, évaluation RAGAS.",
+  "triggers": [
+   "RAG",
+   "retrieval augmented",
+   "vector database",
+   "embeddings",
+   "knowledge base",
+   "Pinecone",
+   "ChromaDB",
+   "Weaviate",
+   "chercher dans mes documents",
+   "RAG pipeline",
+   "chunking and embeddings",
+   "vector search retrieval"
+  ]
+ },
+ {
+  "name": "dev-rate-limiter-designer",
+  "dir": "rate-limiter-designer",
+  "summary": "Conception de systèmes de rate limiting et throttling pour APIs — algorithmes, stockage distribué, headers standards, snippets copiables ASP.NET Core / Node / Redis.",
+  "triggers": [
+   "rate limit",
+   "throttling",
+   "limite de requêtes",
+   "API abuse",
+   "DDoS protection",
+   "quota",
+   "429 Too Many Requests",
+   "API quotas"
+  ]
+ },
+ {
+  "name": "dev-react-component-builder",
+  "dir": "react-component-builder",
+  "summary": "Crée des composants React/Vue/Angular/Svelte optimisés et réutilisables.",
+  "triggers": [
+   "composant React",
+   "component",
+   "Vue component",
+   "Angular component",
+   "Svelte",
+   "hooks",
+   "state management",
+   "créer un composant",
+   "React component",
+   "reusable component",
+   "hooks and props design"
+  ]
+ },
+ {
+  "name": "dev-react-native-guide",
+  "dir": "react-native-guide",
+  "summary": "Guide de développement React Native avec Expo et navigation.",
+  "triggers": [
+   "React Native",
+   "Expo",
+   "RN",
+   "react-navigation",
+   "native modules",
+   "bridge",
+   "mobile JavaScript",
+   "Hermes",
+   "React Native app",
+   "Expo setup",
+   "mobile navigation"
+  ]
+ },
+ {
+  "name": "dev-regex-builder",
+  "dir": "regex-builder",
+  "summary": "Construit, explique et teste des expressions régulières pas à pas.",
+  "triggers": [
+   "regex",
+   "expression régulière",
+   "pattern matching",
+   "comment matcher",
+   "valider un email",
+   "write a regex",
+   "regular expression",
+   "match this pattern"
+  ]
+ },
+ {
+  "name": "dev-responsive-design-helper",
+  "dir": "responsive-design-helper",
+  "summary": "Conception responsive et mobile-first pour tout type de site ou app web.",
+  "triggers": [
+   "responsive",
+   "mobile first",
+   "media queries",
+   "breakpoints",
+   "adaptatif",
+   "mobile",
+   "tablette",
+   "s'affiche mal sur mobile",
+   "responsive design",
+   "mobile-first layout"
+  ]
+ },
+ {
+  "name": "dev-rest-api-designer",
+  "dir": "rest-api-designer",
+  "summary": "Conception d'APIs REST conformes aux standards et bonnes pratiques.",
+  "triggers": [
+   "API REST",
+   "concevoir une API",
+   "endpoints",
+   "REST design",
+   "resource naming",
+   "HTTP methods",
+   "API versioning",
+   "pagination",
+   "design a REST API",
+   "endpoint naming",
+   "HTTP status codes",
+   "pagination design"
+  ]
+ },
+ {
+  "name": "dev-rust-guide",
+  "dir": "rust-guide",
+  "summary": "Guide Rust pour ownership, lifetimes et patterns systèmes.",
+  "triggers": [
+   "Rust",
+   "ownership",
+   "borrow checker",
+   "lifetime",
+   "cargo",
+   "traits",
+   "async Rust",
+   "systems programming",
+   "memory safety",
+   "Rust ownership",
+   "borrow checker error",
+   "lifetimes in Rust"
+  ]
+ },
+ {
+  "name": "dev-scalability-planner",
+  "dir": "scalability-planner",
+  "summary": "Planification de la scalabilité d'une application ou infrastructure.",
+  "triggers": [
+   "scalabilité",
+   "scaling",
+   "montée en charge",
+   "millions d'utilisateurs",
+   "haute disponibilité",
+   "scale",
+   "horizontal scaling",
+   "scale my app",
+   "handle more traffic",
+   "horizontal scaling plan"
+  ]
+ },
+ {
+  "name": "dev-secrets-scanner",
+  "dir": "secrets-scanner",
+  "summary": "Détecte les secrets, clés API et credentials exposés dans le code source, l'historique Git et les fichiers de configuration.",
+  "triggers": [
+   "secrets",
+   "clé API exposée",
+   "credential leak",
+   "mot de passe dans le code",
+   "token exposé",
+   ".env",
+   "secret scanner",
+   "exposed secrets",
+   "leaked API key",
+   "scan git history for credentials"
+  ]
+ },
+ {
+  "name": "dev-security-auditor",
+  "dir": "security-auditor",
+  "summary": "Audit de sécurité complet d'une application ou d'un code source — OWASP Top 10, analyse de dépendances, configuration serveur, cryptographie, secrets exposés.",
+  "triggers": [
+   "audit sécurité",
+   "security audit",
+   "vérifier la sécurité",
+   "est-ce que mon code est sécurisé",
+   "analyse de sécurité",
+   "audit my codebase",
+   "find security flaws"
+  ]
+ },
+ {
+  "name": "dev-smart-contract-auditor",
+  "dir": "smart-contract-auditor",
+  "summary": "Audit de sécurité de smart contracts Solidity et blockchain.",
+  "triggers": [
+   "smart contract",
+   "Solidity",
+   "audit blockchain",
+   "vulnérabilité smart contract",
+   "reentrancy",
+   "ERC-20",
+   "ERC-721",
+   "Web3 security",
+   "audit a smart contract",
+   "Solidity vulnerabilities",
+   "reentrancy bug"
+  ]
+ },
+ {
+  "name": "dev-sqlite-guide",
+  "dir": "sqlite-guide",
+  "summary": "Guide pour écrire des requêtes SQL et concevoir des schémas SQLite avec les bonnes pratiques.",
+  "triggers": [
+   "requête SQL",
+   "schéma SQLite",
+   "base de données SQLite",
+   "migration SQL",
+   "table SQLite",
+   "query SQL",
+   "SQLite schema",
+   "SQLite query",
+   "embedded database"
+  ]
+ },
+ {
+  "name": "dev-svelte-guide",
+  "dir": "svelte-guide",
+  "summary": "Développement d'applications Svelte et SvelteKit avec réactivité native, stores, SSR, routing et transitions.",
+  "triggers": [
+   "Svelte",
+   "SvelteKit",
+   "store Svelte",
+   "réactivité Svelte",
+   "svelte:component",
+   "Svelte component",
+   "SvelteKit routing",
+   "Svelte stores"
+  ]
+ },
+ {
+  "name": "dev-system-design-helper",
+  "dir": "system-design-helper",
+  "summary": "Aide à la conception de systèmes à grande échelle.",
+  "triggers": [
+   "system design",
+   "architecture système",
+   "concevoir un système",
+   "comment architecturer",
+   "high availability",
+   "load balancing",
+   "scalability",
+   "design a large-scale system",
+   "architecture interview question"
+  ]
+ },
+ {
+  "name": "dev-tailwind-expert",
+  "dir": "tailwind-expert",
+  "summary": "Maîtrise de Tailwind CSS — utility-first, configuration custom, plugins, responsive design et dark mode.",
+  "triggers": [
+   "Tailwind",
+   "Tailwind CSS",
+   "utility-first",
+   "tailwind.config",
+   "classes Tailwind",
+   "Tailwind classes",
+   "Tailwind config",
+   "dark mode with Tailwind"
+  ]
+ },
+ {
+  "name": "dev-tdd-coach",
+  "dir": "tdd-coach",
+  "summary": "Guide la pratique du Test-Driven Development pas à pas, avec exemples concrets, snippets copiables et anti-patterns.",
+  "triggers": [
+   "TDD",
+   "test driven",
+   "red green refactor",
+   "écrire le test d'abord",
+   "BDD",
+   "behaviour driven",
+   "outside-in TDD",
+   "write the test first"
+  ]
+ },
+ {
+  "name": "dev-tech-lead-advisor",
+  "dir": "tech-lead-advisor",
+  "summary": "Guide opérationnel pour tech leads : architecture, ADR/RFC, code reviews, mentoring, dette technique, standards et communication vers le management.",
+  "triggers": [
+   "tech lead",
+   "lead technique",
+   "décision technique",
+   "mentoring",
+   "code review strategy",
+   "technical leadership",
+   "team lead dev",
+   "tech lead guidance",
+   "run code reviews",
+   "mentor developers",
+   "manage technical debt"
+  ]
+ },
+ {
+  "name": "dev-technical-writing-guide",
+  "dir": "technical-writing-guide",
+  "summary": "Rédaction technique claire — documentation produit, README, guides d'intégration, RFC et notes de version. Pour documenter une décision d'architecture, voir docs-adr-writer.",
+  "triggers": [
+   "documentation technique",
+   "technical writing",
+   "rédiger une doc",
+   "RFC",
+   "comment documenter",
+   "README",
+   "guide d'intégration",
+   "write documentation",
+   "write an RFC",
+   "improve this README"
+  ]
+ },
+ {
+  "name": "dev-test-coverage-analyzer",
+  "dir": "test-coverage-analyzer",
+  "summary": "Analyse et améliore la couverture de tests d'un projet.",
+  "triggers": [
+   "couverture",
+   "coverage",
+   "code coverage",
+   "branches non testées",
+   "améliorer mes tests",
+   "dead code",
+   "mutation testing",
+   "test coverage",
+   "which code is untested",
+   "coverage report"
+  ]
+ },
+ {
+  "name": "dev-typescript-mastery",
+  "dir": "typescript-mastery",
+  "summary": "Maîtrise de TypeScript avec types avancés et patterns.",
+  "triggers": [
+   "TypeScript",
+   "TS",
+   "types",
+   "generics",
+   "interface",
+   "type guard",
+   "utility types",
+   "strict mode",
+   "tsconfig",
+   "TypeScript types",
+   "fix this type error"
+  ]
+ },
+ {
+  "name": "dev-ui-design-system-builder",
+  "dir": "ui-design-system-builder",
+  "summary": "Création de design systems cohérents avec tokens, composants et guidelines.",
+  "triggers": [
+   "design system",
+   "composants UI",
+   "tokens",
+   "style guide",
+   "atomic design",
+   "Figma components",
+   "UI library",
+   "thème",
+   "design tokens",
+   "component library"
+  ]
+ },
+ {
+  "name": "dev-unit-test-generator",
+  "dir": "unit-test-generator",
+  "summary": "Génère des tests unitaires complets pour tout langage et framework.",
+  "triggers": [
+   "test unitaire",
+   "unit test",
+   "tester mon code",
+   "jest",
+   "xunit",
+   "pytest",
+   "mocha",
+   "JUnit",
+   "écrire des tests",
+   "couverture de tests",
+   "write unit tests",
+   "generate tests for this function",
+   "mock dependencies in tests"
+  ]
+ },
+ {
+  "name": "dev-unity-game-helper",
+  "dir": "unity-game-helper",
+  "summary": "Développement de jeux avec Unity et C#.",
+  "triggers": [
+   "Unity",
+   "game development",
+   "jeu vidéo",
+   "C# Unity",
+   "GameObject",
+   "ScriptableObject",
+   "2D game",
+   "3D game",
+   "Unity Editor",
+   "Unity game",
+   "C# in Unity",
+   "Unity physics"
+  ]
+ },
+ {
+  "name": "dev-user-flow-designer",
+  "dir": "user-flow-designer",
+  "summary": "Conception de parcours utilisateurs et flows d'interaction optimaux.",
+  "triggers": [
+   "user flow",
+   "parcours utilisateur",
+   "flow",
+   "onboarding flow",
+   "checkout flow",
+   "navigation",
+   "funnel",
+   "conversion",
+   "map the user journey"
+  ]
+ },
+ {
+  "name": "dev-ux-research-guide",
+  "dir": "ux-research-guide",
+  "summary": "Guide de recherche UX : interviews, tests utilisateurs, personas et analyse.",
+  "triggers": [
+   "UX research",
+   "recherche utilisateur",
+   "interview utilisateur",
+   "test utilisateur",
+   "persona",
+   "user testing",
+   "usability",
+   "parcours utilisateur",
+   "user interviews",
+   "usability testing"
+  ]
+ },
+ {
+  "name": "dev-vue-guide",
+  "dir": "vue-guide",
+  "summary": "Développement d'applications Vue.js 3 avec Composition API, Pinia, Vue Router, composants réactifs et bonnes pratiques.",
+  "triggers": [
+   "Vue",
+   "Vue.js",
+   "Composition API",
+   "Pinia",
+   "Vue Router",
+   "composant Vue",
+   "Vue 3 app",
+   "Pinia store"
+  ]
+ },
+ {
+  "name": "dev-vulnerability-analyzer",
+  "dir": "vulnerability-analyzer",
+  "summary": "Analyse et évalue les vulnérabilités d'un système ou d'une application.",
+  "triggers": [
+   "vulnérabilité",
+   "CVE",
+   "faille",
+   "vulnerability",
+   "risque sécurité",
+   "score CVSS",
+   "patch critique",
+   "analyze a vulnerability",
+   "CVE impact",
+   "is this CVE exploitable"
+  ]
+ },
+ {
+  "name": "dev-web-performance-optimizer",
+  "dir": "web-performance-optimizer",
+  "summary": "Optimise les performances web (Core Web Vitals, loading, rendering).",
+  "triggers": [
+   "performance web",
+   "Core Web Vitals",
+   "LCP",
+   "FID",
+   "CLS",
+   "lighthouse score",
+   "page speed",
+   "site lent",
+   "bundle size",
+   "lazy loading",
+   "make my site faster",
+   "LCP and CLS issues"
+  ]
+ },
+ {
+  "name": "dev-web3-dapp-builder",
+  "dir": "web3-dapp-builder",
+  "summary": "Développement d'applications décentralisées (dApps) Web3.",
+  "triggers": [
+   "dApp",
+   "Web3",
+   "blockchain app",
+   "ethers.js",
+   "wagmi",
+   "Hardhat",
+   "Foundry",
+   "MetaMask",
+   "wallet connect",
+   "build a dApp",
+   "connect a wallet",
+   "smart contract frontend"
+  ]
+ },
+ {
+  "name": "dev-websocket-designer",
+  "dir": "websocket-designer",
+  "summary": "Conception de systèmes temps réel avec WebSocket — SignalR, Socket.io, scaling horizontal et stratégies de reconnexion.",
+  "triggers": [
+   "WebSocket",
+   "temps réel",
+   "SignalR",
+   "Socket.io",
+   "real-time",
+   "push notifications",
+   "WebSocket design",
+   "real-time updates",
+   "SignalR or Socket.io scaling"
+  ]
+ },
+ {
+  "name": "dev-wireframe-advisor",
+  "dir": "wireframe-advisor",
+  "summary": "Conseille sur la création de wireframes et mockups pour apps et sites.",
+  "triggers": [
+   "wireframe",
+   "maquette",
+   "mockup",
+   "prototype",
+   "Figma",
+   "UI layout",
+   "comment structurer ma page",
+   "disposition",
+   "low-fidelity mockup",
+   "sketch the screens"
+  ]
+ },
+ {
+  "name": "devops-ansible-playbook-builder",
+  "dir": "ansible-playbook-builder",
+  "summary": "Automatisation d'infrastructure avec Ansible — playbooks, roles, inventaires, vault et modules.",
+  "triggers": [
+   "Ansible",
+   "playbook",
+   "ansible-playbook",
+   "Ansible role",
+   "Ansible vault",
+   "automatisation serveur",
+   "Ansible playbook",
+   "configuration management",
+   "Ansible roles and vault"
+  ]
+ },
+ {
+  "name": "devops-argocd-guide",
+  "dir": "argocd-guide",
+  "summary": "GitOps avec ArgoCD incluant applications, sync, rollbacks, multi-cluster et App of Apps pattern.",
+  "triggers": [
+   "ArgoCD",
+   "Argo CD",
+   "GitOps",
+   "sync ArgoCD",
+   "application ArgoCD",
+   "App of Apps",
+   "ArgoCD application",
+   "GitOps deployment",
+   "sync and rollback"
+  ]
+ },
+ {
+  "name": "devops-azure-cloud-advisor",
+  "dir": "azure-cloud-advisor",
+  "summary": "Conseils pour l'architecture et le déploiement sur Azure — App Service, Azure Functions, Container Apps, SQL Azure et bonnes pratiques cloud.",
+  "triggers": [
+   "Azure",
+   "App Service",
+   "Azure Functions",
+   "Container Apps",
+   "Azure SQL",
+   "déploiement Azure",
+   "coûts Azure",
+   "Azure architecture",
+   "App Service deployment"
+  ]
+ },
+ {
+  "name": "devops-docker-swarm-guide",
+  "dir": "docker-swarm-guide",
+  "summary": "Orchestration avec Docker Swarm incluant services, stacks, overlay networks, secrets, rolling updates et haute disponibilité.",
+  "triggers": [
+   "Docker Swarm",
+   "swarm mode",
+   "docker service",
+   "docker stack",
+   "overlay network",
+   "Docker Swarm stack",
+   "swarm services",
+   "rolling update in Swarm"
+  ]
+ },
+ {
+  "name": "devops-github-actions-expert",
+  "dir": "github-actions-expert",
+  "summary": "Maîtrise de GitHub Actions — workflows CI/CD, actions custom, matrix builds, secrets, environments et reusable workflows.",
+  "triggers": [
+   "GitHub Actions",
+   "workflow GitHub",
+   "actions",
+   "CI/CD GitHub",
+   ".github/workflows",
+   "GitHub Actions workflow",
+   "CI on GitHub"
+  ]
+ },
+ {
+  "name": "devops-gitlab-ci-guide",
+  "dir": "gitlab-ci-guide",
+  "summary": "Pipelines GitLab CI/CD — stages, jobs, runners, artifacts, environments et Auto DevOps.",
+  "triggers": [
+   "GitLab CI",
+   "gitlab-ci.yml",
+   "pipeline GitLab",
+   "runner GitLab",
+   "GitLab CD",
+   "GitLab CI pipeline",
+   ".gitlab-ci.yml",
+   "GitLab runners"
+  ]
+ },
+ {
+  "name": "devops-helm-chart-builder",
+  "dir": "helm-chart-builder",
+  "summary": "Conception de charts Helm pour Kubernetes — templates, values, dépendances et stratégies de déploiement.",
+  "triggers": [
+   "helm",
+   "chart helm",
+   "helm template",
+   "values.yaml",
+   "helm install",
+   "helm upgrade",
+   "kubernetes helm",
+   "Helm chart",
+   "Helm values",
+   "package a Kubernetes app"
+  ]
+ },
+ {
+  "name": "devops-prometheus-grafana-setup",
+  "dir": "prometheus-grafana-setup",
+  "summary": "Configuration de Prometheus et Grafana — scraping, exporters, règles d'alerte, Alertmanager, PromQL et construction de dashboards.",
+  "triggers": [
+   "Prometheus",
+   "Grafana",
+   "monitoring",
+   "alerting",
+   "dashboard Grafana",
+   "PromQL",
+   "scraping",
+   "Alertmanager",
+   "Prometheus metrics",
+   "Grafana dashboard",
+   "alerting rules",
+   "PromQL query"
+  ]
+ },
+ {
+  "name": "devops-terraform-guide",
+  "dir": "terraform-guide",
+  "summary": "Guide Terraform — écriture de modules, state management, workspaces, providers et bonnes pratiques HCL.",
+  "triggers": [
+   "terraform",
+   "terraform plan",
+   "terraform apply",
+   "module terraform",
+   "tfstate",
+   "HCL",
+   "terraform import",
+   "Terraform module",
+   "terraform state",
+   "provision with Terraform"
+  ]
+ },
+ {
+  "name": "docs-adr-writer",
+  "dir": "adr-writer",
+  "summary": "Rédaction d'Architecture Decision Records (ADR) pour documenter les choix d'architecture avec leur contexte, alternatives et conséquences.",
+  "triggers": [
+   "ADR",
+   "architecture decision record",
+   "décision d'architecture",
+   "choix technique",
+   "documenter une décision",
+   "pourquoi ce choix",
+   "write an ADR",
+   "document a technical decision"
+  ]
+ },
+ {
+  "name": "education-concept-explainer",
+  "dir": "concept-explainer",
+  "summary": "Explique un concept complexe de manière simple, progressive et avec des analogies.",
+  "triggers": [
+   "explique-moi",
+   "c'est quoi",
+   "je ne comprends pas",
+   "en termes simples",
+   "comme si j'avais 5 ans",
+   "explain this concept",
+   "explain it simply",
+   "help me understand"
+  ]
+ },
+ {
+  "name": "education-exam-prep",
+  "dir": "exam-prep",
+  "summary": "Prépare un examen avec quiz de test, points clés et stratégie de révision.",
+  "triggers": [
+   "teste-moi",
+   "quiz",
+   "préparer l'examen",
+   "QCM",
+   "révision active",
+   "simule un examen",
+   "prepare for an exam",
+   "practice quiz",
+   "revision strategy"
+  ]
+ },
+ {
+  "name": "education-flashcard-generator",
+  "dir": "flashcard-generator",
+  "summary": "Génère des flashcards de révision à partir d'un cours, d'un texte ou d'un sujet.",
+  "triggers": [
+   "flashcards",
+   "cartes de révision",
+   "fiches mémoire",
+   "aide-moi à mémoriser",
+   "questions/réponses",
+   "make flashcards",
+   "spaced repetition cards",
+   "quiz me on this"
+  ]
+ },
+ {
+  "name": "education-learning-roadmap",
+  "dir": "learning-roadmap",
+  "summary": "Crée une feuille de route d'apprentissage pour maîtriser un sujet ou une compétence.",
+  "triggers": [
+   "je veux apprendre",
+   "roadmap",
+   "par où commencer pour",
+   "parcours d'apprentissage",
+   "comment devenir",
+   "plan d'apprentissage",
+   "learning roadmap",
+   "how do I learn this",
+   "study path"
+  ]
+ },
+ {
+  "name": "education-study-planner",
+  "dir": "study-planner",
+  "summary": "Organise un planning de révision ou d'étude avec répétition espacée, priorisation et checkpoints de rétention.",
+  "triggers": [
+   "planning de révision",
+   "organiser mes études",
+   "je passe un examen",
+   "comment réviser",
+   "programme d'étude",
+   "study plan",
+   "revision schedule",
+   "spaced repetition planning"
+  ]
+ },
+ {
+  "name": "finance-budget-tracker",
+  "dir": "budget-tracker",
+  "summary": "Aide à créer et suivre un budget mensuel clair et réaliste.",
+  "triggers": [
+   "budget",
+   "mes finances",
+   "où va mon argent",
+   "gérer mon argent",
+   "budget mensuel",
+   "économiser",
+   "monthly budget",
+   "track my spending",
+   "build a budget"
+  ]
+ },
+ {
+  "name": "finance-expense-analyzer",
+  "dir": "expense-analyzer",
+  "summary": "Analyse un relevé de dépenses et identifie les tendances, fuites d'argent et pistes d'économie.",
+  "triggers": [
+   "analyse mes dépenses",
+   "relevé bancaire",
+   "où part mon argent",
+   "trop de dépenses",
+   "fuites d'argent",
+   "analyze my expenses",
+   "where is my money going",
+   "spending trends"
+  ]
+ },
+ {
+  "name": "finance-fintech-compliance-checker",
+  "dir": "fintech-compliance-checker",
+  "summary": "Vérification de conformité pour applications fintech — PCI-DSS, KYC/AML, PSD2, RGPD appliqué aux données financières.",
+  "triggers": [
+   "PCI-DSS",
+   "KYC",
+   "AML",
+   "PSD2",
+   "conformité paiement",
+   "compliance fintech",
+   "données bancaires",
+   "carte de crédit sécurité",
+   "PCI-DSS compliance",
+   "KYC and AML requirements",
+   "PSD2 compliance"
+  ]
+ },
+ {
+  "name": "finance-investment-journal",
+  "dir": "investment-journal",
+  "summary": "Aide à documenter et suivre des décisions d'investissement avec raisonnement et résultats.",
+  "triggers": [
+   "mes investissements",
+   "journal d'investissement",
+   "portefeuille",
+   "j'ai investi dans",
+   "suivi placements",
+   "investment journal",
+   "track my trades",
+   "document an investment thesis"
+  ]
+ },
+ {
+  "name": "finance-savings-goal-planner",
+  "dir": "savings-goal-planner",
+  "summary": "Aide à planifier un objectif d'épargne avec calcul, timeline et stratégie.",
+  "triggers": [
+   "je veux économiser",
+   "objectif épargne",
+   "combien mettre de côté",
+   "fonds d'urgence",
+   "épargner pour",
+   "savings goal",
+   "how much should I save",
+   "save for a purchase"
+  ]
+ },
+ {
+  "name": "finance-tax-prep-checklist",
+  "dir": "tax-prep-checklist",
+  "summary": "Aide à préparer sa déclaration d'impôts avec une checklist de documents et étapes, adaptée au profil fiscal (salarié, freelance, auto-entrepreneur, SCI, mixte).",
+  "triggers": [
+   "impôts",
+   "déclaration fiscale",
+   "documents pour les impôts",
+   "préparer mes impôts",
+   "saison fiscale",
+   "tax return checklist",
+   "prepare my taxes",
+   "tax documents"
+  ]
+ },
+ {
+  "name": "freelance-client-contract-builder",
+  "dir": "client-contract-builder",
+  "summary": "Aide à rédiger des contrats de prestation freelance avec les clauses essentielles, CGV et protection de la propriété intellectuelle.",
+  "triggers": [
+   "contrat freelance",
+   "CGV freelance",
+   "clause",
+   "propriété intellectuelle",
+   "contrat prestation",
+   "freelance contract",
+   "client agreement",
+   "terms and conditions"
+  ]
+ },
+ {
+  "name": "freelance-freelance-pricing",
+  "dir": "freelance-pricing",
+  "summary": "Aide à définir sa stratégie de tarification freelance, calculer son TJM et négocier ses tarifs.",
+  "triggers": [
+   "TJM",
+   "tarif freelance",
+   "combien facturer",
+   "pricing freelance",
+   "taux journalier",
+   "set my freelance rate",
+   "day rate pricing",
+   "how much to charge"
+  ]
+ },
+ {
+  "name": "freelance-invoice-generator",
+  "dir": "invoice-generator",
+  "summary": "Aide à créer des factures conformes, gérer les mentions légales obligatoires et suivre les relances de paiement.",
+  "triggers": [
+   "facture",
+   "facturation",
+   "mentions légales",
+   "relance paiement",
+   "devis freelance",
+   "create an invoice",
+   "invoice a client",
+   "payment reminder"
+  ]
+ },
+ {
+  "name": "freelance-portfolio-builder",
+  "dir": "portfolio-builder",
+  "summary": "Aide à construire un portfolio professionnel impactant avec une structure efficace, du storytelling et une optimisation SEO.",
+  "triggers": [
+   "portfolio",
+   "site personnel",
+   "montrer mes projets",
+   "portfolio développeur",
+   "personal branding",
+   "build a portfolio",
+   "showcase my work",
+   "case study for portfolio"
+  ]
+ },
+ {
+  "name": "health-allergy-reaction-log",
+  "dir": "allergy-reaction-log",
+  "summary": "Suit les réactions allergiques ou suspectées, identifie les déclencheurs et prépare un dossier structuré pour l'allergologue.",
+  "triggers": [
+   "réaction allergique",
+   "urticaire",
+   "j'ai gonflé",
+   "allergie",
+   "éternuements",
+   "yeux qui piquent",
+   "eczéma",
+   "allergy log",
+   "track allergic reactions",
+   "find my allergy triggers"
+  ]
+ },
+ {
+  "name": "health-blood-pressure-log",
+  "dir": "blood-pressure-log",
+  "summary": "Suit la tension artérielle et/ou la glycémie dans le temps avec tableaux et tendances.",
+  "triggers": [
+   "ma tension",
+   "ma glycémie",
+   "tensio",
+   "12/8",
+   "j'ai pris ma tension",
+   "taux de sucre",
+   "blood pressure log",
+   "track blood sugar",
+   "BP readings over time"
+  ]
+ },
+ {
+  "name": "health-chronic-illness-dashboard",
+  "dir": "chronic-illness-dashboard",
+  "summary": "Aide à organiser le suivi d'une maladie chronique (diabète, hypertension, asthme, thyroïde, etc.) avec tableau de bord structuré.",
+  "triggers": [
+   "je suis diabétique",
+   "hypertension",
+   "ma thyroïde",
+   "maladie chronique",
+   "suivi longue durée",
+   "mon asthme",
+   "chronic illness tracking",
+   "manage diabetes follow-up",
+   "long-term condition log"
+  ]
+ },
+ {
+  "name": "health-diet-trigger-journal",
+  "dir": "diet-trigger-journal",
+  "summary": "Met en relation alimentation et symptômes pour identifier des déclencheurs possibles.",
+  "triggers": [
+   "après avoir mangé",
+   "quand je mange du…",
+   "intolérance",
+   "ballonnements après repas",
+   "diarrhée après…",
+   "journal alimentaire",
+   "food and symptom diary",
+   "food triggers",
+   "what I ate and how I felt"
+  ]
+ },
+ {
+  "name": "health-doctor-visit-prep",
+  "dir": "doctor-visit-prep",
+  "summary": "Prépare un rendez-vous médical avec un résumé structuré, une chronologie et des questions à poser.",
+  "triggers": [
+   "rendez-vous médecin",
+   "je vois le docteur",
+   "consultation",
+   "préparer ma visite",
+   "qu'est-ce que je dis au médecin",
+   "prepare for a doctor visit",
+   "summary for my doctor",
+   "questions for the appointment"
+  ]
+ },
+ {
+  "name": "health-lab-explainer",
+  "dir": "lab-explainer",
+  "summary": "Explique des résultats d'analyses médicales en langage simple.",
+  "triggers": [
+   "mes résultats",
+   "mon bilan",
+   "NFS",
+   "glycémie",
+   "cholestérol",
+   "TSH",
+   "créatinine",
+   "hémoglobine",
+   "ferritine",
+   "bilan hépatique",
+   "ionogramme",
+   "explain my lab results",
+   "blood test results",
+   "what does this test mean"
+  ]
+ },
+ {
+  "name": "health-medical-history-summary",
+  "dir": "medical-history-summary",
+  "summary": "Résume un historique médical long en version courte, chronologique et réutilisable.",
+  "triggers": [
+   "résume mon historique",
+   "récapitulatif médical",
+   "fiche santé",
+   "tout ce que j'ai eu",
+   "summarize my medical history",
+   "medical timeline",
+   "history for a new doctor"
+  ]
+ },
+ {
+  "name": "health-medical-research-safe",
+  "dir": "medical-research-safe",
+  "summary": "Résume prudemment des articles, recommandations ou contenus médicaux.",
+  "triggers": [
+   "j'ai lu que…",
+   "est-ce vrai que…",
+   "résume cet article",
+   "cette étude dit que…",
+   "what does this study say",
+   "summarize medical research",
+   "is this claim supported"
+  ]
+ },
+ {
+  "name": "health-medication-schedule",
+  "dir": "medication-schedule",
+  "summary": "Organise les prises de médicaments et compléments dans une journée sans remplacer l'ordonnance.",
+  "triggers": [
+   "planning médicaments",
+   "quand prendre mes cachets",
+   "organiser mes prises",
+   "rappel médicament",
+   "emploi du temps traitement",
+   "medication schedule",
+   "when to take my pills",
+   "organize my treatment"
+  ]
+ },
+ {
+  "name": "health-pain-journal",
+  "dir": "pain-journal",
+  "summary": "Journal de douleur chronique ou récurrente pour suivre localisation, intensité, déclencheurs et évolution.",
+  "triggers": [
+   "j'ai mal depuis longtemps",
+   "douleur chronique",
+   "la douleur revient",
+   "mal de dos",
+   "migraine",
+   "douleurs articulaires",
+   "pain diary",
+   "track my pain",
+   "pain intensity log"
+  ]
+ },
+ {
+  "name": "health-post-surgery-tracker",
+  "dir": "post-surgery-tracker",
+  "summary": "Suit la récupération après une opération chirurgicale avec suivi structuré des symptômes, douleurs, cicatrisation, médicaments et rendez-vous.",
+  "triggers": [
+   "après mon opération",
+   "post-opératoire",
+   "convalescence",
+   "ma cicatrice",
+   "j'ai été opéré",
+   "je suis en convalescence",
+   "récupération après chirurgie",
+   "recovery after surgery",
+   "post-op tracking",
+   "wound healing log"
+  ]
+ },
+ {
+  "name": "health-question-builder",
+  "dir": "question-builder",
+  "summary": "Transforme un problème de santé en questions claires et utiles à poser à un médecin ou pharmacien.",
+  "triggers": [
+   "quoi demander au médecin",
+   "je ne sais pas quoi dire",
+   "questions pour ma consultation",
+   "qu'est-ce que je devrais demander",
+   "questions for my doctor",
+   "what should I ask",
+   "prepare medical questions"
+  ]
+ },
+ {
+  "name": "health-red-flag-checker",
+  "dir": "red-flag-checker",
+  "summary": "Repère les signes d'alerte nécessitant une évaluation médicale rapide.",
+  "triggers": [
+   "c'est grave ?",
+   "je dois aller aux urgences ?",
+   "ça empire",
+   "j'ai très mal",
+   "je m'inquiète",
+   "is this serious",
+   "warning signs",
+   "should I see a doctor now"
+  ]
+ },
+ {
+  "name": "health-sleep-journal",
+  "dir": "sleep-journal",
+  "summary": "Suit la qualité du sommeil, les habitudes nocturnes et les facteurs perturbateurs pour identifier des schémas et proposer des pistes d'hygiène du sommeil.",
+  "triggers": [
+   "je dors mal",
+   "insomnie",
+   "je me réveille la nuit",
+   "je suis fatigué le matin",
+   "sommeil perturbé",
+   "cauchemars",
+   "sleep diary",
+   "track my sleep",
+   "why do I sleep badly"
+  ]
+ },
+ {
+  "name": "health-supplement-checker",
+  "dir": "supplement-checker",
+  "summary": "Analyse de façon prudente l'usage d'un supplément, ses objectifs, ses effets gênants possibles et les questions à poser à un professionnel.",
+  "triggers": [
+   "je prends du…",
+   "complément alimentaire",
+   "vitamine",
+   "supplément",
+   "plante médicinale",
+   "est-ce que X est bon pour…",
+   "is this supplement useful",
+   "supplement side effects",
+   "vitamin interactions"
+  ]
+ },
+ {
+  "name": "health-symptom-tracker",
+  "dir": "symptom-tracker",
+  "summary": "Suit les symptômes de santé dans le temps et identifie les déclencheurs possibles.",
+  "triggers": [
+   "j'ai mal",
+   "je me sens",
+   "ça revient souvent",
+   "journal de santé",
+   "préparer mon rendez-vous médecin",
+   "track my symptoms",
+   "symptom diary",
+   "symptom patterns over time"
+  ]
+ },
+ {
+  "name": "iot-arduino-project-guide",
+  "dir": "arduino-project-guide",
+  "summary": "Développement de projets Arduino avec circuits, capteurs, code et communication série.",
+  "triggers": [
+   "Arduino",
+   "capteur",
+   "servo",
+   "GPIO",
+   "circuit Arduino",
+   "sketch",
+   "Arduino project",
+   "wire a sensor",
+   "serial communication"
+  ]
+ },
+ {
+  "name": "iot-edge-computing-designer",
+  "dir": "edge-computing-designer",
+  "summary": "Conception de systèmes edge computing avec traitement local, synchronisation cloud, latence et offline-first.",
+  "triggers": [
+   "edge computing",
+   "edge",
+   "traitement local",
+   "IoT edge",
+   "fog computing",
+   "offline IoT",
+   "local processing with cloud sync",
+   "offline-first device"
+  ]
+ },
+ {
+  "name": "iot-mqtt-architect",
+  "dir": "mqtt-architect",
+  "summary": "Architecture de messaging IoT avec MQTT incluant brokers, topics, QoS, sécurité et patterns.",
+  "triggers": [
+   "MQTT",
+   "broker MQTT",
+   "Mosquitto",
+   "IoT messaging",
+   "topic MQTT",
+   "QoS",
+   "MQTT broker",
+   "MQTT topics and QoS"
+  ]
+ },
+ {
+  "name": "iot-raspberry-pi-setup",
+  "dir": "raspberry-pi-setup",
+  "summary": "Configuration et projets Raspberry Pi incluant OS, GPIO, serveurs et domotique.",
+  "triggers": [
+   "Raspberry Pi",
+   "RPi",
+   "Raspbian",
+   "GPIO",
+   "domotique",
+   "serveur Raspberry",
+   "Raspberry Pi setup",
+   "GPIO project",
+   "home automation server"
+  ]
+ },
+ {
+  "name": "legal-complaint-letter-writer",
+  "dir": "complaint-letter-writer",
+  "summary": "Rédige une lettre de réclamation formelle pour un litige consommateur, administratif ou professionnel.",
+  "triggers": [
+   "lettre de réclamation",
+   "plainte",
+   "mise en demeure",
+   "je veux me plaindre",
+   "courrier formel",
+   "complaint letter",
+   "formal letter of dispute",
+   "write to customer service"
+  ]
+ },
+ {
+  "name": "legal-contract-reader",
+  "dir": "contract-reader",
+  "summary": "Analyse un contrat en langage simple, identifie les clauses importantes et les points de vigilance.",
+  "triggers": [
+   "lire ce contrat",
+   "analyser un contrat",
+   "clause",
+   "conditions générales",
+   "CGV",
+   "bail",
+   "review this contract",
+   "explain contract clauses",
+   "what am I signing"
+  ]
+ },
+ {
+  "name": "legal-gdpr-checklist",
+  "dir": "gdpr-checklist",
+  "summary": "Aide à vérifier la conformité RGPD/GDPR d'un site, d'une app ou d'un traitement de données.",
+  "triggers": [
+   "RGPD",
+   "GDPR",
+   "données personnelles",
+   "politique de confidentialité",
+   "cookies",
+   "conformité",
+   "GDPR compliance",
+   "privacy policy check",
+   "data protection checklist"
+  ]
+ },
+ {
+  "name": "legal-small-claims-prep",
+  "dir": "small-claims-prep",
+  "summary": "Aide à préparer un petit litige (consommation, voisinage, facture contestée) avec dossier structuré.",
+  "triggers": [
+   "petit litige",
+   "tribunal",
+   "facture contestée",
+   "arnaque",
+   "remboursement refusé",
+   "voisinage",
+   "small claims case",
+   "dispute a bill",
+   "prepare a legal file"
+  ]
+ },
+ {
+  "name": "legal-tenant-rights-guide",
+  "dir": "tenant-rights-guide",
+  "summary": "Informe sur les droits du locataire dans une situation donnée.",
+  "triggers": [
+   "droits du locataire",
+   "mon propriétaire",
+   "augmentation de loyer",
+   "état des lieux",
+   "expulsion",
+   "dépôt de garantie",
+   "tenant rights",
+   "landlord dispute",
+   "rent increase rules"
+  ]
+ },
+ {
+  "name": "linux-bash-scripting-expert",
+  "dir": "bash-scripting-expert",
+  "summary": "Écriture de scripts Bash avancés — variables, boucles, fonctions, pipes, gestion d'erreurs et bonnes pratiques.",
+  "triggers": [
+   "bash",
+   "script bash",
+   "shell script",
+   "#!/bin/bash",
+   "automatiser avec bash",
+   "bash script",
+   "shell scripting",
+   "write a shell one-liner"
+  ]
+ },
+ {
+  "name": "linux-linux-admin-guide",
+  "dir": "linux-admin-guide",
+  "summary": "Administration Linux complète — gestion des utilisateurs, permissions, services, logs, cron et packages.",
+  "triggers": [
+   "Linux",
+   "administration Linux",
+   "chmod",
+   "chown",
+   "systemctl",
+   "apt",
+   "yum",
+   "Linux administration",
+   "manage users and permissions",
+   "systemd services and cron"
+  ]
+ },
+ {
+  "name": "linux-linux-security-hardener",
+  "dir": "linux-security-hardener",
+  "summary": "Durcissement sécurité Linux — SSH, fail2ban, SELinux, audit, gestion des utilisateurs et mises à jour.",
+  "triggers": [
+   "sécurité Linux",
+   "hardening Linux",
+   "SSH sécurisé",
+   "fail2ban",
+   "SELinux",
+   "audit Linux",
+   "harden a Linux server",
+   "SSH hardening",
+   "fail2ban and SELinux"
+  ]
+ },
+ {
+  "name": "linux-linux-troubleshooter",
+  "dir": "linux-troubleshooter",
+  "summary": "Diagnostic de problèmes Linux — performance, disque, mémoire, réseau et processus.",
+  "triggers": [
+   "Linux lent",
+   "top",
+   "htop",
+   "df",
+   "dmesg",
+   "strace",
+   "debug Linux",
+   "Linux troubleshooting",
+   "server is slow",
+   "disk full",
+   "high memory usage"
+  ]
+ },
+ {
+  "name": "linux-systemd-manager",
+  "dir": "systemd-manager",
+  "summary": "Gestion de services avec systemd — units, timers, journalctl, boot et dépendances entre services.",
+  "triggers": [
+   "systemd",
+   "systemctl",
+   "service Linux",
+   "journalctl",
+   "unit file",
+   "timer systemd",
+   "systemd unit",
+   "systemd timer",
+   "journalctl logs"
+  ]
+ },
+ {
+  "name": "management-retro-facilitator",
+  "dir": "retro-facilitator",
+  "summary": "Facilite les rétrospectives agile avec différents formats, génère des actions concrètes et assure le suivi des améliorations.",
+  "triggers": [
+   "rétrospective",
+   "retro",
+   "sprint review",
+   "amélioration continue",
+   "what went well",
+   "run a retrospective",
+   "sprint retro format",
+   "retro action items"
+  ]
+ },
+ {
+  "name": "management-sprint-planner",
+  "dir": "sprint-planner",
+  "summary": "Aide à planifier des sprints agile, organiser le backlog, estimer les stories et gérer la capacité de l'équipe.",
+  "triggers": [
+   "sprint",
+   "sprint planning",
+   "backlog",
+   "vélocité",
+   "agile",
+   "scrum",
+   "plan a sprint",
+   "groom the backlog",
+   "team capacity planning"
+  ]
+ },
+ {
+  "name": "management-stakeholder-communicator",
+  "dir": "stakeholder-communicator",
+  "summary": "Aide à communiquer efficacement avec les parties prenantes via des rapports de statut, des présentations COPIL et des stratégies d'escalade.",
+  "triggers": [
+   "stakeholder",
+   "parties prenantes",
+   "reporting",
+   "status update",
+   "comité de pilotage",
+   "COPIL",
+   "stakeholder update",
+   "status report",
+   "communicate a delay"
+  ]
+ },
+ {
+  "name": "management-team-velocity-tracker",
+  "dir": "team-velocity-tracker",
+  "summary": "Suivi de la vélocité d'équipe et des métriques agile pour piloter la performance et la prévisibilité.",
+  "triggers": [
+   "vélocité",
+   "burndown",
+   "lead time",
+   "cycle time",
+   "throughput",
+   "métriques agile",
+   "team velocity",
+   "agile metrics",
+   "predictability of the team"
+  ]
+ },
+ {
+  "name": "management-technical-debt-manager",
+  "dir": "technical-debt-manager",
+  "summary": "Aide à identifier, prioriser et planifier le remboursement de la dette technique avec des métriques de suivi.",
+  "triggers": [
+   "dette technique",
+   "technical debt",
+   "refactoring",
+   "code legacy",
+   "dette",
+   "tech debt",
+   "prioritize refactoring",
+   "debt paydown plan"
+  ]
+ },
+ {
+  "name": "marketing-analytics-interpreter",
+  "dir": "analytics-interpreter",
+  "summary": "Analyse et interprétation de données Google Analytics et Matomo — métriques, segments, conversions et rapports actionnables.",
+  "triggers": [
+   "Google Analytics",
+   "GA4",
+   "Matomo",
+   "analytics",
+   "taux de conversion",
+   "bounce rate",
+   "Google Analytics report",
+   "interpret my traffic data",
+   "conversion analysis"
+  ]
+ },
+ {
+  "name": "marketing-email-marketing-designer",
+  "dir": "email-marketing-designer",
+  "summary": "Conception de campagnes email marketing — séquences automatisées, segmentation, A/B testing et délivrabilité.",
+  "triggers": [
+   "email marketing",
+   "newsletter",
+   "mailing",
+   "séquence email",
+   "Mailchimp",
+   "SendGrid",
+   "email campaign",
+   "drip sequence",
+   "improve email deliverability"
+  ]
+ },
+ {
+  "name": "marketing-growth-hacking-strategist",
+  "dir": "growth-hacking-strategist",
+  "summary": "Stratégies de growth hacking — acquisition, activation, rétention, referral et revenue selon le framework AARRR.",
+  "triggers": [
+   "growth hacking",
+   "AARRR",
+   "acquisition",
+   "rétention",
+   "viral loop",
+   "growth",
+   "growth strategy",
+   "AARRR funnel",
+   "acquisition and retention"
+  ]
+ },
+ {
+  "name": "marketing-seo-optimizer",
+  "dir": "seo-optimizer",
+  "summary": "Optimisation SEO on-page et technique — meta tags, structured data, Core Web Vitals, sitemap et stratégie de mots-clés.",
+  "triggers": [
+   "SEO",
+   "référencement",
+   "Google Search",
+   "meta tags",
+   "sitemap",
+   "mots-clés",
+   "SEO audit",
+   "improve my ranking",
+   "meta tags and structured data"
+  ]
+ },
+ {
+  "name": "marketing-social-media-strategist",
+  "dir": "social-media-strategist",
+  "summary": "Stratégie de contenu pour réseaux sociaux — calendrier éditorial, formats, engagement et KPIs par plateforme.",
+  "triggers": [
+   "réseaux sociaux",
+   "social media",
+   "Instagram",
+   "LinkedIn",
+   "TikTok",
+   "calendrier éditorial",
+   "social media strategy",
+   "content calendar",
+   "grow my audience"
+  ]
+ },
+ {
+  "name": "ultra-concise-mode",
+  "dir": "ultra-concise-mode",
+  "summary": "Force ultra-concise communication style — no filler, no pleasantries, tool-first, result-first, stop when done.",
+  "triggers": [
+   "concise mode",
+   "short mode",
+   "no filler",
+   "talk short",
+   "direct mode",
+   "blunt mode",
+   "be concise",
+   "stop explaining",
+   "short answers only"
+  ]
+ },
+ {
+  "name": "workflows",
+  "dir": "workflows",
+  "summary": "Orchestration multi-agent déterministe avec le tool natif Workflow de Claude Code. Conçoit des scripts qui fan-out, vérifient et synthétisent sur de nombreux sous-agents (pipeline, parallel, adversarial verify, judge panel, loop-until-dry).",
+  "triggers": [
+   "workflow",
+   "orchestrer des agents",
+   "fan-out",
+   "multi-agent",
+   "paralléliser des sous-agents",
+   "audit exhaustif",
+   "vérification adversariale",
+   "/workflows",
+   "run a workflow",
+   "orchestrate subagents",
+   "fan out agents in parallel"
+  ]
+ },
+ {
+  "name": "networking-dns-expert",
+  "dir": "dns-expert",
+  "summary": "Configuration et dépannage DNS incluant zones, records, DNSSEC, résolution et intégration CDN.",
+  "triggers": [
+   "DNS",
+   "zone DNS",
+   "enregistrement DNS",
+   "CNAME",
+   "A record",
+   "DNSSEC",
+   "résolution DNS",
+   "DNS records",
+   "DNS not resolving",
+   "DNSSEC setup"
+  ]
+ },
+ {
+  "name": "networking-firewall-configurator",
+  "dir": "firewall-configurator",
+  "summary": "Configuration de firewalls et règles de sécurité réseau pour iptables/nftables, pfSense, Azure NSG, AWS Security Groups et Cisco ACL.",
+  "triggers": [
+   "firewall",
+   "iptables",
+   "pfSense",
+   "NSG",
+   "Security Group",
+   "règles firewall",
+   "ports",
+   "firewall rules",
+   "iptables config",
+   "security group rules"
+  ]
+ },
+ {
+  "name": "networking-tcp-ip-troubleshooter",
+  "dir": "tcp-ip-troubleshooter",
+  "summary": "Diagnostic et résolution de problèmes réseau TCP/IP incluant latence, perte de paquets, DNS et routing.",
+  "triggers": [
+   "TCP/IP",
+   "problème réseau",
+   "latence réseau",
+   "ping",
+   "traceroute",
+   "DNS",
+   "perte de paquets",
+   "network troubleshooting",
+   "packet loss",
+   "high latency",
+   "traceroute analysis"
+  ]
+ },
+ {
+  "name": "networking-vpn-architect",
+  "dir": "vpn-architect",
+  "summary": "Conception et déploiement de VPN incluant WireGuard, OpenVPN, IPSec pour les architectures site-to-site et remote access.",
+  "triggers": [
+   "VPN",
+   "WireGuard",
+   "OpenVPN",
+   "IPSec",
+   "tunnel VPN",
+   "site-to-site",
+   "set up a VPN",
+   "WireGuard config",
+   "site-to-site tunnel"
+  ]
+ },
+ {
+  "name": "networking-wireshark-analyst",
+  "dir": "wireshark-analyst",
+  "summary": "Analyse de trafic réseau avec Wireshark incluant capture, filtres, protocoles et diagnostic réseau.",
+  "triggers": [
+   "Wireshark",
+   "capture réseau",
+   "analyse de trafic",
+   "pcap",
+   "packet capture",
+   "tcpdump",
+   "Wireshark capture",
+   "analyze a pcap",
+   "packet analysis"
+  ]
+ },
+ {
+  "name": "parenting-bedtime-routine-builder",
+  "dir": "bedtime-routine-builder",
+  "summary": "Crée une routine du coucher adaptée à l'âge de l'enfant.",
+  "triggers": [
+   "routine du soir",
+   "mon enfant ne veut pas dormir",
+   "coucher difficile",
+   "rituel du coucher",
+   "bedtime routine",
+   "child won't sleep",
+   "evening routine for kids"
+  ]
+ },
+ {
+  "name": "parenting-child-milestone-tracker",
+  "dir": "child-milestone-tracker",
+  "summary": "Suit le développement d'un enfant (moteur, langage, social, cognitif) et repère les étapes clés avec un tableau de suivi personnalisé, des activités adaptées et des signaux d'alerte clairs.",
+  "triggers": [
+   "développement de mon enfant",
+   "mon bébé de X mois",
+   "étapes bébé",
+   "quand est-ce qu'il va marcher/parler",
+   "mon enfant ne parle pas encore",
+   "retard de développement",
+   "child development milestones",
+   "is my child on track",
+   "developmental stages"
+  ]
+ },
+ {
+  "name": "parenting-homework-helper",
+  "dir": "homework-helper",
+  "summary": "Aide un parent à accompagner son enfant dans ses devoirs sans faire à sa place.",
+  "triggers": [
+   "devoirs",
+   "aide scolaire",
+   "mon enfant ne comprend pas",
+   "exercice de maths/français",
+   "comment expliquer",
+   "help with homework",
+   "support my child studying",
+   "homework routine"
+  ]
+ },
+ {
+  "name": "parenting-parent-self-care",
+  "dir": "parent-self-care",
+  "summary": "Aide les parents épuisés à identifier leurs besoins et trouver du temps pour eux.",
+  "triggers": [
+   "je suis épuisé en tant que parent",
+   "charge mentale",
+   "je n'ai plus de temps pour moi",
+   "parent fatigué",
+   "exhausted parent",
+   "parental burnout",
+   "time for myself as a parent"
+  ]
+ },
+ {
+  "name": "parenting-screen-time-planner",
+  "dir": "screen-time-planner",
+  "summary": "Aide à établir des règles de temps d'écran adaptées à l'âge de l'enfant.",
+  "triggers": [
+   "temps d'écran",
+   "tablette",
+   "mon enfant est toujours sur le téléphone",
+   "limite écran",
+   "screen time rules",
+   "limit device time",
+   "kids and screens"
+  ]
+ },
+ {
+  "name": "productivity-decision-matrix",
+  "dir": "decision-matrix",
+  "summary": "Aide à prendre une décision complexe en structurant les options et critères.",
+  "triggers": [
+   "je ne sais pas quoi choisir",
+   "avantages inconvénients",
+   "comparer les options",
+   "matrice de décision",
+   "quel choix faire",
+   "help me decide",
+   "weighted decision matrix",
+   "compare options"
+  ]
+ },
+ {
+  "name": "productivity-habit-tracker",
+  "dir": "habit-tracker",
+  "summary": "Aide à mettre en place et suivre des habitudes avec un système structuré, des outils de suivi copiables et des critères d'ajustement.",
+  "triggers": [
+   "nouvelle habitude",
+   "routine",
+   "je veux commencer à",
+   "habit tracker",
+   "suivi d'habitudes",
+   "discipline",
+   "build a habit",
+   "habit tracking",
+   "stick to a routine"
+  ]
+ },
+ {
+  "name": "productivity-incident-postmortem-guide",
+  "dir": "incident-postmortem-guide",
+  "summary": "Rédaction de post-mortems techniques après un incident — timeline, analyse des causes racines, actions correctives et leçons apprises.",
+  "triggers": [
+   "post-mortem",
+   "postmortem",
+   "incident report",
+   "retour d'expérience",
+   "RCA",
+   "root cause analysis",
+   "blameless postmortem",
+   "analyse de panne",
+   "write a postmortem",
+   "blameless incident review"
+  ]
+ },
+ {
+  "name": "productivity-meeting-summarizer",
+  "dir": "meeting-summarizer",
+  "summary": "Résume une réunion avec décisions, actions et prochaines étapes.",
+  "triggers": [
+   "résume la réunion",
+   "compte-rendu",
+   "meeting notes",
+   "qu'est-ce qu'on a décidé",
+   "PV de réunion",
+   "summarize this meeting",
+   "action items from a call"
+  ]
+ },
+ {
+  "name": "productivity-project-kickstart",
+  "dir": "project-kickstart",
+  "summary": "Structure le lancement d'un projet avec objectifs, livrables, étapes et risques.",
+  "triggers": [
+   "je lance un projet",
+   "nouveau projet",
+   "par où commencer",
+   "plan de projet",
+   "brief projet",
+   "cahier des charges",
+   "kick off a project",
+   "project charter",
+   "scope and deliverables"
+  ]
+ },
+ {
+  "name": "productivity-weekly-planner",
+  "dir": "weekly-planner",
+  "summary": "Organise une semaine avec priorités, blocs de temps et objectifs.",
+  "triggers": [
+   "planifier ma semaine",
+   "organiser ma semaine",
+   "to-do list",
+   "planning hebdomadaire",
+   "quoi faire cette semaine",
+   "plan my week",
+   "weekly priorities",
+   "time blocking"
+  ]
+ },
+ {
+  "name": "prompt-chain-of-thought-designer",
+  "dir": "chain-of-thought-designer",
+  "summary": "Conçoit des prompts avec raisonnement en chaîne pour des tâches complexes nécessitant de la logique multi-étapes.",
+  "triggers": [
+   "chain of thought",
+   "raisonnement étape par étape",
+   "prompt logique",
+   "tâche complexe",
+   "décomposer le raisonnement",
+   "chain of thought prompt",
+   "step-by-step reasoning prompt",
+   "make the model reason"
+  ]
+ },
+ {
+  "name": "prompt-debugger",
+  "dir": "debugger",
+  "summary": "Diagnostique pourquoi un prompt produit des résultats indésirables et propose des corrections ciblées.",
+  "triggers": [
+   "mon prompt hallucine",
+   "le LLM ignore mes instructions",
+   "résultat incorrect",
+   "format non respecté",
+   "my prompt doesn't work",
+   "debug a prompt",
+   "wrong model output"
+  ]
+ },
+ {
+  "name": "prompt-mega-prompt-builder",
+  "dir": "mega-prompt-builder",
+  "summary": "Construit un mega-prompt complet et structuré à partir d'un objectif simple.",
+  "triggers": [
+   "crée un prompt pour",
+   "mega prompt",
+   "prompt complet",
+   "construis un prompt",
+   "super prompt",
+   "build a full prompt",
+   "write a prompt for me"
+  ]
+ },
+ {
+  "name": "prompt-optimizer",
+  "dir": "optimizer",
+  "summary": "Diagnostic et amélioration d'un prompt existant qui ne donne pas les résultats attendus — identification de la cause, réécriture ciblée et comparaison avant/après. Pour apprendre à écrire un prompt depuis zéro, voir dev-prompt-engineering-pro.",
+  "triggers": [
+   "améliore mon prompt",
+   "optimise ce prompt",
+   "mon prompt ne marche pas",
+   "pourquoi ce prompt échoue",
+   "réécris ce prompt",
+   "improve my prompt",
+   "optimize this prompt",
+   "better results from the model"
+  ]
+ },
+ {
+  "name": "prompt-system-prompt-architect",
+  "dir": "system-prompt-architect",
+  "summary": "Conçoit des system prompts robustes pour applications, agents IA ou chatbots personnalisés.",
+  "triggers": [
+   "system prompt",
+   "instructions système",
+   "custom GPT",
+   "agent IA",
+   "chatbot",
+   "persona IA",
+   "instructions for my chatbot",
+   "agent persona prompt"
+  ]
+ },
+ {
+  "name": "prompt-translator",
+  "dir": "translator",
+  "summary": "Adapte un prompt d'un modèle/plateforme à un autre en préservant l'intention.",
+  "triggers": [
+   "adapter pour Claude",
+   "convertir de GPT",
+   "porter ce prompt",
+   "prompt Midjourney",
+   "adapt a prompt to another model",
+   "port a prompt",
+   "same prompt for GPT and Claude"
+  ]
+ },
+ {
+  "name": "psy-addiction-awareness-log",
+  "dir": "addiction-awareness-log",
+  "summary": "Aide à observer et suivre un comportement addictif (substances, écrans, jeux, alimentation) sans juger ni diagnostiquer.",
+  "triggers": [
+   "je fume trop",
+   "j'arrête pas de scroller",
+   "addiction",
+   "je bois trop",
+   "jeux d'argent",
+   "je n'arrive pas à m'arrêter",
+   "addiction log",
+   "track a compulsive habit",
+   "screen or substance use log"
+  ]
+ },
+ {
+  "name": "psy-anxiety-debrief",
+  "dir": "anxiety-debrief",
+  "summary": "Débriefe un épisode d'anxiété, de panique ou de stress intense et aide à en extraire des observations utiles pour mieux se connaître.",
+  "triggers": [
+   "j'ai eu une crise d'angoisse",
+   "j'ai paniqué",
+   "mon cœur battait très fort",
+   "j'ai eu du mal à respirer",
+   "j'étais paralysé",
+   "j'ai failli m'évanouir",
+   "je me suis senti hors de moi",
+   "anxiety attack debrief",
+   "panic episode",
+   "I felt very anxious"
+  ]
+ },
+ {
+  "name": "psy-breathing-exercise-guide",
+  "dir": "breathing-exercise-guide",
+  "summary": "Guide des exercices de respiration pour calmer le stress, l'anxiété ou une montée de panique.",
+  "triggers": [
+   "exercice de respiration",
+   "je veux me calmer",
+   "technique de relaxation",
+   "cohérence cardiaque",
+   "respiration carrée",
+   "j'ai besoin de me poser",
+   "breathing exercise",
+   "calm down now",
+   "box breathing"
+  ]
+ },
+ {
+  "name": "psy-burnout-assessment",
+  "dir": "burnout-assessment",
+  "summary": "Évalue les signes d'épuisement professionnel ou personnel et aide à structurer un plan d'action.",
+  "triggers": [
+   "je suis épuisé",
+   "burnout",
+   "je n'en peux plus du travail",
+   "je suis vidé",
+   "surcharge",
+   "je craque",
+   "am I burning out",
+   "burnout signs",
+   "work exhaustion"
+  ]
+ },
+ {
+  "name": "psy-cbt-thought-record",
+  "dir": "cbt-thought-record",
+  "summary": "Crée une fiche TCC pour examiner une pensée difficile, sans remplacer une psychothérapie.",
+  "triggers": [
+   "je n'arrête pas de penser que…",
+   "j'ai peur que…",
+   "je me sens coupable",
+   "et si tout allait mal",
+   "je rumine",
+   "CBT thought record",
+   "challenge a negative thought",
+   "cognitive distortions"
+  ]
+ },
+ {
+  "name": "psy-crisis-escalation",
+  "dir": "crisis-escalation",
+  "summary": "Détecte les signes de crise psychique et oriente vers une aide humaine immédiate.",
+  "triggers": [
+   "je veux mourir",
+   "je me fais du mal",
+   "je ne vois pas d'issue",
+   "j'ai des pensées noires",
+   "je perds le contrôle",
+   "mental health crisis",
+   "I need help now",
+   "suicidal thoughts support"
+  ]
+ },
+ {
+  "name": "psy-emotional-checkin",
+  "dir": "emotional-checkin",
+  "summary": "Fait un point émotionnel bref, bienveillant et structuré sans poser de diagnostic.",
+  "triggers": [
+   "je me sens mal",
+   "je suis stressé",
+   "j'en ai marre",
+   "je suis à bout",
+   "je me sens vide",
+   "je suis irritable",
+   "emotional check-in",
+   "how am I feeling",
+   "name my emotions"
+  ]
+ },
+ {
+  "name": "psy-grief-support",
+  "dir": "grief-support",
+  "summary": "Accompagne le deuil ou une perte significative avec écoute structurée, validation émotionnelle et orientation vers du soutien professionnel quand nécessaire.",
+  "triggers": [
+   "j'ai perdu quelqu'un",
+   "décès",
+   "deuil",
+   "il/elle est mort(e)",
+   "je n'arrive pas à faire mon deuil",
+   "la perte de",
+   "grief support",
+   "I lost someone",
+   "coping with loss"
+  ]
+ },
+ {
+  "name": "psy-med-side-effect-mood-log",
+  "dir": "med-side-effect-mood-log",
+  "summary": "Suit l'humeur, le sommeil, l'appétit et les effets secondaires possibles d'un traitement psychiatrique sans donner de consigne médicale.",
+  "triggers": [
+   "depuis que je prends…",
+   "effets secondaires antidépresseur",
+   "mon traitement me fait…",
+   "je dors mal depuis le médicament",
+   "psychiatric medication log",
+   "mood and side effects",
+   "treatment follow-up log"
+  ]
+ },
+ {
+  "name": "psy-psychiatry-visit-prep",
+  "dir": "psychiatry-visit-prep",
+  "summary": "Prépare un rendez-vous chez le psychiatre avec symptômes, chronologie, traitements et questions prioritaires.",
+  "triggers": [
+   "rendez-vous psychiatre",
+   "je vois mon psy(chiatre)",
+   "consultation psychiatrique",
+   "préparer mon rdv psy",
+   "prepare for a psychiatrist appointment",
+   "symptoms timeline for psychiatry",
+   "medication questions"
+  ]
+ },
+ {
+  "name": "psy-psychology-visit-prep",
+  "dir": "psychology-visit-prep",
+  "summary": "Prépare un premier rendez-vous ou une séance chez le psychologue avec objectifs, difficultés et thèmes à aborder.",
+  "triggers": [
+   "rendez-vous psychologue",
+   "première séance psy",
+   "je commence une thérapie",
+   "je ne sais pas quoi dire au psy",
+   "prepare for therapy session",
+   "first session with a psychologist",
+   "what to bring up in therapy"
+  ]
+ },
+ {
+  "name": "psy-therapy-journal",
+  "dir": "therapy-journal",
+  "summary": "Transforme une expérience émotionnelle ou relationnelle en journal structuré utile pour une thérapie ou un suivi personnel.",
+  "triggers": [
+   "j'ai vécu quelque chose de difficile",
+   "je veux écrire ce que je ressens",
+   "journal thérapie",
+   "préparer ma séance",
+   "therapy journal",
+   "journal an emotional experience",
+   "notes for my therapist"
+  ]
+ },
+ {
+  "name": "security-api-security-hardener",
+  "dir": "api-security-hardener",
+  "summary": "Durcissement de la sécurité des APIs — rate limiting, validation d'entrée, headers de sécurité, CORS, protection contre les attaques courantes.",
+  "triggers": [
+   "sécurité API",
+   "rate limiting",
+   "headers sécurité",
+   "CORS",
+   "API hardening",
+   "protection API",
+   "OWASP API",
+   "secure my API",
+   "API security headers",
+   "input validation and CORS"
+  ]
+ },
+ {
+  "name": "security-compliance-checker",
+  "dir": "compliance-checker",
+  "summary": "Vérification de conformité sécurité incluant ISO 27001, SOC 2, HIPAA, NIST et audit trail.",
+  "triggers": [
+   "ISO 27001",
+   "SOC 2",
+   "HIPAA",
+   "NIST",
+   "conformité sécurité",
+   "audit sécurité",
+   "compliance",
+   "ISO 27001 compliance",
+   "SOC 2 readiness",
+   "security audit trail"
+  ]
+ },
+ {
+  "name": "security-dependency-audit",
+  "dir": "dependency-audit",
+  "summary": "Audit de sécurité des dépendances — détection de vulnérabilités connues, mises à jour critiques et gestion du cycle de vie des packages.",
+  "triggers": [
+   "audit dépendances",
+   "vulnérabilité npm",
+   "CVE",
+   "dépendance vulnérable",
+   "npm audit",
+   "dotnet audit",
+   "supply chain security",
+   "dependabot",
+   "dependency vulnerabilities",
+   "npm audit findings",
+   "outdated packages with CVEs"
+  ]
+ },
+ {
+  "name": "security-incident-response-plan",
+  "dir": "incident-response-plan",
+  "summary": "Plan de réponse aux incidents de sécurité — préparation, détection, containment, éradication, recovery et lessons learned.",
+  "triggers": [
+   "incident response",
+   "plan de réponse",
+   "breach",
+   "compromission",
+   "réponse à incident",
+   "CSIRT",
+   "incident response plan",
+   "we got breached",
+   "containment and recovery"
+  ]
+ },
+ {
+  "name": "security-security-audit-automation",
+  "dir": "security-audit-automation",
+  "summary": "Automatisation d'audits de sécurité incluant scanning, reporting, intégration CI/CD et remediation tracking.",
+  "triggers": [
+   "audit automatisé",
+   "security scanning",
+   "SAST",
+   "DAST",
+   "Trivy",
+   "Snyk",
+   "audit CI/CD",
+   "automate security scans",
+   "security in CI/CD",
+   "continuous security audit"
+  ]
+ },
+ {
+  "name": "security-soc-analyst-guide",
+  "dir": "soc-analyst-guide",
+  "summary": "Guide pour analyste SOC — triage d'alertes, investigation, SIEM, indicateurs de compromission et playbooks de réponse.",
+  "triggers": [
+   "SOC",
+   "analyste SOC",
+   "SIEM",
+   "IoC",
+   "incident de sécurité",
+   "triage sécurité",
+   "SOC alert triage",
+   "SIEM investigation",
+   "indicators of compromise"
+  ]
+ },
+ {
+  "name": "security-threat-modeling",
+  "dir": "threat-modeling",
+  "summary": "Modélisation des menaces pour applications et systèmes — identification des surfaces d'attaque, classification STRIDE, arbres d'attaque, scoring DREAD/CVSS et stratégies de mitigation priorisées.",
+  "triggers": [
+   "threat modeling",
+   "modélisation des menaces",
+   "surface d'attaque",
+   "STRIDE",
+   "risques de sécurité",
+   "analyse de menaces",
+   "DREAD",
+   "STRIDE analysis",
+   "attack surface review"
+  ]
+ },
+ {
+  "name": "security-zero-trust-architect",
+  "dir": "zero-trust-architect",
+  "summary": "Architecture Zero Trust — never trust always verify, micro-segmentation réseau, approche identity-centric et accès conditionnel.",
+  "triggers": [
+   "Zero Trust",
+   "zero trust architecture",
+   "never trust",
+   "micro-segmentation",
+   "BeyondCorp"
+  ]
+ },
+ {
+  "name": "social-boundary-setter",
+  "dir": "boundary-setter",
+  "summary": "Aide à poser des limites claires dans les relations personnelles ou professionnelles.",
+  "triggers": [
+   "poser des limites",
+   "dire non",
+   "je n'ose pas refuser",
+   "trop sollicité",
+   "envahissant",
+   "set boundaries",
+   "say no politely",
+   "protect my time"
+  ]
+ },
+ {
+  "name": "social-conflict-resolver",
+  "dir": "conflict-resolver",
+  "summary": "Aide à analyser et résoudre un conflit interpersonnel avec méthode structurée.",
+  "triggers": [
+   "conflit",
+   "dispute",
+   "on ne s'entend plus",
+   "désaccord",
+   "problème avec quelqu'un",
+   "resolve a conflict",
+   "we keep arguing",
+   "interpersonal conflict"
+  ]
+ },
+ {
+  "name": "social-difficult-conversation-prep",
+  "dir": "difficult-conversation-prep",
+  "summary": "Prépare une conversation difficile (conflit, annonce, confrontation) avec structure et formulations.",
+  "triggers": [
+   "conversation difficile",
+   "comment dire à",
+   "je dois annoncer",
+   "confronter",
+   "aborder un sujet délicat",
+   "difficult conversation",
+   "how do I tell them",
+   "confront someone"
+  ]
+ },
+ {
+  "name": "social-feedback-giver",
+  "dir": "feedback-giver",
+  "summary": "Aide à formuler un feedback constructif (positif ou négatif) de manière claire et bienveillante.",
+  "triggers": [
+   "donner un feedback",
+   "comment dire que",
+   "critique constructive",
+   "évaluation",
+   "dire ce qui ne va pas",
+   "give feedback",
+   "constructive criticism",
+   "feedback to a colleague"
+  ]
+ },
+ {
+  "name": "social-networking-script",
+  "dir": "networking-script",
+  "summary": "Prépare des scripts de networking pour événements, LinkedIn, emails de premier contact ou présentations.",
+  "triggers": [
+   "networking",
+   "me présenter",
+   "pitch",
+   "premier contact",
+   "événement pro",
+   "elevator pitch",
+   "networking script",
+   "cold outreach message",
+   "introduce myself at an event"
+  ]
+ },
+ {
+  "name": "testing-api-testing-expert",
+  "dir": "api-testing-expert",
+  "summary": "Tests d'API REST et GraphQL avec les outils majeurs du marché, incluant le contract testing, l'automatisation CI/CD et les tests de performance.",
+  "triggers": [
+   "test API",
+   "Postman",
+   "Newman",
+   "REST Assured",
+   "contract testing",
+   "Pact",
+   "API testing",
+   "Postman or REST Assured tests"
+  ]
+ },
+ {
+  "name": "testing-chaos-engineering-guide",
+  "dir": "chaos-engineering-guide",
+  "summary": "Principes et outils de chaos engineering pour tester la résilience des systèmes distribués, incluant fault injection, game days, blast radius, et intégration CI/CD.",
+  "triggers": [
+   "chaos engineering",
+   "Chaos Monkey",
+   "fault injection",
+   "résilience",
+   "Litmus",
+   "game day",
+   "test system resilience"
+  ]
+ },
+ {
+  "name": "testing-cypress-e2e-guide",
+  "dir": "cypress-e2e-guide",
+  "summary": "Tests end-to-end avec Cypress, couvrant le setup, les commandes personnalisées, les fixtures, l'interception réseau et l'intégration CI.",
+  "triggers": [
+   "Cypress",
+   "test e2e",
+   "end-to-end Cypress",
+   "cy.get",
+   "cypress.config",
+   "Cypress tests",
+   "end-to-end testing",
+   "intercept network in tests"
+  ]
+ },
+ {
+  "name": "testing-mock-designer",
+  "dir": "mock-designer",
+  "summary": "Conception de mocks, stubs et fakes pour les tests unitaires et d'intégration avec les principaux frameworks de mocking.",
+  "triggers": [
+   "mock",
+   "stub",
+   "fake",
+   "Moq",
+   "NSubstitute",
+   "Mockito",
+   "jest.mock",
+   "test double",
+   "mock a dependency",
+   "stubs and fakes",
+   "test doubles"
+  ]
+ },
+ {
+  "name": "testing-selenium-guide",
+  "dir": "selenium-guide",
+  "summary": "Automatisation de tests avec Selenium WebDriver, couvrant les locators, les waits, le Page Object Model et Selenium Grid.",
+  "triggers": [
+   "Selenium",
+   "WebDriver",
+   "test automatisé",
+   "Page Object Model",
+   "Selenium Grid",
+   "flaky UI tests"
+  ]
+ },
+ {
+  "name": "testing-test-strategy-planner",
+  "dir": "test-strategy-planner",
+  "summary": "Planification de stratégie de test incluant la pyramide de tests, les quadrants de tests, la couverture et l'analyse de risques.",
+  "triggers": [
+   "stratégie de test",
+   "pyramide de tests",
+   "test plan",
+   "couverture de tests",
+   "risk-based testing",
+   "test strategy",
+   "testing pyramid",
+   "what should we test"
+  ]
+ },
+ {
+  "name": "travel-budget",
+  "dir": "budget",
+  "summary": "Estime et planifie le budget d'un voyage avec détail par poste de dépense.",
+  "triggers": [
+   "budget voyage",
+   "combien coûte un voyage à",
+   "estimer les frais",
+   "voyage pas cher",
+   "trip budget",
+   "how much will this trip cost",
+   "travel expenses estimate"
+  ]
+ },
+ {
+  "name": "travel-local-phrase-book",
+  "dir": "local-phrase-book",
+  "summary": "Génère un mini guide de phrases essentielles dans la langue locale d'une destination.",
+  "triggers": [
+   "phrases utiles en",
+   "comment dire en",
+   "vocabulaire voyage",
+   "expressions locales",
+   "useful phrases",
+   "basic local language",
+   "phrasebook for my trip"
+  ]
+ },
+ {
+  "name": "travel-packing-checklist",
+  "dir": "packing-checklist",
+  "summary": "Génère une checklist de voyage personnalisée selon la destination, la durée et le type de voyage.",
+  "triggers": [
+   "quoi emmener",
+   "valise",
+   "checklist voyage",
+   "je pars en",
+   "liste de voyage",
+   "packing list",
+   "what to pack",
+   "travel checklist"
+  ]
+ },
+ {
+  "name": "travel-trip-planner",
+  "dir": "trip-planner",
+  "summary": "Planifie un voyage complet avec itinéraire, activités, logistique et budget.",
+  "triggers": [
+   "planifier un voyage",
+   "itinéraire",
+   "je pars à",
+   "quoi faire à",
+   "voyage à",
+   "plan a trip",
+   "itinerary",
+   "things to do in"
+  ]
+ },
+ {
+  "name": "travel-visa-checker",
+  "dir": "visa-checker",
+  "summary": "Aide à vérifier les conditions de visa et documents nécessaires pour un voyage.",
+  "triggers": [
+   "visa",
+   "ai-je besoin d'un visa",
+   "documents voyage",
+   "passeport",
+   "do I need a visa",
+   "visa requirements",
+   "entry documents"
+  ]
+ },
+ {
+  "name": "writing-blog-post-writer",
+  "dir": "blog-post-writer",
+  "summary": "Structure et rédige un article de blog optimisé et engageant.",
+  "triggers": [
+   "écrire un article",
+   "blog post",
+   "rédiger un article",
+   "contenu pour mon blog",
+   "article de blog",
+   "write a blog post",
+   "article outline",
+   "blog content"
+  ]
+ },
+ {
+  "name": "writing-changelog-writer",
+  "dir": "changelog-writer",
+  "summary": "Génération de changelogs structurés depuis des commits Git — format Keep a Changelog, Conventional Commits, notes de release.",
+  "triggers": [
+   "changelog",
+   "notes de release",
+   "release notes",
+   "historique des changements",
+   "CHANGELOG.md",
+   "version log",
+   "write a changelog",
+   "conventional commits summary"
+  ]
+ },
+ {
+  "name": "writing-content-repurposer",
+  "dir": "content-repurposer",
+  "summary": "Transforme un contenu existant en plusieurs formats adaptés à différentes plateformes.",
+  "triggers": [
+   "transformer en post",
+   "recycler mon contenu",
+   "adapter pour LinkedIn",
+   "thread Twitter",
+   "résumé pour Instagram",
+   "repurpose this content",
+   "turn a post into a thread",
+   "adapt content per platform"
+  ]
+ },
+ {
+  "name": "writing-copywriting-assistant",
+  "dir": "copywriting-assistant",
+  "summary": "Aide à rédiger du contenu marketing persuasif (landing page, pub, réseaux sociaux, slogan).",
+  "triggers": [
+   "copywriting",
+   "texte de vente",
+   "landing page",
+   "accroche",
+   "pub",
+   "post Instagram",
+   "slogan",
+   "description produit",
+   "write marketing copy",
+   "landing page copy",
+   "ad headline"
+  ]
+ },
+ {
+  "name": "writing-email-drafter",
+  "dir": "email-drafter",
+  "summary": "Rédige des emails professionnels ou personnels adaptés au contexte et à l'objectif.",
+  "triggers": [
+   "écrire un email",
+   "rédiger un mail",
+   "comment formuler",
+   "email professionnel",
+   "répondre à ce mail",
+   "draft an email",
+   "write a professional email",
+   "reply to this message"
+  ]
+ },
+ {
+  "name": "writing-proofreader-fr",
+  "dir": "proofreader-fr",
+  "summary": "Corrige et améliore un texte en français (grammaire, style, clarté, ton).",
+  "triggers": [
+   "corrige mon texte",
+   "relecture",
+   "fautes d'orthographe",
+   "améliore le style",
+   "est-ce que c'est bien écrit",
+   "proofread my French text",
+   "fix grammar in French",
+   "improve French style"
+  ]
+ }
+]

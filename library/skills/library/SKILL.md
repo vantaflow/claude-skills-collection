@@ -12,8 +12,8 @@ La collection est sur le disque, hors du contexte. Ce skill trouve le bon guide 
    ```bash
    node "${CLAUDE_SKILL_DIR}/find.mjs" "sql server requête lente"
    ```
-   Au plus 5 résultats : nom, résumé, chemin du `SKILL.md`.
-3. **Lire** avec Read le `SKILL.md` du résultat qui correspond vraiment, puis suivre ses étapes. Un seul suffit en général ; deux si la demande couvre deux domaines.
+   Au plus 5 résultats : nom, résumé, chemin du guide.
+3. **Lire** avec Read le guide du résultat qui correspond vraiment, puis suivre ses étapes. Un seul suffit en général ; deux si la demande couvre deux domaines.
 4. **Dire en une ligne** quel guide est utilisé.
 
 Aucun résultat pertinent : reformuler une fois avec d'autres mots, puis faire la tâche sans guide.
