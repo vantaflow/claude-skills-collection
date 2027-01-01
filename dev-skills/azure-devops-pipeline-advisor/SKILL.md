@@ -51,7 +51,9 @@ variables:
   - name: buildConfiguration
     value: Release
   - name: dotnetVersion
-    value: '8.0.x'
+    value: '10.0.x'
+  - name: NUGET_PACKAGES        # lu par dotnet restore et par Cache@2
+    value: $(Pipeline.Workspace)/.nuget/packages
 
 stages:
   - stage: Build
@@ -86,6 +88,13 @@ stages:
             inputs:
               summaryFileLocation: '$(Agent.TempDirectory)/TestResults/**/coverage.cobertura.xml'
 
+          - task: DotNetCoreCLI@2       # produit le .zip que le déploiement attend
+            displayName: Publish
+            inputs:
+              command: publish
+              publishWebProjects: true
+              arguments: '-c $(buildConfiguration) --no-build -o $(Build.ArtifactStagingDirectory)'
+
           - task: PublishBuildArtifacts@1
             inputs:
               PathtoPublish: '$(Build.ArtifactStagingDirectory)'
@@ -94,7 +103,8 @@ stages:
   - stage: DeployDev
     displayName: Deploy → Dev
     dependsOn: Build
-    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    # release/* doit passer aussi : si Dev est sauté, Staging et Production le sont également
+    condition: and(succeeded(), or(eq(variables['Build.SourceBranch'], 'refs/heads/main'), startsWith(variables['Build.SourceBranch'], 'refs/heads/release/')))
     jobs:
       - deployment: DeployDev
         environment: dev
@@ -154,15 +164,17 @@ steps:
   - task: AzureWebApp@1
     inputs:
       azureSubscription: 'sc-myapp-${{ parameters.environment }}'
+      appType: webAppLinux       # obligatoire ; webApp pour un App Service Windows
       appName: 'myapp-${{ parameters.environment }}'
       package: '$(Pipeline.Workspace)/drop/**/*.zip'
-      deploymentMethod: zipDeploy
 
   - script: |
       for i in 1 2 3; do
-        curl -sf https://myapp-${{ parameters.environment }}.azurewebsites.net/health && break
+        curl -sf https://myapp-${{ parameters.environment }}.azurewebsites.net/health && exit 0
         echo "Retry $i..." && sleep 10
       done
+      echo "Health check en échec" >&2
+      exit 1                     # sans lui, l'étape reste verte même si l'app ne répond pas
     displayName: Health check (${{ parameters.environment }})
 ```
 
@@ -178,7 +190,7 @@ parameters:
     default: '**/*Tests.csproj'
   - name: dotnetVersion
     type: string
-    default: '8.0.x'
+    default: '10.0.x'
 
 jobs:
   - job: Build
@@ -186,14 +198,35 @@ jobs:
       - task: UseDotNet@2
         inputs:
           version: ${{ parameters.dotnetVersion }}
-      - script: dotnet restore ${{ parameters.projects }} --locked-mode
-      - script: dotnet build ${{ parameters.projects }} -c Release --no-restore
-      - script: dotnet test ${{ parameters.testProjects }} -c Release --no-build
+      # La commande dotnet ne développe pas '**/*.csproj' : la tâche DotNetCoreCLI, si
+      - task: DotNetCoreCLI@2
+        inputs:
+          command: restore
+          projects: ${{ parameters.projects }}
+          restoreArguments: --locked-mode
+      - task: DotNetCoreCLI@2
+        inputs:
+          command: build
+          projects: ${{ parameters.projects }}
+          arguments: -c Release --no-restore
+      - task: DotNetCoreCLI@2
+        inputs:
+          command: test
+          projects: ${{ parameters.testProjects }}
+          arguments: -c Release --no-build
 ```
 
 ---
 
 ## Cache des dépendances (gains typiques : 40–70 %)
+
+Ces variables n'existent pas d'office : les déclarer, sinon `Cache@2` n'a aucun dossier à garder.
+
+```yaml
+variables:
+  NUGET_PACKAGES: $(Pipeline.Workspace)/.nuget/packages
+  npm_config_cache: $(Pipeline.Workspace)/.npm
+```
 
 ```yaml
 # NuGet
@@ -247,10 +280,10 @@ jobs:
   ```yaml
   strategy:
     matrix:
-      dotnet8:
-        dotnetVersion: '8.0.x'
-      dotnet9:
-        dotnetVersion: '9.0.x'
+      dotnet10:
+        dotnetVersion: '10.0.x'
+      dotnet11:
+        dotnetVersion: '11.0.x'
   ```
 - **Conditional variable groups** par environnement pour isoler les configurations :
   ```yaml

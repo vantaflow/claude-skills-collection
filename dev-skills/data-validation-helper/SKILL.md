@@ -16,7 +16,7 @@ description: Validation et qualité des données dans les pipelines. Se déclenc
 
 **JSON Schema (API REST) :**
 ```python
-from jsonschema import validate, ValidationError
+from jsonschema import FormatChecker, ValidationError, validate
 
 schema = {
     "type": "object",
@@ -29,7 +29,8 @@ schema = {
 }
 
 try:
-    validate(instance=payload, schema=schema)
+    # Sans format_checker, "format": "email" n'est pas contrôlé
+    validate(instance=payload, schema=schema, format_checker=FormatChecker())
 except ValidationError as e:
     raise ValueError(f"Payload invalide : {e.message}")
 ```
@@ -54,7 +55,7 @@ class Transaction(BaseModel):
 
 **Pandera (DataFrames) :**
 ```python
-import pandera as pa
+import pandera.pandas as pa
 
 schema = pa.DataFrameSchema({
     "user_id": pa.Column(int,  nullable=False),
@@ -82,7 +83,7 @@ validated_df = schema.validate(df, lazy=True)  # lazy=True collecte toutes les e
 | SQL/dbt                    | **dbt tests**              | natif dans le DAG, zéro overhead          |
 | DataFrame Python           | **pandera**                | typage fort, intégration pytest           |
 | Pipeline de données riche  | **Great Expectations**     | data docs, checkpoints réutilisables      |
-| Déclaratif simple          | **Soda Core**              | SodaCL lisible par les non-développeurs   |
+| Déclaratif simple          | **Soda Core**              | contrats YAML lisibles par les non-développeurs (v4 ; SodaCL = v3) |
 | Kafka / Avro               | **Confluent Schema Registry** | enforcement côté broker               |
 
 **dbt schema.yml :**
@@ -91,33 +92,37 @@ models:
   - name: transactions
     columns:
       - name: id
-        tests: [not_null, unique]
+        data_tests: [not_null, unique]
       - name: status
-        tests:
+        data_tests:
           - accepted_values:
-              values: ["pending", "done", "failed"]
+              arguments:          # dbt 1.10.5+ ; avant, les paramètres se mettent directement sous le test
+                values: ["pending", "done", "failed"]
       - name: user_id
-        tests:
+        data_tests:
           - relationships:
-              to: ref('users')
-              field: id
+              arguments:
+                to: ref('users')
+                field: id
 ```
 
-**Great Expectations — checkpoint minimal :**
+**Great Expectations (GX Core 1.x) — validation minimale :**
 ```python
 import great_expectations as gx
+import great_expectations.expectations as gxe
 
 context = gx.get_context()
-batch = context.sources.pandas_default.read_dataframe(df)
-suite  = context.add_expectation_suite("transactions_suite")
+batch = context.data_sources.pandas_default.read_dataframe(df)
 
-batch.expect_column_values_to_not_be_null("user_id")
-batch.expect_column_values_to_be_between("amount", min_value=0, max_value=1_000_000)
-batch.expect_column_values_to_be_in_set("status", ["pending","done","failed"])
+suite = gx.ExpectationSuite(name="transactions_suite", expectations=[
+    gxe.ExpectColumnValuesToNotBeNull(column="user_id"),
+    gxe.ExpectColumnValuesToBeBetween(column="amount", min_value=0, max_value=1_000_000),
+    gxe.ExpectColumnValuesToBeInSet(column="status", value_set=["pending", "done", "failed"]),
+])
 
-result = context.run_checkpoint(checkpoint_name="daily_check")
-if not result["success"]:
-    raise RuntimeError("Checkpoint GE échoué — données en quarantaine.")
+result = batch.validate(suite)
+if not result.success:
+    raise RuntimeError("Validation GX échouée — données en quarantaine.")
 ```
 
 ### 5. Tests statistiques et détection de dérive

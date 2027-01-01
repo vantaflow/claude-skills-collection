@@ -14,7 +14,9 @@ mkdir my-api && cd my-api
 npm init -y
 npm install express helmet cors morgan compression express-rate-limit
 npm install zod jsonwebtoken bcryptjs
-npm install -D typescript ts-node @types/express @types/node nodemon jest supertest
+npm install -D typescript ts-node nodemon jest ts-jest supertest \
+  @types/node @types/express @types/cors @types/morgan @types/compression \
+  @types/jsonwebtoken @types/jest @types/supertest
 ```
 
 Structure recommandée (feature-based) :
@@ -92,7 +94,7 @@ export { router };
 ### 4. Pattern controller → service
 
 ```ts
-// middleware/asyncHandler.ts
+// middleware/asyncHandler.ts — utile avec Express 4 ; Express 5 transmet seul les promesses rejetées à l'error handler
 import { RequestHandler } from 'express';
 export const asyncHandler =
   (fn: RequestHandler): RequestHandler =>
@@ -117,7 +119,8 @@ import bcrypt from 'bcryptjs';
 export const UserService = {
   async create(data: CreateUserDto) {
     const hashed = await bcrypt.hash(data.password, 12);
-    return prisma.user.create({ data: { ...data, password: hashed } });
+    // omit : sans lui, l'API renverrait le mot de passe haché au client
+    return prisma.user.create({ data: { ...data, password: hashed }, omit: { password: true } });
   },
 };
 ```
@@ -125,12 +128,12 @@ export const UserService = {
 ### 5. Validation avec Zod
 
 ```ts
-// middleware/validate.ts
-import { AnyZodObject } from 'zod';
+// middleware/validate.ts (Zod 4)
+import { flattenError, type ZodObject } from 'zod';
 import { RequestHandler } from 'express';
 
 export const validate =
-  (schema: AnyZodObject): RequestHandler =>
+  (schema: ZodObject): RequestHandler =>
   (req, _res, next) => {
     const result = schema.safeParse({
       body: req.body,
@@ -138,7 +141,7 @@ export const validate =
       query: req.query,
     });
     if (!result.success) {
-      return next({ status: 422, errors: result.error.flatten() });
+      return next({ status: 422, message: 'Données invalides', errors: flattenError(result.error) });
     }
     req.body = result.data.body;
     next();
@@ -148,7 +151,7 @@ export const validate =
 import { z } from 'zod';
 export const createUserSchema = z.object({
   body: z.object({
-    email: z.string().email(),
+    email: z.email(),
     password: z.string().min(8),
     name: z.string().min(2).max(100),
   }),
@@ -177,7 +180,8 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   const status = err instanceof AppError ? err.statusCode : err.status ?? 500;
   res.status(status).json({
     success: false,
-    message: err.message ?? 'Internal Server Error',
+    // Le message d'une erreur 500 peut révéler du SQL ou des chemins : le journaliser, ne pas l'envoyer
+    message: status < 500 ? err.message : 'Internal Server Error',
     errors: err.errors ?? undefined,
     ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
   });
@@ -188,7 +192,7 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
 
 ```ts
 // middleware/auth.ts
-import jwt from 'jsonwebtoken';
+import jwt, { type JwtPayload } from 'jsonwebtoken';
 import { RequestHandler } from 'express';
 import { AppError } from '../utils/AppError';
 
@@ -266,10 +270,10 @@ describe('POST /api/v1/users', () => {
 
 ## Anti-patterns / pièges
 
-- **try-catch dans chaque route** — utilise `asyncHandler`, sinon une exception non catchée crash le process.
+- **try-catch dans chaque route** — inutile : Express 5 passe les erreurs des handlers async à l'error handler. En Express 4, utilise `asyncHandler`, sinon une exception non catchée crash le process.
 - **Logique métier dans les routes** — non testable, non réutilisable ; toujours isoler dans un service.
 - **`app.use(express.json())` après les routes** — les routes ne verront pas le body parsé. L'ordre des middleware EST la logique.
-- **Oublier `next(err)` dans les middleware async** — une `Promise` rejetée sans `.catch(next)` ou `asyncHandler` ne déclenche pas l'error handler.
+- **Oublier `next(err)` dans les middleware async (Express 4)** — une `Promise` rejetée sans `.catch(next)` ou `asyncHandler` ne déclenche pas l'error handler.
 - **`res.send()` après `res.json()`** — double send → crash. Toujours `return res.json(...)`.
 - **Variables d'env en dur** — utiliser `dotenv` + valider avec `envalid` ou Zod au démarrage.
 - **Pas de rate limiting** — brute force triviale sans `express-rate-limit` ou un WAF upstream.
@@ -278,7 +282,7 @@ describe('POST /api/v1/users', () => {
 
 ## Bonnes pratiques 2026
 
-- **TypeScript strict** (`"strict": true`) — évite les bugs de runtime sur `req.params` / `req.query` (toujours `string`).
+- **TypeScript strict** (`"strict": true`) — évite les bugs de runtime sur `req.params` / `req.query` : jamais de nombre, et `req.query.x` peut être une chaîne, un tableau ou un objet (valider avec Zod).
 - **Versioning d'API** — préfixer `/api/v1/` dès le début, impossible à ajouter proprement après coup.
 - **Format de réponse uniforme** — `{ success, data, error, message, meta }` sur toutes les routes, y compris erreurs.
 - **Health check** — `GET /health` renvoie `{ status: "ok", uptime, db: "connected" }` pour les load balancers / k8s.

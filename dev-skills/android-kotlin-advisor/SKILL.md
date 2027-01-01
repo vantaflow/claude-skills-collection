@@ -46,9 +46,9 @@ fun LoginForm() {
 ```
 
 Checklist Compose :
-- Material 3 BOM : `implementation(platform("androidx.compose:compose-bom:2025.05.00"))`
+- Material 3 BOM : `implementation(platform("androidx.compose:compose-bom:2026.12.00"))`
 - Dynamic Color (Android 12+) : `dynamicLightColorScheme(context)`
-- Navigation : `NavHost` + `NavController`, arguments typés via `NavType`
+- Navigation : `NavHost` + `NavController`, routes typées par des classes `@Serializable` (Navigation 2.8+)
 - Éviter `LocalContext.current` profondément imbriqué → passer en paramètre
 
 ## 3. State management
@@ -100,6 +100,8 @@ object NetworkModule {
     @Provides @Singleton
     fun provideRetrofit(): Retrofit = Retrofit.Builder()
         .baseUrl(BuildConfig.BASE_URL)
+        // com.squareup.retrofit2:converter-kotlinx-serialization ; sans convertisseur, les DTO ne se lisent pas
+        .addConverterFactory(Json.asConverterFactory("application/json".toMediaType()))
         .build()
 }
 ```
@@ -173,6 +175,9 @@ val events = _events.receiveAsFlow()
 
 ```kotlin
 // Unit test ViewModel avec Turbine + MockK
+// viewModelScope a besoin d'un Dispatchers.Main de test : règle qui appelle setMain / resetMain
+@get:Rule val mainRule = MainDispatcherRule(StandardTestDispatcher())
+
 @Test fun `loading posts emits Success state`() = runTest {
     val repo = mockk<PostRepository>()
     every { repo.getPosts() } returns flowOf(listOf(Post(1, "titre")))
@@ -195,9 +200,9 @@ val events = _events.receiveAsFlow()
 
 Dépendances test :
 ```kotlin
-testImplementation("io.mockk:mockk:1.13.x")
+testImplementation("io.mockk:mockk:1.14.x")
 testImplementation("app.cash.turbine:turbine:1.x")
-testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.x")
+testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.x")
 androidTestImplementation("androidx.compose.ui:ui-test-junit4")
 ```
 
@@ -208,10 +213,10 @@ Convention plugin partagé (`build-logic/`) :
 // build-logic/src/.../AndroidFeatureConventionPlugin.kt
 class AndroidFeatureConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
+        // AGP 9+ : Kotlin est intégré, appliquer "org.jetbrains.kotlin.android" n'est plus permis
         pluginManager.apply("com.android.library")
-        pluginManager.apply("org.jetbrains.kotlin.android")
         extensions.configure<LibraryExtension> {
-            compileSdk = 35
+            compileSdk = 37
             defaultConfig.minSdk = 24
         }
     }
@@ -233,18 +238,18 @@ echo "$KEYSTORE_BASE64" | base64 -d > release.jks
 | `runBlocking` en prod | Toujours `launch` ou `async` dans un scope approprié |
 | Mutation d'état UI depuis le thread IO | Toujours `withContext(Dispatchers.Main)` ou `StateFlow` |
 | SharedPreferences dans code Compose | Migrer vers DataStore |
-| Hardcoder les URLs / clés API | `BuildConfig` + variables CI / secrets manager |
+| Hardcoder les URLs / clés API | URLs : `BuildConfig` + variables CI. Une clé mise dans `BuildConfig` reste lisible dans l'APK : un vrai secret reste côté serveur |
 | Ignorer les migrations Room | Toujours définir `Migration(oldV, newV)`, ne jamais utiliser `fallbackToDestructiveMigration()` en prod |
 | Fragment backstack manuel en Compose | Déléguer entièrement à `navigation-compose` |
 
-## Versions de référence (2026)
+## Versions de référence (au 01/01/2027 — à revérifier sur developer.android.com/build/releases et Maven Central)
 
-- Kotlin : **2.0.x**
-- AGP : **8.5.x**
-- Compose BOM : **2025.05.00**
-- `compileSdk` / `targetSdk` : **35**
+- Kotlin : **2.4.x** (2.5.0 parue en décembre 2026)
+- AGP : **9.5.x** (API 37 au maximum)
+- Compose BOM : **2026.12.00**
+- `compileSdk` : **37** ; `targetSdk` : **36** au minimum pour publier ou mettre à jour une app sur Google Play (depuis le 31/08/2026)
 - `minSdk` recommandé : **24** (Android 7.0, ~97 % devices)
-- Lifecycle / ViewModel : **2.8.x**
-- Hilt : **2.51.x**
-- Room : **2.7.x**
-- Coroutines : **1.8.x**
+- Lifecycle / ViewModel : **2.11.x**
+- Hilt : **2.61**
+- Room : **2.8.x**
+- Coroutines : **1.11.x**

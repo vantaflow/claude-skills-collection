@@ -126,7 +126,7 @@ body { background: var(--bg); color: var(--fg); }
 3. Sur mobile : `html, body { overflow-x: hidden; }` masque le symptôme mais ne corrige pas la cause — trouver l'élément coupable.
 
 ### z-index qui ne fonctionne pas
-- Un `z-index` n'a d'effet que si `position` ≠ `static`.
+- Un `z-index` n'a d'effet que si `position` ≠ `static`, ou sur un enfant direct d'un conteneur flex ou grid.
 - Tout élément avec `transform`, `opacity < 1`, `filter`, `will-change` ou `isolation:isolate` **crée un stacking context** : les z-index enfants sont confinés à ce contexte.
 - Diagnostic : inspecter l'arbre dans DevTools → onglet "Layers".
 
@@ -144,8 +144,8 @@ body { background: var(--bg); color: var(--fg); }
 
 ### height:100% sans effet
 ```css
-/* Le parent doit avoir une hauteur explicite ou être en grid/flex avec align-stretch */
-.parent { height: 400px; /* ou min-height */ }
+/* Le parent doit avoir une hauteur explicite (min-height ne suffit pas) ou être en grid/flex avec align-stretch */
+.parent { height: 400px; }
 .enfant { height: 100%; }
 ```
 

@@ -13,7 +13,7 @@ Lancer les outils automatisés pour couvrir ~30-40 % des problèmes détectables
 
 ```bash
 # axe-core CLI (Node)
-npx axe http://localhost:3000 --tags wcag2aa --reporter json > axe-report.json
+npx @axe-core/cli http://localhost:3000 --tags wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa --stdout > axe-report.json
 
 # pa11y (CI-friendly)
 npx pa11y http://localhost:3000 --standard WCAG2AA --reporter json
@@ -57,7 +57,7 @@ Checklist :
 ```
 
 Pièges fréquents :
-- Sauts de niveau de titre (`h1` → `h3`) : interdit
+- Sauts de niveau de titre (`h1` → `h3`) : à éviter (bonne pratique, pas un échec WCAG en soi)
 - Plusieurs `<main>` sans `hidden` sur les inactifs
 - `<div>` et `<span>` cliquables sans `role` ni `tabindex`
 
@@ -87,19 +87,15 @@ Pièges fréquents :
 Ratios WCAG 2.1 AA :
 | Contexte | Ratio minimum |
 |---|---|
-| Texte normal (< 18px / < 14px bold) | **4.5:1** |
-| Grand texte (≥ 18px ou ≥ 14px bold) | **3:1** |
+| Texte normal (< 24px, ou < 18,66px en gras) | **4.5:1** |
+| Grand texte (≥ 24px = 18pt, ou ≥ 18,66px = 14pt en gras) | **3:1** |
 | Composants UI, bordures de champs | **3:1** |
 | Texte décoratif / logo | exempt |
 
 Outils rapides :
-```bash
-# Vérification couleur via CLI
-npx color-contrast-checker "#ffffff" "#767676"  # retourne le ratio
-
-# Extension VS Code : axe Accessibility Linter
-# Extension Chrome : Colour Contrast Analyser
-```
+- En ligne : https://webaim.org/resources/contrastchecker/ (le paquet npm `color-contrast-checker` est une bibliothèque, sans commande)
+- Extension VS Code : axe Accessibility Linter
+- Application de bureau Windows/macOS : Colour Contrast Analyser (TPGi)
 
 Anti-pattern : transmettre une information uniquement par la couleur (ex. champ en erreur affiché uniquement en rouge sans icône ni texte).
 
@@ -159,13 +155,15 @@ Critères de validation :
       --config .pa11yci.json
 ```
 
+`.pa11yci.json` (hors de `defaults`, ces réglages sont ignorés) :
 ```json
-// .pa11yci.json
 {
-  "standard": "WCAG2AA",
-  "timeout": 30000,
-  "ignore": [],
-  "runners": ["axe"]
+  "defaults": {
+    "standard": "WCAG2AA",
+    "timeout": 30000,
+    "ignore": [],
+    "runners": ["axe"]
+  }
 }
 ```
 
@@ -193,7 +191,7 @@ Scénario minimal à tester : chargement page → navigation landmarks → rempl
 
 ## Référence critères WCAG
 
-Critères AA les plus souvent violés en pratique :
+Critères A et AA les plus souvent violés en pratique :
 - **1.1.1** Alternatives textuelles (alt, aria-label)
 - **1.3.1** Info et relations (sémantique HTML)
 - **1.4.3** Contraste (minimum)

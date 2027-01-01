@@ -50,7 +50,7 @@ dotnet ef database update NomMigrationPrecedente
 // Migration générée — toujours vérifier le SQL produit
 protected override void Up(MigrationBuilder mb)
 {
-    mb.AddColumn<string>("email_verified", "users", nullable: true);
+    mb.AddColumn<bool>("email_verified", "users", nullable: true);
     mb.CreateIndex("IX_users_email", "users", "email", unique: true);
 }
 protected override void Down(MigrationBuilder mb)
@@ -68,9 +68,10 @@ db/migration/
   V20260624_001__backfill_email.sql   # préfixe date pour éviter conflits
 ```
 ```bash
-flyway -url=jdbc:postgresql://host/db -user=x -password=y migrate
+# Mot de passe dans la variable FLYWAY_PASSWORD, pas en argument (visible dans la liste des processus)
+flyway -url=jdbc:postgresql://host/db -user=x migrate
 flyway info        # état des migrations
-flyway repair      # si checksum corrompu
+flyway repair      # réaligne les checksums : seulement après avoir vérifié pourquoi ils diffèrent
 ```
 
 ### Liquibase
@@ -111,18 +112,20 @@ Nommage : `V<YYYYMMDD>_<NNN>__<description>.sql` + script `rollback/R<YYYYMMDD>_
 Ne jamais backfiller une grande table en une seule transaction — risque de lock prolongé et timeout.
 
 ```sql
--- PostgreSQL / SQL Server : backfill par batch de 10 000 lignes
+-- PostgreSQL 11+ : backfill par batch de 10 000 lignes (à lancer hors de toute transaction)
 DO $$
 DECLARE
   last_id BIGINT := 0;
+  max_id  BIGINT;
   batch   BIGINT := 10000;
 BEGIN
-  LOOP
+  SELECT max(id) INTO max_id FROM users;
+  WHILE last_id < max_id LOOP   -- ne pas s'arrêter au premier batch vide : les id ont des trous
     UPDATE users
     SET email_verified = false
     WHERE id > last_id AND id <= last_id + batch
       AND email_verified IS NULL;
-    EXIT WHEN NOT FOUND;
+    COMMIT;                     -- sans lui, tout le bloc reste une seule transaction
     last_id := last_id + batch;
     PERFORM pg_sleep(0.1);  -- respiration entre batches
   END LOOP;
@@ -150,10 +153,11 @@ END
 ```sql
 -- Index sans lock table (peut prendre du temps, c'est voulu)
 CREATE INDEX CONCURRENTLY idx_users_email ON users(email);
--- Contrainte NOT NULL sans réécriture complète (PG 12+)
-ALTER TABLE users ALTER COLUMN email SET NOT NULL; -- rapide si CHECK déjà validé
+-- Contrainte NOT NULL sans scan bloquant (PG 12+), dans cet ordre
 ALTER TABLE users ADD CONSTRAINT chk_email_notnull CHECK (email IS NOT NULL) NOT VALID;
-ALTER TABLE users VALIDATE CONSTRAINT chk_email_notnull; -- scan en arrière-plan
+ALTER TABLE users VALIDATE CONSTRAINT chk_email_notnull; -- scan sans bloquer les écritures
+ALTER TABLE users ALTER COLUMN email SET NOT NULL;       -- immédiat : le CHECK validé évite le scan
+ALTER TABLE users DROP CONSTRAINT chk_email_notnull;
 ```
 
 ### MySQL
@@ -171,17 +175,42 @@ gh-ost --database mydb --table users \
 
 ## 6. Tester avant production
 
+**Données de staging.** Un `pg_dump prod | psql staging` copie les données personnelles telles quelles : les masquer avant l'export. Avec l'extension PostgreSQL Anonymizer, sur la base source :
+
+```sql
+ALTER DATABASE prod_db SET session_preload_libraries = 'anon';  -- puis se reconnecter
+CREATE EXTENSION IF NOT EXISTS anon CASCADE;
+SELECT anon.init();
+-- Une règle par colonne personnelle (nom, email, téléphone, adresse, IBAN, texte libre…)
+SECURITY LABEL FOR anon ON COLUMN users.last_name IS 'MASKED WITH FUNCTION anon.dummy_last_name()';
+-- Colonne UNIQUE : valeur aléatoire longue, les emails factices se répètent
+SECURITY LABEL FOR anon ON COLUMN users.email IS 'MASKED WITH FUNCTION anon.random_string(24)';
+-- Rôle masqué : il ne lit, donc n'exporte, que des valeurs masquées
+CREATE ROLE anon_dumper LOGIN PASSWORD '<mot-de-passe>';
+ALTER ROLE anon_dumper SET anon.transparent_dynamic_masking = True;
+SECURITY LABEL FOR anon ON ROLE anon_dumper IS 'MASKED';
+GRANT pg_read_all_data TO anon_dumper;
+```
+
 ```bash
-# Dump anonymisé de prod vers staging
-pg_dump prod_db | psql staging_db
-# Mesurer la durée réelle
-\timing on   -- psql
-# Détecter les locks
--- PostgreSQL
-SELECT pid, query, wait_event_type, wait_event FROM pg_stat_activity WHERE wait_event IS NOT NULL;
--- SQL Server
+# Exporter avec le rôle masqué, jamais avec un compte qui voit les vraies données
+# (--exclude-extension : pg_dump 17+ ; avant : --extension plpgsql)
+pg_dump prod_db --username anon_dumper --no-security-labels --exclude-extension="anon" --file=staging_anon.sql
+psql staging_db --file=staging_anon.sql
+# Contrôler avant d'ouvrir l'accès : aucune vraie valeur ne doit ressortir
+psql staging_db --command="SELECT last_name, email FROM users LIMIT 20"
+```
+
+Sans l'extension (service managé qui ne la propose pas, MySQL, SQL Server) : restaurer dans une base isolée, remplacer les colonnes personnelles par un script `UPDATE` versionné, contrôler, puis seulement copier vers staging.
+
+```sql
+-- Mesurer la durée réelle (psql)
+\timing on
+-- Détecter les locks — PostgreSQL
+SELECT pid, query, wait_event_type, wait_event FROM pg_stat_activity WHERE wait_event_type = 'Lock';
+-- Détecter les locks — SQL Server
 SELECT * FROM sys.dm_exec_requests WHERE blocking_session_id <> 0;
-# Valider le plan post-migration
+-- Valider le plan post-migration
 EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM users WHERE email = 'test@test.com';
 ```
 
@@ -197,8 +226,8 @@ Checklist staging :
 ## 7. Rollback strategy
 
 - **EF Core** : `dotnet ef database update <PreviousMigration>`
-- **Flyway** : écrire `U2__undo_add_email_verified.sql` (Flyway Pro) ou script manuel
-- **Liquibase** : `liquibase rollbackCount 1` ou `rollbackToDate`
+- **Flyway** : écrire `U2__undo_add_email_verified.sql` (édition payante : Teams ou Enterprise) ou script manuel
+- **Liquibase** : `liquibase rollback-count --count=1` ou `rollback-to-date`
 - **SQL brut** : script `R_<version>__rollback.sql` toujours en binôme avec le script Up
 - Snapshot DB avant migration sur prod (RDS automated backup, Azure point-in-time restore)
 

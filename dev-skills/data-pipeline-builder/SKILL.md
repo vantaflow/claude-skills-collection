@@ -41,7 +41,7 @@ Données sensibles/EDW    → ETL (transformer avant chargement)
 ```yaml
 # docker-compose snippet
 debezium:
-  image: debezium/connect:2.5
+  image: quay.io/debezium/connect:3.8   # Docker Hub n'est plus alimenté
   environment:
     BOOTSTRAP_SERVERS: kafka:9092
     GROUP_ID: debezium-group
@@ -60,6 +60,7 @@ curl -X POST http://localhost:8083/connectors -H 'Content-Type: application/json
     "database.user": "replicator",
     "database.password": "secret",
     "database.dbname": "mydb",
+    "topic.prefix": "mydb",
     "table.include.list": "public.orders",
     "plugin.name": "pgoutput"
   }
@@ -68,10 +69,12 @@ curl -X POST http://localhost:8083/connectors -H 'Content-Type: application/json
 
 ### API polling avec pagination
 ```python
+import requests
+
 def fetch_all_pages(base_url: str, headers: dict) -> list[dict]:
     results, page = [], 1
     while True:
-        r = requests.get(base_url, params={"page": page, "per_page": 100}, headers=headers)
+        r = requests.get(base_url, params={"page": page, "per_page": 100}, headers=headers, timeout=30)
         r.raise_for_status()
         data = r.json()
         if not data:
@@ -110,7 +113,7 @@ GROUP BY 1, 2, 3
 
 ```bash
 dbt run --select orders_enriched --vars '{"start_date": "2026-01-01"}'
-dbt test --select orders_enriched  # great_expectations intégré via dbt-expectations
+dbt test --select orders_enriched  # tests façon Great Expectations : paquet dbt-expectations (fork maintenu : metaplane)
 ```
 
 ### PySpark — lecture Parquet partitionné
@@ -130,6 +133,9 @@ df = (
 (
     df.write
     .mode("overwrite")
+    # Sans ce réglage (défaut : static), overwrite efface TOUTES les partitions, même celles absentes de df.
+    # En dynamic, chaque partition présente dans df est remplacée en entier : relire des jours complets.
+    .option("partitionOverwriteMode", "dynamic")
     .partitionBy("order_date")
     .parquet("s3a://datalake/processed/orders/")
 )
@@ -141,8 +147,8 @@ df = (
 
 ### Airflow DAG — pattern recommandé
 ```python
-from airflow.decorators import dag, task
-from airflow.utils.dates import days_ago
+from datetime import timedelta
+from airflow.sdk import dag, task  # Airflow 3 ; Airflow 2 (airflow.decorators) n'est plus maintenu depuis avril 2026
 from pendulum import datetime
 
 @dag(
@@ -170,7 +176,7 @@ def orders_pipeline():
 
     extract_result = extract()
     transform_result = transform(extract_result)
-    validate()  # déclenché après transform
+    transform_result >> validate()  # sans >>, validate tournerait en parallèle
 
 orders_pipeline()
 ```
@@ -188,19 +194,21 @@ orders_pipeline()
 Ne pas valider uniquement en fin de pipeline — insérer les checks à chaque étape.
 
 ```python
-# Avec Great Expectations
+# Avec Great Expectations (GX Core 1.x)
 import great_expectations as gx
+import great_expectations.expectations as gxe
 
 context = gx.get_context()
-batch = context.sources.pandas_default.read_dataframe(df)
+batch = context.data_sources.pandas_default.read_dataframe(df)
 
-suite = context.add_expectation_suite("orders_suite")
-batch.expect_column_values_to_not_be_null("order_id")
-batch.expect_column_values_to_be_between("total_amount", min_value=0, max_value=1_000_000)
-batch.expect_column_values_to_be_unique("order_id")
+suite = gx.ExpectationSuite(name="orders_suite", expectations=[
+    gxe.ExpectColumnValuesToNotBeNull(column="order_id"),
+    gxe.ExpectColumnValuesToBeBetween(column="total_amount", min_value=0, max_value=1_000_000),
+    gxe.ExpectColumnValuesToBeUnique(column="order_id"),
+])
 
-results = context.run_checkpoint("orders_checkpoint")
-if not results["success"]:
+results = batch.validate(suite)
+if not results.success:
     raise ValueError(f"Data quality failed: {results}")
 ```
 
@@ -229,11 +237,11 @@ DeltaTable.forPath(spark, "s3a://datalake/processed/orders/").optimize().execute
 
 ```python
 # Mesure de fraîcheur — à exposer dans Prometheus/Datadog
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 def check_freshness(table: str, max_delay: timedelta) -> bool:
-    last_updated = get_max_timestamp(table)  # requête warehouse
-    return datetime.utcnow() - last_updated < max_delay
+    last_updated = get_max_timestamp(table)  # requête warehouse, horodatage avec fuseau
+    return datetime.now(timezone.utc) - last_updated < max_delay
 ```
 
 Métriques clés à suivre :
@@ -256,7 +264,7 @@ conn.execute("""
 ```
 
 - **Backfill** : toujours prévoir `--start-date` / `--end-date` pour rejouer l'historique
-- **Retry avec backoff** : `retries=3, retry_exponential_backoff=True` dans Airflow
+- **Retry avec backoff** : `retries=3, retry_exponential_backoff=2.0` dans Airflow 3 (multiplicateur du délai)
 - **Schema evolution** : Iceberg/Delta Lake gèrent `ADD COLUMN` sans réécriture ; documenter la compatibilité backward/forward dans les ADRs
 - **Dead-letter queue** : messages Kafka non traitables → topic `*.dlq` pour traitement manuel
 

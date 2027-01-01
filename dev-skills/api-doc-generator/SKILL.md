@@ -62,7 +62,7 @@ paths:
               properties:
                 amount:
                   type: integer
-                  description: Montant en centimes
+                  description: Montant dans la plus petite unité de la devise (centimes en EUR/USD, millimes en TND, 5000 = 5 TND)
                   example: 5000
                 currency:
                   type: string
@@ -105,7 +105,7 @@ Crée un nouveau paiement.
 **Body** (application/json) :
 | Champ | Type | Requis | Description |
 |---|---|---|---|
-| amount | integer | oui | Montant en centimes |
+| amount | integer | oui | Montant dans la plus petite unité de la devise (centimes en EUR/USD, millimes en TND) |
 | currency | string | oui | `TND`, `EUR`, `USD` |
 | recipient_id | uuid | oui | ID du destinataire |
 

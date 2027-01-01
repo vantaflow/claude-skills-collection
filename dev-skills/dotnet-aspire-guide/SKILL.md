@@ -12,22 +12,24 @@ description: Guide .NET Aspire pour l'orchestration d'applications cloud-native,
 | ≥ 2 services qui se parlent en local | Aspire — service discovery automatique |
 | Besoin de traces distribuées dès le dev | Aspire — dashboard OTEL intégré |
 | Projet mono-service simple | Aspire superflu |
-| Cible Azure Container Apps / Kubernetes | Aspire — manifeste généré via `azd` ou `aspirate` |
+| Cible Azure Container Apps / Kubernetes | Aspire — déploiement par `aspire deploy`, chart Helm par `aspire publish` |
 | Équipe < 3 devs, pas de messaging | À évaluer ; Aspire a un coût d'apprentissage |
 
-Version stable 2026 : **.NET Aspire 9.x** (compatible .NET 8 et .NET 9).
+Version stable au 01/01/2027 : **Aspire 17.0** (le produit s'appelle désormais « Aspire » tout court ; à revérifier sur https://aspire.dev). L'AppHost C# demande le **SDK .NET 10** ; les services qu'il lance peuvent cibler .NET 8 ou plus, mais .NET 8 et .NET 9 ne sont plus maintenus depuis le 10/11/2026.
 
 ---
 
 ## Étape 1 — Créer le squelette
 
 ```bash
-# Prérequis : Docker Desktop actif, workload Aspire installé
-dotnet workload install aspire
+# Prérequis : SDK .NET 10, et Docker Desktop ou Podman actif
+# CLI Aspire (remplace l'ancien workload « aspire »)
+curl -sSL https://aspire.dev/install.sh | bash
 
 # Nouveau projet depuis le template
-dotnet new aspire-starter -n MySolution -o MySolution
+aspire new aspire-starter -n MySolution -o MySolution
 cd MySolution
+aspire run   # lance l'AppHost et affiche l'URL du dashboard
 
 # Structure générée
 # MySolution.AppHost/          orchestrateur
@@ -36,8 +38,9 @@ cd MySolution
 # MySolution.Web/              Blazor frontend
 ```
 
-Pour ajouter Aspire à une solution existante :
+Pour ajouter Aspire à une solution existante : `aspire init` à la racine, ou à la main :
 ```bash
+dotnet new install Aspire.ProjectTemplates
 dotnet new aspire-apphost -n MySolution.AppHost
 dotnet new aspire-servicedefaults -n MySolution.ServiceDefaults
 # Puis ajouter les références projets manuellement
@@ -152,7 +155,7 @@ builder.AddNpgsqlDataSource("orderdb"); // "orderdb" = nom de la database dans A
 
 ---
 
-## Composants intégrés (Aspire 9)
+## Composants intégrés
 
 | Technologie | Package NuGet (AppHost) | Package NuGet (Service) | Méthode service |
 |-------------|------------------------|------------------------|-----------------|
@@ -162,7 +165,7 @@ builder.AddNpgsqlDataSource("orderdb"); // "orderdb" = nom de la database dans A
 | RabbitMQ | `Aspire.Hosting.RabbitMQ` | `Aspire.RabbitMQ.Client` | `AddRabbitMQClient` |
 | MongoDB | `Aspire.Hosting.MongoDB` | `Aspire.MongoDB.Driver` | `AddMongoDBClient` |
 | Kafka | `Aspire.Hosting.Kafka` | `Aspire.Confluent.Kafka` | `AddKafkaProducer` |
-| Azure Blob | `Aspire.Hosting.Azure.Storage` | `Aspire.Azure.Storage.Blobs` | `AddAzureBlobClient` |
+| Azure Blob | `Aspire.Hosting.Azure.Storage` | `Aspire.Azure.Storage.Blobs` | `AddAzureBlobServiceClient` |
 | Azure Service Bus | `Aspire.Hosting.Azure.ServiceBus` | `Aspire.Azure.Messaging.ServiceBus` | `AddAzureServiceBusClient` |
 | Elasticsearch | `Aspire.Hosting.Elasticsearch` | `Aspire.Elastic.Clients.Elasticsearch` | `AddElasticsearchClient` |
 
@@ -170,7 +173,7 @@ builder.AddNpgsqlDataSource("orderdb"); // "orderdb" = nom de la database dans A
 
 ## Étape 5 — Dashboard Aspire
 
-Lancé automatiquement avec `dotnet run` sur l'AppHost :
+Lancé automatiquement avec `aspire run` (ou `dotnet run` sur l'AppHost) :
 
 | Vue | Usage |
 |-----|-------|
@@ -180,42 +183,35 @@ Lancé automatiquement avec `dotnet run` sur l'AppHost :
 | **Traces** | Traces distribuées OTEL — waterfall inter-services |
 | **Metrics** | Métriques runtime + applicatives (graphs) |
 
-URL par défaut : `https://localhost:17088` (token dans la console au démarrage).
+URL affichée dans la console au démarrage, avec son jeton de connexion (le port change d'un projet à l'autre).
 
 ---
 
 ## Étape 6 — Déploiement
 
 ### Azure Container Apps (recommandé)
-```bash
-dotnet tool install -g azd
-azd init          # détecte Aspire, génère azure.yaml
-azd up            # provision + deploy en une commande
+```csharp
+// AppHost : déclarer la cible (package Aspire.Hosting.Azure.AppContainers)
+builder.AddAzureContainerAppEnvironment("aca-env");
 ```
-
-### Kubernetes (via Aspirate)
 ```bash
-dotnet tool install -g aspirate
-aspirate init
-aspirate generate  # génère les manifests K8s
-aspirate apply     # kubectl apply automatique
+aspire deploy     # provision + deploy en une commande
+```
+`azd` (`azd init`, `azd up`) reste possible pour un projet qui l'utilise déjà ; il s'installe par `winget install microsoft.azd` ou `brew install azure/azd/azd`, pas par `dotnet tool`.
+
+### Kubernetes
+```bash
+# AppHost : builder.AddKubernetesEnvironment("k8s") (package Aspire.Hosting.Kubernetes), Helm 4+ installé
+aspire publish    # génère un chart Helm
+aspire deploy     # l'installe dans le contexte kubectl courant
 ```
 
 ### Production : remplacer les conteneurs locaux par des services managés
 ```csharp
-// AppHost/Program.cs — switch dev/prod
-if (builder.ExecutionContext.IsPublishMode)
-{
-    // Azure SQL Managed Instance en prod
-    var sql = builder.AddAzureSqlServer("sql")
+// AppHost — Azure SQL Database au déploiement, SQL Server en conteneur en local
+var orderDb = builder.AddAzureSqlServer("sql")
+                     .RunAsContainer()
                      .AddDatabase("orderdb");
-}
-else
-{
-    // SQL Server local en conteneur en dev
-    var sql = builder.AddSqlServer("sql")
-                     .AddDatabase("orderdb");
-}
 ```
 
 ---
@@ -238,14 +234,16 @@ else
 
 - **Un AppHost par solution** — pas un par environnement.
 - **ServiceDefaults obligatoire** dans chaque service ; ne pas dupliquer la config OTEL.
-- **Health checks exposés** : `/health` (liveness) et `/alive` (readiness) — Aspire les surveille.
+- **Health checks exposés** : `/health` (readiness : tous les contrôles) et `/alive` (liveness : contrôles marqués `live`). `MapDefaultEndpoints()` ne les ouvre qu'en développement.
 - **Paramètres secrets** : `builder.AddParameter("conn", secret: true)` + Azure Key Vault en prod.
 - **Tests d'intégration** : utiliser `Aspire.Hosting.Testing` pour démarrer l'AppHost dans xUnit.
   ```csharp
   // Test d'intégration avec DistributedApplicationTestingBuilder
-  await using var app = await DistributedApplicationTestingBuilder
+  var appHost = await DistributedApplicationTestingBuilder
       .CreateAsync<Projects.MySolution_AppHost>();
+  await using var app = await appHost.BuildAsync();
   await app.StartAsync();
+  await app.ResourceNotifications.WaitForResourceHealthyAsync("api");
   var httpClient = app.CreateHttpClient("api");
   var response = await httpClient.GetAsync("/health");
   Assert.Equal(HttpStatusCode.OK, response.StatusCode);
